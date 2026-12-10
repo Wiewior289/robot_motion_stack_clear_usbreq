@@ -202,7 +202,6 @@ static void LCD_ObserveSources(void)
   uint32_t now_ms = HAL_GetTick();
   LcdDiagnosticSnapshot snapshot;
   RobotMotionDetectorV2Diagnostic detector_diagnostic;
-  const RobotControlDispatcher *dispatcher = &motion_bench.control_dispatcher;
   uint8_t link_state;
 
   if ((uint32_t)(now_ms - lcd_last_snapshot_ms) < LCD_SNAPSHOT_PERIOD_MS)
@@ -231,11 +230,10 @@ static void LCD_ObserveSources(void)
     snapshot.valid_flags |= LCD_DIAG_VALID_DETECTOR_STATE;
   }
 
-  if (dispatcher->last_command_valid != 0U)
-  {
-    snapshot.active_command_id = dispatcher->last_command_id;
-    snapshot.valid_flags |= LCD_DIAG_VALID_COMMAND_ID;
-  }
+  /*
+   * RobotControlDispatcher retains the last decoded command, not the command
+   * currently being executed. Do not mark active_command_id as valid here.
+   */
   snapshot.timestamp_us = TIM2->CNT;
 
   if ((lcd_previous_link_state != 0xFFU) &&
@@ -280,7 +278,8 @@ static void MotionBench_TraceDetector(void *context,
   if (event_code == ROBOT_MOTION_TRACE_TRIGGER_MARKED)
   {
     LCD_PublishEvent(LCD_DIAG_EVENT_TRIGGER, 0U, sensor_id,
-                     sample_sequence, event_code);
+                     sample_sequence,
+                     motion_bench.adaptive_detector.pending_candidate_mask);
   }
   else if ((event_code == ROBOT_MOTION_TRACE_CLASSIFICATION_DONE) &&
            (motion_bench.adaptive_detector.detector_latched != 0U))

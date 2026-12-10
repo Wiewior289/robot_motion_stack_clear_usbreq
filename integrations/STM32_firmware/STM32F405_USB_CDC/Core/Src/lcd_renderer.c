@@ -155,8 +155,15 @@ static void render_event(const LcdDiagnosticEvent *event)
         (void)snprintf(text, sizeof(text), "SAMPLE:%lu",
                        (unsigned long)event->argument0);
         set_line(2U, text);
-        (void)snprintf(text, sizeof(text), "DETAIL:%lu",
-                       (unsigned long)event->argument1);
+        if (event->event_type == LCD_DIAG_EVENT_LATCH)
+            (void)snprintf(text, sizeof(text), "TYPE:%lu",
+                           (unsigned long)event->argument1);
+        else if (event->event_type == LCD_DIAG_EVENT_TRIGGER)
+            (void)snprintf(text, sizeof(text), "MASK:%lu",
+                           (unsigned long)event->argument1);
+        else
+            (void)snprintf(text, sizeof(text), "REARM:%lu",
+                           (unsigned long)event->argument1);
         set_line(3U, text);
     }
     else if ((event->event_type == LCD_DIAG_EVENT_COMMAND_ACCEPTED) ||

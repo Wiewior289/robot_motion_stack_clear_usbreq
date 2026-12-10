@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "i2c.h"
+#include "tim.h"
 #include "usb_device.h"
 #include "gpio.h"
 
@@ -148,7 +149,6 @@ static uint8_t czar_queued_request_valid = 0U;
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-static void CZAR_TIM2_Init(void);
 static void CZAR_OnFrame(void *context, const CzarRequest *request);
 static void CZAR_TxPump(void);
 static uint32_t MotionBench_NowUs(void *context);
@@ -157,36 +157,6 @@ static uint8_t MotionBench_ScheduleLed(void *context, uint8_t action);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void CZAR_TIM2_Init(void)
-{
-  RCC_ClkInitTypeDef clock_config = {0};
-  uint32_t flash_latency = 0U;
-  uint32_t timer_clock_hz;
-
-  HAL_RCC_GetClockConfig(&clock_config, &flash_latency);
-  timer_clock_hz = HAL_RCC_GetPCLK1Freq();
-
-  /* APB timer clock is doubled when the APB prescaler is not DIV1. */
-  if (clock_config.APB1CLKDivider != RCC_HCLK_DIV1)
-  {
-    timer_clock_hz *= 2U;
-  }
-
-  if ((timer_clock_hz < 1000000UL) ||
-      ((timer_clock_hz % 1000000UL) != 0U))
-  {
-    Error_Handler();
-  }
-
-  __HAL_RCC_TIM2_CLK_ENABLE();
-  TIM2->CR1 = 0U;
-  TIM2->PSC = (timer_clock_hz / 1000000UL) - 1UL;
-  TIM2->ARR = 0xFFFFFFFFUL;
-  TIM2->CNT = 0U;
-  TIM2->EGR = TIM_EGR_UG;
-  TIM2->SR = 0U;
-  TIM2->CR1 = TIM_CR1_CEN;
-}
 
 static uint32_t MotionBench_NowUs(void *context)
 {
@@ -663,8 +633,13 @@ int main(void)
   MX_GPIO_Init();
   MX_USB_DEVICE_Init();
   MX_I2C2_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-
+  if (HAL_TIM_Base_Start(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  RobotMotionLed_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */

@@ -1,0 +1,695 @@
+termux-sensor -l
+{
+  "sensors": [
+    "LSM6DSL Acceleration Sensor",
+    "LSM6DSL Gyroscope Sensor",
+    "Acceleration Sensor UnCalibrated",
+    "Gyroscope sensor UnCalibrated",
+    "Interrupt Gyroscope Sensor",
+    "AK09916C Magnetic field Sensor",
+    "Uncalibrated Magnetic Sensor",
+    "LPS22H Barometer Sensor",
+    "TMD4906 Proximity Sensor",
+    "TMD4906 lux Sensor",
+    "Proximity Pocket",
+    "TMD4906 RGB IR Sensor",
+    "TMD4906 RGB Sensor",
+    "Proximity Alert Sensor",
+    "Light Flicker Sensor",
+    "SAMSUNG Step Detector Sensor",
+    "SAMSUNG Step Counter Sensor",
+    "SAMSUNG Significant Motion Sensor",
+    "Samsung Rotation Vector",
+    "Samsung Game Rotation Vector",
+    "SAMSUNG Tilt Detector",
+    "SAMSUNG Pick Up Gesture",
+    "SContext",
+    "SAMSUNG Thermistor Sensor",
+    "SAMSUNG Wake Up Motion",
+    "SX9320 Grip Sensor",
+    "MAX86915 Rear ALS",
+    "MAX86915 Rear PROX",
+    "MAX86915 IR",
+    "MAX86915 RED",
+    "MAX86915 GREEN",
+    "MAX86915 BLUE",
+    "MAX86915 HRM RAW",
+    "GeoMag Rotation Vector Sensor",
+    "Gravity Sensor",
+    "Linear Acceleration Sensor"
+  ]
+}
+~ 
+
+
+
+
+
+adb shell dumpsys sensorservice
+Captured at: 21:00:01.821
+Sensor Device:
+Total 33 h/w sensors, 33 running 0 disabled clients:
+0x00000001) active-count = 2; sampling_period(ms) = {180.0, 66.7}, selected = 66.67 ms; batching_period(ms) = {2000.0, 100.0}, selected = 100.00 ms
+0x0000000a) active-count = 1; sampling_period(ms) = {200.0}, selected = 200.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+0x00000012) active-count = 1; sampling_period(ms) = {1.0}, selected = 1.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+Sensor List:
+0x00000001) LSM6DSL Acceleration Sensor | STM             | ver: 1 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.56Hz | maxRate=500.00Hz | FIFO (max,reserved) = (3000, 3000) events | non-wakeUp | 
+0x00000002) LSM6DSL Gyroscope Sensor  | STM             | ver: 1 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.56Hz | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x00000003) Acceleration Sensor UnCalibrated | STM             | ver: 1 | type: android.sensor.accelerometer_uncalibrated(35) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.56Hz | maxRate=500.00Hz | FIFO (max,reserved) = (3000, 3000) events | non-wakeUp | 
+0x00000004) Gyroscope sensor UnCalibrated | STM             | ver: 1 | type: android.sensor.gyroscope_uncalibrated(16) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.56Hz | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x00000005) Interrupt Gyroscope Sensor | STM             | ver: 1 | type: com.samsung.sensor.interrupt_gyro(65579) | perm: n/a | flags: 0x00000002
+	on-change | minRate=50.00Hz | maxRate=50.00Hz | no batching | non-wakeUp | 
+0x00000006) AK09916C Magnetic field Sensor | Asahi Kasei Microdevices | ver: 1 | type: android.sensor.magnetic_field(2) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x00000007) Uncalibrated Magnetic Sensor | Asahi Kasei Microdevices | ver: 1 | type: android.sensor.magnetic_field_uncalibrated(14) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (600, 600) events | non-wakeUp | 
+0x00000008) LPS22H Barometer Sensor   | STMicroelectronics | ver: 1 | type: android.sensor.pressure(6) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=10.00Hz | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x00000009) TMD4906 Proximity Sensor  | AMS, Inc.       | ver: 1 | type: android.sensor.proximity(8) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (300, 300) events | wakeUp | 
+0x0000000a) TMD4906 lux Sensor        | AMS, Inc.       | ver: 1 | type: android.sensor.light(5) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000b) Proximity Pocket          | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.proximity_pocket(65589) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x0000000c) TMD4906 RGB IR Sensor     | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.light_ir(65578) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000d) TMD4906 RGB Sensor        | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.light_cct(65587) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000e) Proximity Alert Sensor    | Samsung Electronics | ver: 1 | type: com.samsung.sensor.proximity_alert(65582) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x0000000f) Light Flicker Sensor      | Samsung Electronics | ver: 1 | type: com.samsung.sensor.light_flicker(65583) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x00000010) SAMSUNG Step Detector Sensor | Samsung Inc.    | ver: 1 | type: android.sensor.step_detector(18) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000006
+	special-trigger | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (150, 150) events | non-wakeUp | 
+0x00000011) SAMSUNG Step Counter Sensor | Samsung Inc.    | ver: 1 | type: android.sensor.step_counter(19) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x00000012) SAMSUNG Significant Motion Sensor | Samsung Inc.    | ver: 2 | type: android.sensor.significant_motion(17) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000013) Samsung Rotation Vector   | Samsung Electronics | ver: 1 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x00000014) Samsung Game Rotation Vector | Samsung Electronics | ver: 1 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x00000015) SAMSUNG Tilt Detector     | Samsung Inc.    | ver: 1 | type: android.sensor.tilt_detector(22) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000016) SAMSUNG Pick Up Gesture   | Samsung Inc.    | ver: 1 | type: android.sensor.pick_up_gesture(25) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000017) SContext                  | Samsung         | ver: 1 | type: com.samsung.sensor.sensorhubs(65586) | perm: n/a | flags: 0x00000006
+	special-trigger | minRate=5.00Hz | minDelay=0us | no batching | non-wakeUp | 
+0x00000018) SAMSUNG Thermistor Sensor | Samsung Inc.    | ver: 2 | type: com.samsung.sensor.thermistor(65588) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000019) SAMSUNG Wake Up Motion    | Samsung Inc.    | ver: 1 | type: com.samsung.sensor.wake_up_motion(65590) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x0000001a) SX9320 Grip Sensor        | SEMTECH         | ver: 512 | type: com.samsung.sensor.grip(65560) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x0000001b) MAX86915 Rear ALS         | MAXIM           | ver: 1 | type: com.samsung.sensor.bio_alc(65577) | perm: com.samsung.permission.HRM_EXT | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x0000001c) MAX86915 Rear PROX        | MAXIM           | ver: 1 | type: com.samsung.sensor.rear_prox_detect(65580) | perm: com.samsung.permission.HRM_EXT | flags: 0x00000002
+	on-change | minRate=100.00Hz | minDelay=0us | no batching | non-wakeUp | 
+0x0000001d) MAX86915 IR               | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_ir(65571) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x0000001e) MAX86915 RED              | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_red(65572) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x0000001f) MAX86915 GREEN            | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_green(65573) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x00000020) MAX86915 BLUE             | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_blue(65574) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x00000021) MAX86915 HRM RAW          | MAXIM           | ver: 1 | type: com.samsung.sensor.bio(65561) | perm: n/a | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x5f636779) Corrected Gyroscope Sensor | AOSP            | ver: 1 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f676172) Game Rotation Vector Sensor | AOSP            | ver: 3 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f676273) Gyroscope Bias (debug)    | AOSP            | ver: 1 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f67656f) GeoMag Rotation Vector Sensor | AOSP            | ver: 3 | type: android.sensor.geomagnetic_rotation_vector(20) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f677276) Gravity Sensor            | AOSP            | ver: 3 | type: android.sensor.gravity(9) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f6c696e) Linear Acceleration Sensor | AOSP            | ver: 3 | type: android.sensor.linear_acceleration(10) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f726f76) Rotation Vector Sensor    | AOSP            | ver: 3 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+0x5f797072) Orientation Sensor        | AOSP            | ver: 1 | type: android.sensor.orientation(3) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=500.00Hz | no batching | non-wakeUp | 
+Fusion States:
+9-axis fusion disabled (0 clients), gyro-rate= 200.02Hz, q=< 0, 0, 0, 0 > (0), b=< 0, 0, 0 >
+game fusion(no mag) disabled (0 clients), gyro-rate= 200.02Hz, q=< 0.00800193, 0.0163336, -0.00261427, 0.999831 > (1), b=< 0, 0, 0 >
+geomag fusion (no gyro) disabled (0 clients), gyro-rate= 200.02Hz, q=< 0, 0, 0, 0 > (0), b=< 0, 0, 0 >
+Recent Sensor events:
+Gravity Sensor: last 10 events
+	 1 (ts=789923.604923459, wall=18:16:36.434) -0.29, 0.25, 9.80, 
+	 2 (ts=789923.654916459, wall=18:16:36.484) -0.30, 0.24, 9.80, 
+	 3 (ts=789923.704909792, wall=18:16:36.534) -0.31, 0.23, 9.80, 
+	 4 (ts=789923.754903292, wall=18:16:36.584) -0.31, 0.21, 9.80, 
+	 5 (ts=789923.804896892, wall=18:16:36.634) -0.32, 0.20, 9.80, 
+	 6 (ts=789923.854890392, wall=18:16:36.684) -0.32, 0.19, 9.80, 
+	 7 (ts=789923.904883963, wall=18:16:36.734) -0.32, 0.19, 9.80, 
+	 8 (ts=789923.954877588, wall=18:16:36.784) -0.32, 0.18, 9.80, 
+	 9 (ts=789924.004871254, wall=18:16:36.834) -0.32, 0.17, 9.80, 
+	10 (ts=789924.054864954, wall=18:16:36.883) -0.32, 0.16, 9.80, 
+Linear Acceleration Sensor: last 10 events
+	 1 (ts=533841.667146287, wall=19:08:34.490) 0.08, 0.32, -0.18, 
+	 2 (ts=533841.717140453, wall=19:08:34.540) 0.13, 0.28, -0.10, 
+	 3 (ts=533841.767134619, wall=19:08:34.590) 0.08, 0.31, -0.04, 
+	 4 (ts=533841.817128785, wall=19:08:34.640) 0.09, 0.28, -0.02, 
+	 5 (ts=533841.867122918, wall=19:08:34.690) 0.05, 0.27, 0.04, 
+	 6 (ts=533841.917117051, wall=19:08:34.741) 0.06, 0.28, 0.01, 
+	 7 (ts=533841.967111184, wall=19:08:34.790) 0.07, 0.27, -0.13, 
+	 8 (ts=533842.017105317, wall=19:08:34.840) 0.07, 0.30, -0.04, 
+	 9 (ts=533842.067099450, wall=19:08:34.890) 0.07, 0.27, -0.05, 
+	10 (ts=533842.117093483, wall=19:08:34.940) 0.07, 0.32, -0.05, 
+SContext: last 1 events
+	 1 (ts=0.000000000, wall=14:51:27.787) 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 
+SAMSUNG Significant Motion Sensor: last 50 events
+	 1 (ts=784133.258244921, wall=16:40:06.075) 1.00, 
+	 2 (ts=785151.270779921, wall=16:57:04.089) 1.00, 
+	 3 (ts=787359.970929108, wall=17:33:52.787) 1.00, 
+	 4 (ts=804996.520475804, wall=22:27:49.336) 1.00, 
+	 5 (ts=805872.499020870, wall=22:42:25.316) 1.00, 
+	 6 (ts=831332.267396266, wall=05:46:45.085) 1.00, 
+	 7 (ts=831710.266709458, wall=05:53:03.103) 1.00, 
+	 8 (ts=832402.251520344, wall=06:04:35.070) 1.00, 
+	 9 (ts=832783.255052921, wall=06:10:56.074) 1.00, 
+	10 (ts=833735.029311415, wall=06:26:47.865) 1.00, 
+	11 (ts=842575.563036187, wall=08:54:08.382) 1.00, 
+	12 (ts=938408.732479602, wall=11:31:21.553) 1.00, 
+	13 (ts=938995.217802413, wall=11:41:08.033) 1.00, 
+	14 (ts=939369.651985376, wall=11:47:22.468) 1.00, 
+	15 (ts=939931.733995141, wall=11:56:44.551) 1.00, 
+	16 (ts=940304.271488767, wall=12:02:57.089) 1.00, 
+	17 (ts=940808.263763343, wall=12:11:21.083) 1.00, 
+	18 (ts=941173.261300267, wall=12:17:26.081) 1.00, 
+	19 (ts=941551.264450575, wall=12:23:44.083) 1.00, 
+	20 (ts=941940.262249190, wall=12:30:13.081) 1.00, 
+	21 (ts=942410.260108190, wall=12:38:03.079) 1.00, 
+	22 (ts=942867.265865459, wall=12:45:40.084) 1.00, 
+	23 (ts=943411.252839189, wall=12:54:44.070) 1.00, 
+	24 (ts=953335.255621113, wall=15:40:08.083) 1.00, 
+	25 (ts=953711.256263574, wall=15:46:24.081) 1.00, 
+	26 (ts=954194.255215228, wall=15:54:27.079) 1.00, 
+	27 (ts=956067.250751536, wall=16:25:40.081) 1.00, 
+	28 (ts=960020.254259306, wall=17:31:33.084) 1.00, 
+	29 (ts=1004646.256673228, wall=05:55:19.083) 1.00, 
+	30 (ts=1005183.265370959, wall=06:04:16.126) 1.00, 
+	31 (ts=1005574.266362266, wall=06:10:47.132) 1.00, 
+	32 (ts=1006096.265546882, wall=06:19:29.104) 1.00, 
+	33 (ts=1040010.782519338, wall=15:44:41.073) 1.00, 
+	34 (ts=1040408.785655915, wall=15:51:19.076) 1.00, 
+	35 (ts=1041223.806314257, wall=16:04:54.105) 1.00, 
+	36 (ts=1054709.903019525, wall=19:49:40.192) 1.00, 
+	37 (ts=1059747.250622027, wall=21:13:37.540) 1.00, 
+	38 (ts=1106736.783407646, wall=10:16:47.102) 1.00, 
+	39 (ts=1107863.324312768, wall=10:35:33.611) 1.00, 
+	40 (ts=1109347.047169531, wall=11:00:17.335) 1.00, 
+	41 (ts=1109952.787082146, wall=11:10:23.079) 1.00, 
+	42 (ts=1126719.025035720, wall=15:49:49.312) 1.00, 
+	43 (ts=1127669.670296729, wall=16:05:39.958) 1.00, 
+	44 (ts=1129123.779456377, wall=16:29:54.068) 1.00, 
+	45 (ts=1129598.789440415, wall=16:37:49.079) 1.00, 
+	46 (ts=1130336.781381915, wall=16:50:07.070) 1.00, 
+	47 (ts=1141634.793670723, wall=19:58:25.098) 1.00, 
+	48 (ts=1141953.894616574, wall=20:03:44.187) 1.00, 
+	49 (ts=1143384.794361184, wall=20:27:35.083) 1.00, 
+	50 (ts=1144429.811304876, wall=20:45:00.100) 1.00, 
+TMD4906 lux Sensor: last 50 events
+	 1 (ts=1145320.232567875, wall=20:59:50.533) 33.00, 2688.00, 33.00, 
+	 2 (ts=1145320.412567875, wall=20:59:50.713) 32.00, 2665.00, 32.00, 
+	 3 (ts=1145320.592567875, wall=20:59:50.893) 31.00, 2666.00, 31.00, 
+	 4 (ts=1145320.772567875, wall=20:59:51.073) 32.00, 2665.00, 32.00, 
+	 5 (ts=1145320.952567875, wall=20:59:51.254) 31.00, 2667.00, 31.00, 
+	 6 (ts=1145321.132567875, wall=20:59:51.436) 30.00, 2665.00, 30.00, 
+	 7 (ts=1145321.492567875, wall=20:59:51.793) 28.00, 2695.00, 28.00, 
+	 8 (ts=1145321.672571875, wall=20:59:51.973) 27.00, 2616.00, 27.00, 
+	 9 (ts=1145321.852567875, wall=20:59:52.153) 25.00, 2645.00, 25.00, 
+	10 (ts=1145322.032567875, wall=20:59:52.335) 27.00, 2644.00, 27.00, 
+	11 (ts=1145322.212567875, wall=20:59:52.515) 26.00, 2645.00, 26.00, 
+	12 (ts=1145322.392567875, wall=20:59:52.694) 23.00, 2647.00, 23.00, 
+	13 (ts=1145322.572567875, wall=20:59:52.874) 24.00, 2616.00, 24.00, 
+	14 (ts=1145322.932567875, wall=20:59:53.233) 23.00, 2585.00, 23.00, 
+	15 (ts=1145323.292567875, wall=20:59:53.593) 24.00, 2616.00, 24.00, 
+	16 (ts=1145323.472567875, wall=20:59:53.773) 25.00, 2645.00, 25.00, 
+	17 (ts=1145323.832567875, wall=20:59:54.132) 23.00, 2585.00, 23.00, 
+	18 (ts=1145324.912567875, wall=20:59:55.215) 22.00, 2517.00, 22.00, 
+	19 (ts=1145325.092567875, wall=20:59:55.392) 24.00, 2616.00, 24.00, 
+	20 (ts=1145325.272567875, wall=20:59:55.575) 79.00, 2675.00, 79.00, 
+	21 (ts=1145325.452567875, wall=20:59:55.755) 145.00, 2391.00, 145.00, 
+	22 (ts=1145325.632567875, wall=20:59:55.933) 167.00, 2320.00, 167.00, 
+	23 (ts=1145325.812576875, wall=20:59:56.113) 176.00, 2320.00, 176.00, 
+	24 (ts=1145325.992567875, wall=20:59:56.296) 146.00, 2414.00, 146.00, 
+	25 (ts=1145326.172571875, wall=20:59:56.475) 137.00, 2534.00, 137.00, 
+	26 (ts=1145326.352567875, wall=20:59:56.655) 135.00, 2482.00, 135.00, 
+	27 (ts=1145326.532567875, wall=20:59:56.833) 155.00, 2397.00, 155.00, 
+	28 (ts=1145326.712567875, wall=20:59:57.013) 140.00, 2523.00, 140.00, 
+	29 (ts=1145326.892567875, wall=20:59:57.191) 109.00, 2701.00, 109.00, 
+	30 (ts=1145327.072567875, wall=20:59:57.372) 92.00, 2839.00, 92.00, 
+	31 (ts=1145327.252567875, wall=20:59:57.551) 72.00, 2858.00, 72.00, 
+	32 (ts=1145327.432567875, wall=20:59:57.731) 77.00, 2849.00, 77.00, 
+	33 (ts=1145327.612567875, wall=20:59:57.912) 67.00, 2852.00, 67.00, 
+	34 (ts=1145327.792567875, wall=20:59:58.092) 34.00, 2555.00, 34.00, 
+	35 (ts=1145327.972567875, wall=20:59:58.271) 25.00, 2616.00, 25.00, 
+	36 (ts=1145328.152567875, wall=20:59:58.453) 28.00, 2643.00, 28.00, 
+	37 (ts=1145328.512567875, wall=20:59:58.815) 31.00, 2663.00, 31.00, 
+	38 (ts=1145328.692567875, wall=20:59:58.993) 34.00, 2684.00, 34.00, 
+	39 (ts=1145328.872567875, wall=20:59:59.172) 36.00, 2705.00, 36.00, 
+	40 (ts=1145329.051567875, wall=20:59:59.351) 37.00, 2681.00, 37.00, 
+	41 (ts=1145329.231567875, wall=20:59:59.532) 38.00, 2725.00, 38.00, 
+	42 (ts=1145329.411567875, wall=20:59:59.712) 43.00, 2760.00, 43.00, 
+	43 (ts=1145329.591567875, wall=20:59:59.890) 45.00, 2802.00, 45.00, 
+	44 (ts=1145329.771567875, wall=21:00:00.070) 46.00, 2798.00, 46.00, 
+	45 (ts=1145329.951567875, wall=21:00:00.251) 47.00, 2798.00, 47.00, 
+	46 (ts=1145330.131567875, wall=21:00:00.432) 46.00, 2798.00, 46.00, 
+	47 (ts=1145330.670567875, wall=21:00:00.971) 49.00, 2850.00, 49.00, 
+	48 (ts=1145330.850567875, wall=21:00:01.150) 51.00, 2824.00, 51.00, 
+	49 (ts=1145331.030567875, wall=21:00:01.333) 50.00, 2815.00, 50.00, 
+	50 (ts=1145331.210567875, wall=21:00:01.511) 51.00, 2827.00, 51.00, 
+TMD4906 Proximity Sensor: last 30 events
+	 1 (ts=376628.273921611, wall=23:28:21.095) 8.00, 0.00, 0.00, 
+	 2 (ts=418568.632811941, wall=11:07:21.360) 8.00, 0.00, 0.00, 
+	 3 (ts=418568.673711173, wall=11:07:21.467) 8.00, 0.00, 0.00, 
+	 4 (ts=465365.608524956, wall=00:07:18.434) 8.00, 0.00, 0.00, 
+	 5 (ts=465365.697969956, wall=00:07:18.519) 8.00, 0.00, 0.00, 
+	 6 (ts=548415.253530879, wall=23:11:28.075) 8.00, 0.00, 0.00, 
+	 7 (ts=548415.337208879, wall=23:11:28.159) 8.00, 0.00, 0.00, 
+	 8 (ts=592320.119288073, wall=11:23:12.943) 8.00, 0.00, 0.00, 
+	 9 (ts=592320.206173073, wall=11:23:13.027) 8.00, 0.00, 0.00, 
+	10 (ts=641695.410908764, wall=01:06:08.234) 8.00, 0.00, 0.00, 
+	11 (ts=641695.522723764, wall=01:06:08.347) 8.00, 0.00, 0.00, 
+	12 (ts=678382.145735995, wall=11:17:34.967) 0.00, 0.00, 0.00, 
+	13 (ts=726028.434005573, wall=00:31:41.255) 8.00, 0.00, 0.00, 
+	14 (ts=726028.522038573, wall=00:31:41.343) 8.00, 0.00, 0.00, 
+	15 (ts=810282.283185378, wall=23:55:55.105) 8.00, 0.00, 0.00, 
+	16 (ts=810282.363261378, wall=23:55:55.185) 8.00, 0.00, 0.00, 
+	17 (ts=823227.607512574, wall=03:31:40.428) 8.00, 0.00, 0.00, 
+	18 (ts=823227.689092574, wall=03:31:40.510) 8.00, 0.00, 0.00, 
+	19 (ts=831160.602924959, wall=05:43:53.424) 8.00, 0.00, 0.00, 
+	20 (ts=831160.715125959, wall=05:43:53.536) 8.00, 0.00, 0.00, 
+	21 (ts=849843.597105418, wall=10:55:16.385) 0.00, 0.00, 0.00, 
+	22 (ts=919707.648418823, wall=06:19:40.458) 0.00, 0.00, 0.00, 
+	23 (ts=935731.804592450, wall=10:46:44.532) 0.00, 0.00, 0.00, 
+	24 (ts=980004.605839651, wall=23:04:37.429) 8.00, 0.00, 0.00, 
+	25 (ts=980004.719692651, wall=23:04:37.541) 8.00, 0.00, 0.00, 
+	26 (ts=1041221.587355682, wall=16:04:51.880) 0.00, 0.00, 0.00, 
+	27 (ts=1066784.841328338, wall=23:10:55.134) 8.00, 0.00, 0.00, 
+	28 (ts=1066784.924367338, wall=23:10:55.217) 8.00, 0.00, 0.00, 
+	29 (ts=1112438.793003529, wall=11:51:49.088) 8.00, 0.00, 0.00, 
+	30 (ts=1112438.879246529, wall=11:51:49.174) 8.00, 0.00, 0.00, 
+Gyroscope sensor UnCalibrated: last 10 events
+	 1 (ts=789924.028574399, wall=18:16:36.848) -0.02, 0.01, -0.01, -0.02, 0.00, -0.01, 
+	 2 (ts=789924.033573732, wall=18:16:36.854) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 3 (ts=789924.038573065, wall=18:16:36.858) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 4 (ts=789924.043572465, wall=18:16:36.864) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 5 (ts=789924.048571798, wall=18:16:36.868) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 6 (ts=789924.053571131, wall=18:16:36.874) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 7 (ts=789924.058570531, wall=18:16:36.879) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	 8 (ts=789924.063569931, wall=18:16:36.883) -0.02, 0.00, -0.02, -0.02, 0.00, -0.01, 
+	 9 (ts=789924.068569264, wall=18:16:36.888) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+	10 (ts=789924.073568664, wall=18:16:36.895) -0.02, 0.00, -0.01, -0.02, 0.00, -0.01, 
+LSM6DSL Acceleration Sensor: last 50 events
+	 1 (ts=1145328.522567971, wall=20:59:58.853) 0.74, 6.12, 7.10, 
+	 2 (ts=1145328.582567837, wall=20:59:58.912) 0.19, 6.03, 8.51, 
+	 3 (ts=1145328.642567837, wall=20:59:58.972) 0.58, 6.20, 7.52, 
+	 4 (ts=1145328.702567970, wall=20:59:59.032) 0.48, 6.22, 7.47, 
+	 5 (ts=1145328.762567970, wall=20:59:59.094) 0.60, 6.12, 7.41, 
+	 6 (ts=1145328.822568270, wall=20:59:59.151) 0.01, 6.18, 7.89, 
+	 7 (ts=1145328.882568270, wall=20:59:59.211) 0.46, 6.11, 7.50, 
+	 8 (ts=1145328.942501602, wall=20:59:59.271) 0.39, 6.09, 7.90, 
+	 9 (ts=1145329.002434934, wall=20:59:59.331) 0.19, 6.11, 7.29, 
+	10 (ts=1145329.062368600, wall=20:59:59.390) 0.74, 6.00, 7.63, 
+	11 (ts=1145329.122301932, wall=20:59:59.451) 0.45, 6.00, 7.94, 
+	12 (ts=1145329.182235598, wall=20:59:59.511) 0.80, 6.08, 7.30, 
+	13 (ts=1145329.242168630, wall=20:59:59.571) 0.43, 6.12, 7.60, 
+	14 (ts=1145329.302101962, wall=20:59:59.631) 0.63, 5.64, 8.60, 
+	15 (ts=1145329.362035294, wall=20:59:59.691) 0.75, 5.93, 7.48, 
+	16 (ts=1145329.421968626, wall=20:59:59.751) 0.52, 5.89, 7.90, 
+	17 (ts=1145329.481901958, wall=20:59:59.811) 0.75, 5.78, 7.85, 
+	18 (ts=1145329.541835624, wall=20:59:59.870) 0.74, 5.95, 7.81, 
+	19 (ts=1145329.601768823, wall=20:59:59.931) 0.35, 5.87, 7.98, 
+	20 (ts=1145329.661702155, wall=20:59:59.990) 1.37, 5.68, 7.71, 
+	21 (ts=1145329.721635187, wall=21:00:00.050) 0.98, 5.70, 7.82, 
+	22 (ts=1145329.781568519, wall=21:00:00.109) 0.55, 5.86, 8.25, 
+	23 (ts=1145329.841568519, wall=21:00:00.170) 0.34, 5.88, 8.15, 
+	24 (ts=1145329.901568519, wall=21:00:00.232) 0.93, 5.85, 7.59, 
+	25 (ts=1145329.961568185, wall=21:00:00.290) 0.87, 5.67, 7.85, 
+	26 (ts=1145330.021568185, wall=21:00:00.352) 0.81, 5.79, 8.22, 
+	27 (ts=1145330.081567851, wall=21:00:00.412) 0.61, 5.79, 7.63, 
+	28 (ts=1145330.141567851, wall=21:00:00.474) 0.85, 5.98, 8.00, 
+	29 (ts=1145330.201568184, wall=21:00:00.531) 0.63, 5.74, 7.93, 
+	30 (ts=1145330.261568184, wall=21:00:00.593) 0.70, 5.81, 7.87, 
+	31 (ts=1145330.321568184, wall=21:00:00.651) 1.35, 5.81, 7.70, 
+	32 (ts=1145330.381568184, wall=21:00:00.711) 0.94, 5.79, 7.45, 
+	33 (ts=1145330.441567850, wall=21:00:00.770) 0.75, 5.72, 8.38, 
+	34 (ts=1145330.501567850, wall=21:00:00.830) 0.75, 5.73, 7.75, 
+	35 (ts=1145330.561568183, wall=21:00:00.891) 0.64, 5.82, 7.65, 
+	36 (ts=1145330.621534849, wall=21:00:00.951) 1.07, 5.68, 7.85, 
+	37 (ts=1145330.681468181, wall=21:00:01.009) 1.01, 5.58, 8.08, 
+	38 (ts=1145330.741401513, wall=21:00:01.070) 0.93, 5.62, 8.27, 
+	39 (ts=1145330.801334845, wall=21:00:01.129) 0.87, 5.80, 8.15, 
+	40 (ts=1145330.861268177, wall=21:00:01.189) 0.15, 6.05, 8.02, 
+	41 (ts=1145330.921201809, wall=21:00:01.249) 0.71, 5.70, 7.66, 
+	42 (ts=1145330.981135141, wall=21:00:01.310) 1.03, 5.63, 7.31, 
+	43 (ts=1145331.041068473, wall=21:00:01.372) 1.47, 5.52, 7.75, 
+	44 (ts=1145331.101001472, wall=21:00:01.430) 1.37, 5.81, 8.39, 
+	45 (ts=1145331.160934804, wall=21:00:01.490) 1.15, 5.41, 8.32, 
+	46 (ts=1145331.220868136, wall=21:00:01.548) 1.58, 5.33, 7.78, 
+	47 (ts=1145331.280801735, wall=21:00:01.609) 1.48, 5.63, 8.12, 
+	48 (ts=1145331.340735067, wall=21:00:01.669) 0.87, 5.95, 7.70, 
+	49 (ts=1145331.400668699, wall=21:00:01.730) 1.22, 5.61, 7.93, 
+	50 (ts=1145331.460601698, wall=21:00:01.791) 1.69, 5.29, 8.05, 
+Active sensors:
+LSM6DSL Acceleration Sensor (handle=0x00000001, connections=2)
+TMD4906 lux Sensor (handle=0x0000000a, connections=1)
+SAMSUNG Significant Motion Sensor (handle=0x00000012, connections=1)
+Socket Buffer size = 984 events
+WakeLock Status: not held 
+Mode : NORMAL
+Sensor Privacy: disabled
+4 active connections
+Connection Number: 0 
+	Operating Mode: NORMAL
+	 com.android.server.DeviceIdleController | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0
+	 SAMSUNG Significant Motion Sensor 0x00000012 | status: active | pending flush events 0 
+Connection Number: 1 
+	Operating Mode: NORMAL
+	 com.android.server.power.FaceDownDetector | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0
+	 LSM6DSL Acceleration Sensor 0x00000001 | status: active | pending flush events 0 
+Connection Number: 2 
+	Operating Mode: NORMAL
+	 com.android.server.display.AutomaticBrightnessController | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0
+	 TMD4906 lux Sensor 0x0000000a | status: active | pending flush events 0 
+Connection Number: 3 
+	Operating Mode: NORMAL
+	 com.android.server.wm.WindowOrientationListener | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0
+	 LSM6DSL Acceleration Sensor 0x00000001 | status: active | pending flush events 0 
+0 direct connections
+Previous Registrations:
+20:59:40 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+20:59:40 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+20:59:40 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+20:59:40 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+20:59:40 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+20:51:00 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+20:33:35 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+20:26:37 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+20:26:36 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+20:26:36 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+20:08:47 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+20:03:32 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+20:02:57 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+20:02:57 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+20:02:57 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+20:02:57 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+20:02:57 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+19:58:19 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+19:58:18 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+19:58:18 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+19:58:12 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+19:58:12 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+19:58:12 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+19:58:12 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+19:58:12 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+16:56:07 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+16:50:37 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+16:50:37 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+16:50:37 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+16:50:32 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+16:50:32 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+16:50:32 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+16:50:32 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+16:50:32 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+16:50:18 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+16:50:18 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+16:50:18 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+16:50:14 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+16:50:14 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+16:50:14 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+16:50:14 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+16:50:14 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+16:43:50 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+16:35:55 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+16:11:40 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+16:06:38 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+16:06:38 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+16:06:38 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+16:04:01 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+16:04:01 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+16:04:01 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+16:04:01 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+16:04:01 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+15:55:50 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+15:49:49 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+15:49:49 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+15:49:49 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+15:49:46 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+15:49:46 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+15:49:46 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+15:49:46 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+15:49:46 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+15:49:43 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+15:49:43 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+15:49:43 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+15:49:39 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+15:49:39 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+15:49:39 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+15:49:39 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+15:49:39 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+12:14:42 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+12:14:39 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+12:14:34 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+12:14:32 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+11:51:54 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+11:51:49 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+11:51:49 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+11:51:49 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=200000us batchingPeriod=0us
+11:16:23 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+11:12:31 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+11:12:31 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+11:12:31 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+11:12:29 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+11:12:29 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+11:12:29 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+11:12:29 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+11:12:29 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+11:06:18 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+11:05:43 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+11:05:43 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+11:05:43 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+11:05:40 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+11:05:40 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+11:05:40 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+11:05:40 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+11:05:40 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+10:49:36 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+10:49:36 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+10:49:36 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+10:40:35 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+10:21:55 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+10:19:35 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+10:19:35 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+10:19:35 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+10:19:35 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+10:19:35 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+10:19:25 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+10:19:24 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+10:19:24 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+10:19:09 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+10:19:09 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+10:19:09 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+10:16:37 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+10:16:36 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+10:16:36 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+10:15:18 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+10:15:18 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+10:15:18 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+10:15:18 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+10:15:18 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+23:11:01 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+23:11:00 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+23:10:58 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+23:10:55 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+23:10:55 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+23:10:55 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=200000us batchingPeriod=0us
+23:10:53 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+23:10:51 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+22:08:50 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+22:08:50 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+22:08:50 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+21:47:27 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+21:47:27 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+21:47:27 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+21:40:20 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+21:40:20 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+21:40:20 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+21:18:54 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+21:13:39 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+21:13:39 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+21:13:39 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+21:13:39 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+21:13:39 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+21:03:38 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+21:03:35 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+21:03:30 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+21:03:28 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+20:01:26 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+20:01:26 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+20:01:26 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+19:54:47 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+19:49:32 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+19:49:32 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+19:49:32 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+19:49:32 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+19:49:32 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+18:50:38 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+18:50:35 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+18:50:30 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+18:50:28 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+17:48:27 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+17:48:27 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+17:48:27 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+17:48:25 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+17:48:25 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+17:48:25 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+17:48:25 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+17:48:25 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+16:47:05 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+16:47:02 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+16:46:57 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+16:46:55 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+16:10:54 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+16:04:51 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+16:04:51 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=200000us batchingPeriod=0us
+15:57:19 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+15:50:42 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+07:01:40 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+07:01:37 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+07:01:32 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+07:01:30 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+06:25:30 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+06:19:22 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+06:19:22 - 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController
+06:19:22 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener
+06:18:43 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.wm.WindowOrientationListener samplingPeriod=66667us batchingPeriod=100000us
+06:18:43 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector samplingPeriod=180000us batchingPeriod=2000000us
+06:18:43 + 0x0000000a pid= 5042 uid= 1000 package=com.android.server.display.AutomaticBrightnessController samplingPeriod=200000us batchingPeriod=0us
+06:16:48 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+06:10:16 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+06:01:19 + 0x00000012 pid= 5042 uid= 1000 package=com.android.server.DeviceIdleController samplingPeriod=0us batchingPeriod=0us
+23:27:31 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+23:27:28 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+23:27:23 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector
+23:27:21 + 0x00000001 pid= 5042 uid= 1000 package=com.android.server.AnyMotionDetector samplingPeriod=40000us batchingPeriod=0us
+23:04:43 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+23:04:37 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=20000us batchingPeriod=0us
+23:04:37 - 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl
+23:04:37 + 0x00000009 pid= 5274 uid=10112 package=com.android.systemui.util.sensors.ThresholdSensorImpl samplingPeriod=200000us batchingPeriod=0us
+22:25:20 - 0x00000001 pid= 5042 uid= 1000 package=com.android.server.power.FaceDownDetector
+
+
+
+
+
+ adb shell dumpsys sensorservice | grep -A 52 "LPS22H Barometer Sensor"
+0x00000008) LPS22H Barometer Sensor   | STMicroelectronics | ver: 1 | type: android.sensor.pressure(6) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=10.00Hz | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x00000009) TMD4906 Proximity Sensor  | AMS, Inc.       | ver: 1 | type: android.sensor.proximity(8) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (300, 300) events | wakeUp | 
+0x0000000a) TMD4906 lux Sensor        | AMS, Inc.       | ver: 1 | type: android.sensor.light(5) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000b) Proximity Pocket          | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.proximity_pocket(65589) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x0000000c) TMD4906 RGB IR Sensor     | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.light_ir(65578) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000d) TMD4906 RGB Sensor        | AMS, Inc.       | ver: 1 | type: com.samsung.sensor.light_cct(65587) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x0000000e) Proximity Alert Sensor    | Samsung Electronics | ver: 1 | type: com.samsung.sensor.proximity_alert(65582) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x0000000f) Light Flicker Sensor      | Samsung Electronics | ver: 1 | type: com.samsung.sensor.light_flicker(65583) | perm: n/a | flags: 0x00000002
+	on-change | minRate=5.00Hz | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x00000010) SAMSUNG Step Detector Sensor | Samsung Inc.    | ver: 1 | type: android.sensor.step_detector(18) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000006
+	special-trigger | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (150, 150) events | non-wakeUp | 
+0x00000011) SAMSUNG Step Counter Sensor | Samsung Inc.    | ver: 1 | type: android.sensor.step_counter(19) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x00000012) SAMSUNG Significant Motion Sensor | Samsung Inc.    | ver: 2 | type: android.sensor.significant_motion(17) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000013) Samsung Rotation Vector   | Samsung Electronics | ver: 1 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x00000014) Samsung Game Rotation Vector | Samsung Electronics | ver: 1 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (300, 300) events | non-wakeUp | 
+0x00000015) SAMSUNG Tilt Detector     | Samsung Inc.    | ver: 1 | type: android.sensor.tilt_detector(22) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000016) SAMSUNG Pick Up Gesture   | Samsung Inc.    | ver: 1 | type: android.sensor.pick_up_gesture(25) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000017) SContext                  | Samsung         | ver: 1 | type: com.samsung.sensor.sensorhubs(65586) | perm: n/a | flags: 0x00000006
+	special-trigger | minRate=5.00Hz | minDelay=0us | no batching | non-wakeUp | 
+0x00000018) SAMSUNG Thermistor Sensor | Samsung Inc.    | ver: 2 | type: com.samsung.sensor.thermistor(65588) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000019) SAMSUNG Wake Up Motion    | Samsung Inc.    | ver: 1 | type: com.samsung.sensor.wake_up_motion(65590) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x0000001a) SX9320 Grip Sensor        | SEMTECH         | ver: 512 | type: com.samsung.sensor.grip(65560) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x0000001b) MAX86915 Rear ALS         | MAXIM           | ver: 1 | type: com.samsung.sensor.bio_alc(65577) | perm: com.samsung.permission.HRM_EXT | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x0000001c) MAX86915 Rear PROX        | MAXIM           | ver: 1 | type: com.samsung.sensor.rear_prox_detect(65580) | perm: com.samsung.permission.HRM_EXT | flags: 0x00000002
+	on-change | minRate=100.00Hz | minDelay=0us | no batching | non-wakeUp | 
+0x0000001d) MAX86915 IR               | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_ir(65571) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x0000001e) MAX86915 RED              | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_red(65572) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x0000001f) MAX86915 GREEN            | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_green(65573) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x00000020) MAX86915 BLUE             | MAXIM           | ver: 1 | type: com.samsung.sensor.hrm_led_blue(65574) | perm: android.permission.BODY_SENSORS | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.50Hz | no batching | non-wakeUp | 
+0x00000021) MAX86915 HRM RAW          | MAXIM           | ver: 1 | type: com.samsung.sensor.bio(65561) | perm: n/a | flags: 0x00000000
+	continuous | minRate=100.00Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x5f636779) Corrected Gyroscope Sensor | AOSP            | ver: 1 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000000
+
+
+/boot$  adb shell getevent -pl | grep -B 1 -A 5 "LPS22H"
+
+
+adb shell "grep -H . /sys/bus/iio/devices/iio:device*/name 2>/dev/null; ls -la /sys/class/sensors/barometer_sensor/ 2>/dev/null"
+/sys/bus/iio/devices/iio:device0/name:14230000.adc
+/sys/bus/iio/devices/iio:device1/name:accelerometer_sensor
+/sys/bus/iio/devices/iio:device10/name:light_flicker_sensor
+/sys/bus/iio/devices/iio:device11/name:proximity_sensor
+/sys/bus/iio/devices/iio:device12/name:proximity_alert_sensor
+/sys/bus/iio/devices/iio:device13/name:rotation_vector_sensor
+/sys/bus/iio/devices/iio:device14/name:game_rotation_vector
+/sys/bus/iio/devices/iio:device15/name:sig_motion_sensor
+/sys/bus/iio/devices/iio:device16/name:step_det_sensor
+/sys/bus/iio/devices/iio:device17/name:step_cnt_sensor
+/sys/bus/iio/devices/iio:device18/name:tilt_detector
+/sys/bus/iio/devices/iio:device19/name:pickup_gesture
+/sys/bus/iio/devices/iio:device2/name:geomagnetic_sensor
+/sys/bus/iio/devices/iio:device20/name:scontext_iio
+/sys/bus/iio/devices/iio:device21/name:light_cct_sensor
+/sys/bus/iio/devices/iio:device22/name:thermistor_sensor
+/sys/bus/iio/devices/iio:device23/name:proximity_pocket
+/sys/bus/iio/devices/iio:device24/name:uncal_accel_sensor
+/sys/bus/iio/devices/iio:device25/name:meta_event
+/sys/bus/iio/devices/iio:device26/name:wake_up_motion
+/sys/bus/iio/devices/iio:device3/name:uncal_geomagnetic_sensor
+/sys/bus/iio/devices/iio:device4/name:gyro_sensor
+/sys/bus/iio/devices/iio:device5/name:uncal_gyro_sensor
+/sys/bus/iio/devices/iio:device6/name:interrupt_gyro_sensor
+/sys/bus/iio/devices/iio:device7/name:pressure_sensor
+/sys/bus/iio/devices/iio:device8/name:light_sensor
+/sys/bus/iio/devices/iio:device9/name:light_ir_sensor
+total 0
+drwxr-xr-x  3 root   root     0 2026-11-28 21:46 .
+drwxr-xr-x 13 root   root     0 2026-11-15 14:51 ..
+-rw-rw----  1 system radio 4096 2026-11-15 14:51 calibration
+-r--r-----  1 system radio 4096 2026-11-15 14:51 name
+drwxr-xr-x  2 root   root     0 2026-11-28 21:46 power
+--w--w----  1 system radio 4096 2026-11-15 14:51 sea_level_pressure
+lrwxrwxrwx  1 root   root     0 2026-11-28 21:46 subsystem -> ../../../../class/sensors
+-r--r-----  1 system radio 4096 2026-11-15 14:51 temperature
+-rw-r--r--  1 root   root  4096 2026-11-28 21:46 uevent
+-r--r-----  1 system radio 4096 2026-11-15 14:51 vendor
+
+    adb shell cat /sys/bus/iio/devices/iio:device7/name:pressure_sensor
+
+

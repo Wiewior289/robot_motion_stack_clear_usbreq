@@ -1,0 +1,193 @@
+poziom 0
+ adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 5 -d 100"
+{}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.51953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.516845703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.520751953125
+    ]
+  }
+}
+
+
+adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 5 -d 100"
+{}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.513427734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.5166015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.515380859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.5185546875
+    ]
+  }
+}
+
+
+poziom 100mm
+
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.485595703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.473876953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.469482421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.473388671875
+    ]
+  }
+}
+
+
+adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 5 -d 100"
+{}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.463623046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.4658203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.473876953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.46484375
+    ]
+  }
+
+
+poziom 200mm 
+
+
+adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 5 -d 100"
+{}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.3984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.408203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.407470703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.402587890625
+    ]
+  }
+}
+
+
+ adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 5 -d 100"
+{}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.405517578125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.402587890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.410888671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.406982421875
+    ]
+  }
+}

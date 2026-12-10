@@ -1,0 +1,71 @@
+[
+  {
+    "file": "imu_test_X_.csv",
+    "rows_total": 5414,
+    "accel_samples": 2160,
+    "gyro_samples": 2161,
+    "rotation_vector_samples": 1093,
+    "duration_s": 21.586956839,
+    "baseline_accel_xyz_m_s2": [
+      0.6153099148,
+      0.0718261248,
+      9.646538274800001
+    ],
+    "threshold_on_m_s2": 0.8,
+    "threshold_off_m_s2": 0.4,
+    "candidate_event_count": 7,
+    "sample_period_ms_median": 9.998765999999826,
+    "sample_period_ms_p95": 9.999066000000667,
+    "callback_delay_ms_median": 4.013211500000001,
+    "callback_delay_ms_p95": 5.851024549999999,
+    "callback_delay_ms_max": 11.252462,
+    "events_csv": "imu_test_X__events.csv",
+    "plot": "imu_test_X__events.png"
+  },
+  {
+    "file": "imu_test_Y_.csv",
+    "rows_total": 5433,
+    "accel_samples": 2168,
+    "gyro_samples": 2168,
+    "rotation_vector_samples": 1097,
+    "duration_s": 21.667834436,
+    "baseline_accel_xyz_m_s2": [
+      0.6057331148,
+      0.0694319248,
+      9.6537202748
+    ],
+    "threshold_on_m_s2": 0.8,
+    "threshold_off_m_s2": 0.4,
+    "candidate_event_count": 10,
+    "sample_period_ms_median": 9.998766000000048,
+    "sample_period_ms_p95": 9.999066000000667,
+    "callback_delay_ms_median": 4.1093835,
+    "callback_delay_ms_p95": 6.093406500000001,
+    "callback_delay_ms_max": 10.702575,
+    "events_csv": "imu_test_Y__events.csv",
+    "plot": "imu_test_Y__events.png"
+  },
+  {
+    "file": "imu_test_Z.csv",
+    "rows_total": 11355,
+    "accel_samples": 4537,
+    "gyro_samples": 4537,
+    "rotation_vector_samples": 2281,
+    "duration_s": 45.354944953,
+    "baseline_accel_xyz_m_s2": [
+      0.6129157148,
+      0.0933739408,
+      9.656115274800001
+    ],
+    "threshold_on_m_s2": 0.8,
+    "threshold_off_m_s2": 0.4,
+    "candidate_event_count": 43,
+    "sample_period_ms_median": 9.998766000000048,
+    "sample_period_ms_p95": 9.999066000000001,
+    "callback_delay_ms_median": 4.073635,
+    "callback_delay_ms_p95": 6.6742542,
+    "callback_delay_ms_max": 10.922401,
+    "events_csv": "imu_test_Z_events.csv",
+    "plot": "imu_test_Z_events.png"
+  }
+]

@@ -1,0 +1,153 @@
+name: Robot Motion payload V1 C codec
+
+on:
+  push:
+    branches:
+      - feature/robot-control-link-contract
+      - feature/android-usbrequest-transport-contract
+      - feature/imu-usb-motion-diagnostics
+      - feature/imu-event-window-classifier
+      - sync/imu-event-window-classifier
+    paths:
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_payload_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_payload_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_config_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_config_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_result_v2.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_result_v2.c'
+      - 'protocol/ROBOT_MOTION_RESULT_V2.md'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_detector_v2.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_detector_v2.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_window_classifier.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_window_classifier.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_signal_preprocessor.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_signal_preprocessor.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_detector_v2.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_bench.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_link_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_dispatcher.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_control_link_v1.c'
+      - 'protocol/ROBOT_CONTROL_LINK_V1_GOLDEN_VECTORS.md'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_bench.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c'
+      - 'protocol/ROBOT_CONTROL_LINK_V1.md'
+      - '.github/workflows/robot-motion-payload-c.yml'
+  pull_request:
+    branches:
+      - feature/robot-control-link-contract
+      - feature/imu-usb-motion-diagnostics
+    paths:
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_payload_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_payload_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_config_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_config_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_result_v2.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_result_v2.c'
+      - 'protocol/ROBOT_MOTION_RESULT_V2.md'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_detector_v2.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_detector_v2.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_detector_v2.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_bench.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_led.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_led.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/main.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_motion_bench.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_link_v1.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_dispatcher.h'
+      - 'integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_control_link_v1.c'
+      - 'docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c'
+      - 'protocol/ROBOT_CONTROL_LINK_V1.md'
+      - '.github/workflows/robot-motion-payload-c.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C codec and tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c \
+            docs/STM32_INTEGRATIONS/test_robot_motion_payload_v1.c \
+            -o /tmp/test_robot_motion_payload_v1
+      - name: Run golden-vector and validation tests
+        run: /tmp/test_robot_motion_payload_v1
+      - name: Compile and run runtime configuration tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c \
+            docs/STM32_INTEGRATIONS/test_robot_motion_config_v1.c \
+            -o /tmp/test_robot_motion_config_v1
+          /tmp/test_robot_motion_config_v1
+      - name: Compile and run adaptive detector V2 tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_detector_v2.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_window_classifier.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_signal_preprocessor.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c \
+            docs/STM32_INTEGRATIONS/test_robot_motion_detector_v2.c \
+            -o /tmp/test_robot_motion_detector_v2
+          /tmp/test_robot_motion_detector_v2
+      - name: Compile and run Motion Result V2 tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c \
+            docs/STM32_INTEGRATIONS/test_robot_motion_result_v2.c \
+            -o /tmp/test_robot_motion_result_v2
+          /tmp/test_robot_motion_result_v2
+      - name: Compile bench dispatcher integration tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_detector_v2.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_window_classifier.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_signal_preprocessor.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/czar_protocol.c \
+            docs/STM32_INTEGRATIONS/test_robot_motion_bench.c \
+            -o /tmp/test_robot_motion_bench
+      - name: Run bench dispatcher integration tests
+        run: /tmp/test_robot_motion_bench
+      - name: Compile and run ROBOT CONTROL dispatcher tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
+            docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c \
+            -o /tmp/test_robot_control_dispatcher
+          /tmp/test_robot_control_dispatcher
+      - name: Compile and run ROBOT CONTROL LINK V1 tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+            docs/STM32_INTEGRATIONS/test_robot_control_link_v1.c \
+            -o /tmp/test_robot_control_link_v1
+          /tmp/test_robot_control_link_v1

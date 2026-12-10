@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kosiarka YOLO11 - Samodzielny Pulpit Telemetrii</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 20px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-b: 1px solid #1e293b;
+      padding-bottom: 15px;
+      margin-bottom: 20px;
+    }
+    .title-box h1 { font-size: 1.25rem; font-weight: bold; color: #fff; }
+    .title-box p { font-size: 0.75rem; color: #94a3b8; }
+    .badge {
+      font-size: 0.75rem;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-family: monospace;
+    }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .conn-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+      align-items: center;
+    }
+    .conn-bar input {
+      flex: 1;
+      background: #020617;
+      border: 1px solid #334155;
+      color: #38bdf8;
+      font-family: monospace;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+    .btn {
+      background: #059669;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 0.85rem;
+    }
+    .btn:hover { background: #10b981; }
+    .btn-red { background: #dc2626; }
+    .btn-red:hover { background: #ef4444; }
+    .btn-slate { background: #334155; color: #cbd5e1; }
+    .btn-slate:hover { background: #475569; }
+    .video-viewport {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 15px;
+    }
+    #cameraFrame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; background: #020617; }
+    #obstacleContainer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    .line-horizon {
+      z-index: 2;
+      position: absolute;
+      top: 35%;
+      left: 0; right: 0;
+      border-bottom: 2px dashed rgba(16, 185, 129, 0.6);
+      color: #34d399;
+      font-size: 10px;
+      font-family: monospace;
+      padding: 2px 8px;
+      background: rgba(6, 78, 59, 0.3);
+      display: flex;
+      justify-content: space-between;
+    }
+    .line-near {
+      z-index: 2;
+      position: absolute;
+      top: 70%;
+      left: 0; right: 0;
+      border-bottom: 2px dashed rgba(34, 211, 238, 0.8);
+      color: #67e8f9;
+      font-size: 10px;
+      font-family: monospace;
+      padding: 2px 8px;
+      background: rgba(8, 51, 68, 0.35);
+      display: flex;
+      justify-content: space-between;
+    }
+    .obstacle {
+      position: absolute;
+      border-radius: 6px;
+      border: 2px solid;
+      padding: 2px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.08s linear;
+    }
+    .obstacle.near { border-color: #22d3ee; background: rgba(34, 211, 238, 0.18); }
+    .obstacle.mid { border-color: #f59e0b; background: rgba(245, 158, 11, 0.2); }
+    .obstacle.far { border-color: #10b981; background: rgba(16, 185, 129, 0.2); }
+    .obstacle-tag {
+      background: rgba(2, 6, 23, 0.85);
+      color: #fff;
+      font-size: 9px;
+      font-family: monospace;
+      padding: 1px 4px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+    .metric-box {
+      background: #020617;
+      border: 1px solid #1e293b;
+      padding: 12px;
+      border-radius: 10px;
+    }
+    .metric-box span { font-size: 10px; color: #64748b; font-family: monospace; display: block; }
+    .metric-box strong { font-size: 1.25rem; font-family: monospace; color: #38bdf8; }
+    .log-box {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 10px;
+      height: 180px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+    .status-pill {
+      font-size: 11px;
+      font-weight: bold;
+      padding: 4px 8px;
+      border-radius: 6px;
+      display: inline-block;
+      font-family: monospace;
+    }
+    .status-ok { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    @media (max-width: 600px) {
+      body { padding: 8px; }
+      .header { gap: 8px; margin-bottom: 10px; padding-bottom: 10px; }
+      .title-box h1 { font-size: 1rem; }
+      .title-box p { font-size: 0.65rem; }
+      .badge { font-size: 0.65rem; padding: 3px 7px; }
+      .conn-bar { flex-wrap: wrap; gap: 7px; padding: 10px; margin-bottom: 10px; }
+      .conn-bar input { flex: 1 1 100%; min-width: 0; }
+      .conn-bar button { flex: 1 1 auto; padding: 9px 8px; font-size: 0.75rem; }
+      .card { padding: 10px; border-radius: 12px; }
+      .grid { gap: 10px; }
+      .video-viewport { margin-bottom: 8px; border-radius: 8px; }
+      .metrics { gap: 6px; margin-bottom: 8px; }
+      .metric-box { padding: 8px; }
+      .metric-box strong { font-size: 1rem; }
+      .log-box { height: 110px; }
+      .line-horizon, .line-near { font-size: 8px; padding: 1px 4px; }
+      .obstacle-tag { font-size: 8px; }
+      #confidencePanel { flex-direction: column; align-items: stretch !important; gap: 10px !important; }
+      #confidencePanel .preset-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      #confidencePanel button { padding: 7px 4px; font-size: 0.68rem; }
+    }
+    #sceneLayer { transform-origin: center center; transition: transform 120ms linear; }
+    .record-toolbar button { min-height: 36px; }
+    @media (max-width: 600px) { .record-toolbar { margin-bottom: 10px !important; } }
+    .status-alarm { background: #dc2626; color: #fff; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-box">
+      <h1>Kosiarka YOLO11 Vision Dashboard (Lokalny Klient)</h1>
+      <p>Direct WebSocket: USB (localhost:8080) lub Wi-Fi (adres IP telefonu w robocie, port 8080)</p>
+    </div>
+    <div class="badge">FRAME: <span id="frameVal">-</span></div>
+  </div>
+
+  <div class="conn-bar card">
+    <input type="text" id="wsInput" value="ws://localhost:8080" placeholder="ws://ADRES_IP_ROBOTA:8080">
+    <button class="btn-slate" onclick="setTarget('ws://localhost:8080')">USB (localhost)</button>
+    <button class="btn" id="btnConnect" onclick="toggleConnect()">Połącz</button>
+  </div>
+
+  <!-- Próg pewności -->
+  <div class="card record-toolbar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+    <button class="btn-slate" id="btnRotate" onclick="toggleViewRotation()">Obrót widoku: 0°</button>
+    <button class="btn" id="btnRecord" onclick="toggleRecording()">● Nagraj</button>
+    <span id="recordStatus" style="font:12px monospace;color:#94a3b8;">Zapis wyłączony</span>
+  </div>
+
+  <div id="confidencePanel" class="card" style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px;">
+    <div style="flex: 1;">
+      <div style="display: flex; justify-content: space-between; font-size: 12px; font-family: monospace; margin-bottom: 6px;">
+        <span>Próg Pewności (Confidence Threshold):</span>
+        <strong id="confLabel" style="color: #34d399;">25% (0.25)</strong>
+      </div>
+      <input type="range" id="confSlider" min="0.02" max="0.75" step="0.01" value="0.25" style="width: 100%; cursor: pointer;" oninput="onConfChange(this.value)">
+    </div>
+    <div class="preset-buttons">
+      <button class="btn-slate" onclick="setConf(0.05)">5% (Czuły)</button>
+      <button class="btn-slate" onclick="setConf(0.15)">15% (Średni)</button>
+      <button class="btn-slate" onclick="setConf(0.25)">25% (Standard)</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="video-viewport" id="viewport">
+        <div id="sceneLayer" style="position:absolute;inset:0;">
+        <img id="cameraFrame" alt="Obraz diagnostyczny z kamery" />
+        <!-- Granice stref -->
+        <div class="line-horizon">
+          <span>HORYZONT (y = 0.35) &bull; ODOMETRIA</span>
+          <span>STREFA 2 &uarr; | STREFA 1 &darr;</span>
+        </div>
+        <div class="line-near">
+          <span>GRANICA STREFY BLISKIEJ (y = 0.70) • PODZIAŁ DIAGNOSTYCZNY</span>
+          <span>STREFA 1 &uarr; | STREFA 0 &darr;</span>
+        </div>
+        <div class="badge" id="cameraStatus" style="position:absolute;top:8px;right:8px;z-index:5;">OCZEKIWANIE NA OBRAZ</div>
+        <div id="obstacleContainer"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="metrics">
+          <div class="metric-box">
+            <span>FPS PRZETWARZANIA:</span>
+            <strong id="fpsVal">0.0</strong>
+          </div>
+          <div class="metric-box">
+            <span>OBIEKTY:</span>
+            <strong id="countVal" style="color: #34d399;">0</strong>
+          </div>
+          <div class="metric-box">
+            <span>ID KLATKI:</span>
+            <strong id="frameMetric">-</strong>
+          </div>
+          <div class="metric-box">
+            <span>TOP KANDYDAT:</span>
+            <strong id="topScoreVal" style="color: #fbbf24;">0.0%</strong>
+          </div>
+          <div class="metric-box">
+            <span>KLASA TOP:</span>
+            <strong id="topClassVal">-</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size: 12px; font-family: monospace; color: #94a3b8; margin-bottom: 10px;">LOGI TELEMETRII:</h3>
+        <div class="log-box" id="logBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const COCO = ['person','bicycle','car','motorcycle','airplane','bus','train','truck','boat','traffic light','fire hydrant','stop sign','parking meter','bench','bird','cat','dog','horse','sheep','cow','elephant','bear','zebra','giraffe','backpack','umbrella','handbag','tie','suitcase','frisbee','skis','snowboard','sports ball','kite','baseball bat','baseball glove','skateboard','surfboard','tennis racket','bottle','wine glass','cup','fork','knife','spoon','bowl','banana','apple','sandwich','orange','broccoli','carrot','hot dog','pizza','donut','cake','chair','couch','potted plant','bed','dining table','toilet','tv','laptop','mouse','remote','keyboard','cell phone','microwave','oven','toaster','sink','refrigerator','book','clock','vase','scissors','teddy bear','hair drier','toothbrush'];
+
+    let ws = null;
+    let confThresh = 0.25;
+    let activeFrameUrl = null;
+    let currentImageFrameId = null;
+    const telemetryByFrame = new Map();
+
+
+    let viewRotated180 = false;
+    let mediaRecorder = null;
+    let recordingChunks = [];
+    let recordingJson = [];
+    let recordingFrameIds = new Set();
+    let recordCanvas = null;
+    let recordContext = null;
+    let recordStream = null;
+    let recordingStartedAt = 0;
+    let lastRecordedImage = null;
+    let latestTelemetry = null;
+    let recordAnimationId = 0;
+
+    function toggleViewRotation() {
+      viewRotated180 = !viewRotated180;
+      document.getElementById('sceneLayer').style.transform = viewRotated180 ? 'rotate(180deg)' : 'none';
+      document.getElementById('btnRotate').innerText = 'Obrót widoku: ' + (viewRotated180 ? '180°' : '0°');
+    }
+
+    function ensureRecordCanvas() {
+      if (recordCanvas) return;
+      recordCanvas = document.createElement('canvas');
+      recordCanvas.width = 1280;
+      recordCanvas.height = 720;
+      recordContext = recordCanvas.getContext('2d', { alpha: false });
+    }
+
+    function drawRecordingFrame() {
+      if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+      ensureRecordCanvas();
+      const ctx = recordContext;
+      const w = recordCanvas.width, h = recordCanvas.height;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, w, h);
+      if (viewRotated180) {
+        ctx.translate(w, h);
+        ctx.rotate(Math.PI);
+      }
+      const img = document.getElementById('cameraFrame');
+      if (img.complete && img.naturalWidth > 0) {
+        const rotateType = lastRecordedImage ? lastRecordedImage.rotateType : 0;
+        if (rotateType === 6 || rotateType === 8) {
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          ctx.rotate(rotateType === 6 ? Math.PI / 2 : -Math.PI / 2);
+          ctx.drawImage(img, -h / 2, -w / 2, h, w);
+          ctx.restore();
+        } else if (rotateType === 3) {
+          ctx.save();
+          ctx.translate(w, h);
+          ctx.rotate(Math.PI);
+          ctx.drawImage(img, 0, 0, w, h);
+          ctx.restore();
+        } else {
+          ctx.drawImage(img, 0, 0, w, h);
+        }
+      }
+      // Overlay geometry is normalized to the displayed frame.
+      const objects = latestTelemetry && Array.isArray(latestTelemetry.objects) ? latestTelemetry.objects : [];
+      objects.forEach(o => {
+        const x = o.x * w, y = o.y * h, bw = o.w * w, bh = o.h * h;
+        const color = o.zone === 0 ? '#22d3ee' : o.zone === 1 ? '#f59e0b' : '#10b981';
+        ctx.strokeStyle = color; ctx.lineWidth = 4;
+        ctx.fillStyle = color.replace(')', ',0.16)').replace('rgb', 'rgba');
+        ctx.strokeRect(x, y, bw, bh);
+        const name = (o.class >= 0 && o.class < COCO.length) ? COCO[o.class] : 'cls_' + o.class;
+        ctx.font = 'bold 18px monospace';
+        const label = name + ' ' + (Number(o.score) * 100).toFixed(0) + '%';
+        const labelW = Math.min(w - x, ctx.measureText(label).width + 12);
+        ctx.fillStyle = 'rgba(2,6,23,0.88)';
+        ctx.fillRect(x, Math.max(0, y - 26), labelW, 24);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x + 6, Math.max(18, y - 8));
+      });
+      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(16,185,129,0.8)';
+      ctx.beginPath(); ctx.moveTo(0, h * 0.35); ctx.lineTo(w, h * 0.35); ctx.stroke();
+      ctx.strokeStyle = 'rgba(34,211,238,0.9)';
+      ctx.beginPath(); ctx.moveTo(0, h * 0.70); ctx.lineTo(w, h * 0.70); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      recordAnimationId = requestAnimationFrame(drawRecordingFrame);
+    }
+
+    function chooseRecordingMime() {
+      const candidates = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      return candidates.find(type => window.MediaRecorder && MediaRecorder.isTypeSupported(type)) || '';
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    function toggleRecording() {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+      if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+        addLog('Nagrywanie niedostępne w tej przeglądarce.');
+        return;
+      }
+      ensureRecordCanvas();
+      const mimeType = chooseRecordingMime();
+      if (!mimeType) {
+        addLog('Brak obsługi kodeka MediaRecorder (MP4/WebM).');
+        return;
+      }
+      recordingChunks = [];
+      recordingJson = [];
+      recordingFrameIds = new Set();
+      recordStream = recordCanvas.captureStream(15);
+      try {
+        mediaRecorder = new MediaRecorder(recordStream, { mimeType });
+      } catch (e) {
+        addLog('Nie można uruchomić MediaRecorder: ' + e.message);
+        recordStream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) recordingChunks.push(e.data); };
+      mediaRecorder.onerror = e => addLog('Błąd nagrywania: ' + (e.error?.message || 'nieznany'));
+      mediaRecorder.onstop = () => {
+        cancelAnimationFrame(recordAnimationId);
+        const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const videoBlob = new Blob(recordingChunks, { type: mimeType });
+        const jsonBlob = new Blob([JSON.stringify({
+          format: 'yolo11-dashboard-recording-v1',
+          startedAt: new Date(recordingStartedAt).toISOString(),
+          stoppedAt: new Date().toISOString(),
+          videoFile: 'yolo-' + stamp + '.' + ext,
+          videoMimeType: mimeType,
+          viewRotationDegrees: viewRotated180 ? 180 : 0,
+          frameCount: recordingJson.length,
+          frames: recordingJson
+        }, null, 2)], { type: 'application/json' });
+        downloadBlob(videoBlob, 'yolo-' + stamp + '.' + ext);
+        downloadBlob(jsonBlob, 'yolo-' + stamp + '.json');
+        if (recordStream) recordStream.getTracks().forEach(t => t.stop());
+        document.getElementById('btnRecord').innerText = '● Nagraj';
+        document.getElementById('btnRecord').className = 'btn';
+        document.getElementById('recordStatus').innerText = 'Zapisano ' + recordingJson.length + ' rekordów JSON';
+        addLog('Nagranie i JSON przygotowane do pobrania (' + ext + ').');
+      };
+      recordingStartedAt = Date.now();
+      document.getElementById('btnRecord').innerText = '■ Zatrzymaj';
+      document.getElementById('btnRecord').className = 'btn btn-red';
+      document.getElementById('recordStatus').innerText = 'NAGRYWANIE · ' + mimeType;
+      mediaRecorder.start(1000);
+      drawRecordingFrame();
+      addLog('Rozpoczęto nagrywanie: ' + mimeType);
+    }
+
+    function addLog(msg) {
+      const b = document.getElementById('logBox');
+      const time = new Date().toLocaleTimeString();
+      b.innerHTML = `<div>[${time}] ${msg}</div>` + b.innerHTML;
+    }
+
+    function setTarget(url) {
+      document.getElementById('wsInput').value = url;
+      if (ws) toggleConnect();
+      toggleConnect();
+    }
+
+    function toggleConnect() {
+      if (ws) {
+        ws.close();
+        ws = null;
+        document.getElementById('btnConnect').innerText = 'Połącz';
+        document.getElementById('btnConnect').className = 'btn';
+        addLog('Rozłączono.');
+        return;
+      }
+
+      const url = document.getElementById('wsInput').value.trim();
+      addLog('Łączenie z ' + url + '...');
+
+      try {
+        ws = new WebSocket(url);
+        ws.binaryType = 'arraybuffer';
+        ws.onopen = () => {
+          document.getElementById('btnConnect').innerText = 'Rozłącz';
+          document.getElementById('btnConnect').className = 'btn btn-red';
+          addLog('POŁĄCZONO z ' + url);
+        };
+        ws.onmessage = (e) => {
+          if (e.data instanceof ArrayBuffer) { handleDebugFrame(e.data); return; }
+          try {
+            const d = JSON.parse(e.data);
+            if (d.type === 'telemetry') {
+              handleTelemetry(d);
+            } else if (d.type === 'status') {
+              addLog(`STATUS: [${d.status}] ${d.detail || ''}`);
+            }
+          } catch(err) {}
+        };
+        ws.onerror = (err) => {
+          addLog('Błąd połączenia. Upewnij się, że wykonałeś: adb forward tcp:8080 tcp:8080');
+        };
+        ws.onclose = () => {
+          document.getElementById('btnConnect').innerText = 'Połącz';
+          document.getElementById('btnConnect').className = 'btn';
+          ws = null;
+        };
+      } catch(e) {
+        addLog('Wyjątek: ' + e.message);
+      }
+    }
+
+    function handleDebugFrame(buffer) {
+      if (buffer.byteLength < 28) return;
+      const view = new DataView(buffer);
+      const frameId = Number(view.getBigInt64(0));
+      const width = view.getInt32(16);
+      const height = view.getInt32(20);
+      const rotateType = view.getInt32(24);
+      if (width <= 0 || height <= 0 || buffer.byteLength <= 28) return;
+      const image = document.getElementById('cameraFrame');
+      const viewport = document.getElementById('viewport');
+      const url = URL.createObjectURL(new Blob([buffer.slice(28)], { type: 'image/jpeg' }));
+      const previousUrl = activeFrameUrl;
+      image.onload = () => {
+        if (previousUrl) URL.revokeObjectURL(previousUrl);
+        activeFrameUrl = url;
+        currentImageFrameId = frameId;
+        lastRecordedImage = { frameId, width, height, rotateType, imageTimestampNs: Number(view.getBigInt64(8)) };
+
+        const quarterTurn = rotateType === 6 || rotateType === 8;
+        viewport.style.aspectRatio = quarterTurn ? (height + ' / ' + width) : (width + ' / ' + height);
+        if (quarterTurn) {
+          image.style.width = (width / height * 100) + '%';
+          image.style.height = (height / width * 100) + '%';
+          image.style.inset = 'auto';
+          image.style.left = '50%';
+          image.style.top = '50%';
+          image.style.transform = 'translate(-50%, -50%) rotate(' + (rotateType === 6 ? 90 : -90) + 'deg)';
+        } else {
+          image.style.width = '100%';
+          image.style.height = '100%';
+          image.style.left = '0';
+          image.style.top = '0';
+          image.style.inset = '0';
+          image.style.transform = rotateType === 3 ? 'rotate(180deg)' : 'none';
+        }
+        document.getElementById('frameVal').innerText = frameId;
+        document.getElementById('cameraStatus').innerText = 'CAMERA LIVE · ' + width + '×' + height + ' · ' + frameId;
+        const matching = telemetryByFrame.get(frameId);
+        renderObstacles(matching ? matching.objects : []);
+      };
+      image.onerror = () => URL.revokeObjectURL(url);
+      image.src = url;
+    }
+    function handleTelemetry(d) {
+      latestTelemetry = d;
+      if (mediaRecorder && mediaRecorder.state === 'recording' && d.frameId !== undefined) {
+        const id = Number(d.frameId);
+        if (!recordingFrameIds.has(id)) {
+          recordingFrameIds.add(id);
+          recordingJson.push({
+            frameId: id,
+            imageTimestampNs: d.imageTimestampNs ?? null,
+            receivedAt: new Date().toISOString(),
+            fps: d.fps ?? null,
+            conf: d.conf ?? null,
+            count: d.count ?? (d.objects || []).length,
+            topScore: d.topScore ?? null,
+            topClass: d.topClass ?? null,
+            objects: Array.isArray(d.objects) ? d.objects.map(o => ({
+              zone: o.zone, class: o.class, score: o.score,
+              x: o.x, y: o.y, w: o.w, h: o.h
+            })) : []
+          });
+        }
+      }
+
+      if (d.frameId !== undefined) {
+        telemetryByFrame.set(Number(d.frameId), d);
+        while (telemetryByFrame.size > 64) telemetryByFrame.delete(telemetryByFrame.keys().next().value);
+      }
+      if (d.fps !== undefined) document.getElementById('fpsVal').innerText = d.fps;
+      if (d.count !== undefined) document.getElementById('countVal').innerText = d.count;
+      if (d.topScore !== undefined) {
+        document.getElementById('topScoreVal').innerText = (parseFloat(d.topScore) * 100).toFixed(1) + '%';
+      }
+      if (d.topClass !== undefined) {
+        const clsId = parseInt(d.topClass);
+        document.getElementById('topClassVal').innerText = (clsId >= 0 && clsId < COCO.length) ? COCO[clsId] : clsId;
+      }
+
+      if (d.frameId !== undefined) {
+        document.getElementById('frameMetric').innerText = d.frameId;
+      }
+
+      if (currentImageFrameId !== null && Number(d.frameId) === currentImageFrameId) renderObstacles(d.objects || []);
+    }
+
+    function renderObstacles(objs) {
+      const c = document.getElementById('obstacleContainer');
+      c.innerHTML = '';
+      objs.forEach(o => {
+        const div = document.createElement('div');
+        const isNear = o.zone === 0;
+        const isMid = o.zone === 1;
+        div.className = 'obstacle ' + (isNear ? 'near' : isMid ? 'mid' : 'far');
+        div.style.left = (o.x * 100) + '%';
+        div.style.top = (o.y * 100) + '%';
+        div.style.width = (o.w * 100) + '%';
+        div.style.height = (o.h * 100) + '%';
+
+        const name = (o.class >= 0 && o.class < COCO.length) ? COCO[o.class] : 'cls_' + o.class;
+        div.innerHTML = `
+          <div class="obstacle-tag">
+            <span>${name}</span>
+            <span>${(o.score * 100).toFixed(0)}%</span>
+          </div>
+        `;
+        c.appendChild(div);
+      });
+    }
+
+    function onConfChange(val) {
+      confThresh = parseFloat(val);
+      document.getElementById('confLabel').innerText = (confThresh * 100).toFixed(0) + '% (' + confThresh.toFixed(2) + ')';
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ cmd: 'SET_PARAMS', conf: confThresh, nms: 0.45 }));
+      }
+    }
+
+    function setConf(val) {
+      document.getElementById('confSlider').value = val;
+      onConfChange(val);
+    }
+  </script>
+</body>
+</html>

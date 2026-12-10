@@ -1,0 +1,2177 @@
+package com.example.stm32usbprobe;
+
+import android.app.Activity;
+import android.Manifest;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.hardware.Sensor;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+
+import io.github.wiewior289.robotmotion.imu.AndroidImuReader;
+import io.github.wiewior289.robotmotion.imu.ImuSample;
+import io.github.wiewior289.robotmotion.imu.SensorRequest;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionPayloadV1;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionPayloadV1.ImuBatch;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionPayloadV1.ImuRecord;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionPayloadV1.MotionResult;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionConfigV1;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionConfigV1.Config;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionResultV2;
+import io.github.wiewior289.robotmotion.protocol.RobotMotionDiagnosticV1;
+import io.github.wiewior289.robotmotion.protocol.RobotControlPriorityScheduler;
+import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1;
+import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1.MotionStatus;
+
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * End-to-end Android IMU -> CZAR V1 USB -> ROBOT MOTION payload V1 -> STM32 probe.
+ * Sensor callbacks only enqueue immutable records. USB IO and CSV work run on workers.
+ */
+public final class MainActivity extends Activity implements AndroidImuReader.Listener {
+    private static final int RING_CAPACITY = 2048;
+    private static final int FILTER_WINDOW = 8;
+    private static final int IMU_QUEUE_CAPACITY = 512;
+    // One telemetry batch may wait while the TX owner handles the active transaction.
+    private static final int TX_CONTROL_QUEUE_CAPACITY = 8;
+    private static final int TX_TELEMETRY_QUEUE_CAPACITY = 1;
+    private static final int SAMPLE_TRACE_CAPACITY = 4096;
+    private static final int BATCH_TARGET_RECORDS = 12;
+    private static final long BATCH_WINDOW_NS = 25_000_000L;
+    private static final int USB_TX_COMPLETION_TIMEOUT_MS = 2500;
+    private static final int CZAR_RESPONSE_TIMEOUT_MS = 2500;
+    private static final int RESPONSE_ACK_TX_TIMEOUT_MS = 250;
+    // Provisional bench cadence. This is not an STM32 watchdog timeout.
+    private static final long HEARTBEAT_PERIOD_MS = 500L;
+    // ANDROID_STATE has no assigned enum in the current protocol contract.
+    private static final int ANDROID_STATE_UNSPECIFIED = 0x00;
+
+    private ImuUsbService usbService;
+    private boolean serviceBound;
+
+    private final ServiceConnection usbServiceConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            ImuUsbService.LocalBinder local = (ImuUsbService.LocalBinder) binder;
+            usbService = local.getService();
+            usbService.setListener(new ImuUsbService.Listener() {
+                @Override public void onUsbStateChanged(boolean connected, String status) {
+                    lastTransport = status;
+                    if (!connected) {
+                        synchronized (pendingLock) {
+                            pendingAborted = true;
+                            pendingLock.notifyAll();
+                        }
+                    }
+                    refreshStatus();
+                }
+
+                @Override public void onUsbLog(String message) {
+                    appendLog(message);
+                }
+
+                @Override public void onUsbData(byte[] data, long rxRequestQueuedNs,
+                                                long rxTimestampNs, long rxQueueEnqueueNs,
+                                                long rxQueueDequeueNs, long rxQueueResidenceNs) {
+                    if (rxQueueDequeueNs != lastLoggedRxQueueDequeueNs) {
+                        lastLoggedRxQueueDequeueNs = rxQueueDequeueNs;
+                        trace("USB_IN_REQUEST_QUEUED", "request_queued_ns=" + rxRequestQueuedNs);
+                        trace("USB_IN_COMPLETE", "completion_ns=" + rxTimestampNs
+                                + ";request_to_completion_ns="
+                                + Math.max(0L, rxTimestampNs - rxRequestQueuedNs));
+                        trace("USB_RX_QUEUE_ENQUEUE", "completion_ns=" + rxTimestampNs
+                                + ";enqueue_ns=" + rxQueueEnqueueNs
+                                + ";completion_to_enqueue_ns="
+                                + Math.max(0L, rxQueueEnqueueNs - rxTimestampNs));
+                        trace("USB_RX_QUEUE_DEQUEUE", "enqueue_ns=" + rxQueueEnqueueNs
+                                + ";dequeue_ns=" + rxQueueDequeueNs
+                                + ";queue_residence_ns=" + rxQueueResidenceNs);
+                    }
+                    long parserEntryNs = SystemClock.elapsedRealtimeNanos();
+                    trace("USB_RX_PARSER_DELIVERY", "bytes=" + data.length
+                            + ";rx_completion_ns=" + rxTimestampNs
+                            + ";parser_entry_ns=" + parserEntryNs
+                            + ";completion_to_parser_ns=" + Math.max(0L, parserEntryNs - rxTimestampNs));
+                    List<CzarProtocol.Response> responses =
+                            decoder.feed(data, 0, data.length);
+                    czarRxFrames.addAndGet(responses.size());
+                    for (CzarProtocol.Response response : responses) {
+                        onCzarResponse(response, rxTimestampNs);
+                    }
+                }
+
+                @Override public void onUsbRxReturn(int byteCount, long durationNs) {
+                    trace("USB_RX_DELIVERY_WORKER_WAIT", "bytes=" + byteCount
+                            + ";worker_wait_ns=" + durationNs);
+                }
+            });
+            usbService.scanAndConnect();
+            refreshStatus();
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) {
+            usbService = null;
+            lastTransport = "USB service disconnected";
+            synchronized (pendingLock) {
+                pendingAborted = true;
+                pendingLock.notifyAll();
+            }
+            refreshStatus();
+        }
+    };
+
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean statusRefreshScheduled = new AtomicBoolean(false);
+    private volatile String pendingStatusText = "";
+
+    private TextView statusView;
+    private TextView eventView;
+    private TextView countersView;
+    private Button connectButton;
+    private Button startButton;
+    private Button stopButton;
+    private Button motionStopButton;
+    private Button applyConfigButton;
+    private Button defaultsConfigButton;
+    private TextView configStatusView;
+    private final SeekBar[] axisThresholdBars = new SeekBar[3];
+    private final TextView[] axisThresholdLabels = new TextView[3];
+    private SeekBar impactThresholdBar;
+    private TextView impactThresholdLabel;
+    private SeekBar tiltThresholdBar;
+    private TextView tiltThresholdLabel;
+    private SeekBar baselineWindowBar;
+    private TextView baselineWindowLabel;
+    private SeekBar triggerSamplesBar;
+    private TextView triggerSamplesLabel;
+    private SeekBar rearmSamplesBar;
+    private TextView rearmSamplesLabel;
+    private SeekBar cooldownBar;
+    private TextView cooldownLabel;
+    private final Object configLock = new Object();
+    private volatile Config selectedConfig = Config.defaults();
+    private Config pendingConfig;
+    private volatile int activeConfigId;
+    private volatile boolean adaptiveV2Active;
+    private volatile String configState = "DEFAULT / not applied";
+
+    private AndroidImuReader reader;
+    private final ArrayBlockingQueue<QueuedImuSample> sampleQueue =
+            new ArrayBlockingQueue<>(IMU_QUEUE_CAPACITY);
+    private final RobotControlPriorityScheduler<ScheduledTxMessage> txScheduler =
+            new RobotControlPriorityScheduler<>(TX_CONTROL_QUEUE_CAPACITY,
+                    TX_TELEMETRY_QUEUE_CAPACITY);
+    private final ExecutorService batchCollectorExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService txExecutor = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService heartbeatExecutor =
+            Executors.newSingleThreadScheduledExecutor();
+    private volatile ScheduledFuture<?> heartbeatTask;
+    private int heartbeatCounter;
+    private final AtomicBoolean batchCollectorRunning = new AtomicBoolean(false);
+    private final Object sampleTraceLock = new Object();
+    private final LinkedHashMap<Long, SampleTrace> sampleTraceByKey = new LinkedHashMap<>();
+    private volatile long lastCzarResponseRxNs;
+    private long lastLoggedRxQueueDequeueNs;
+    private final ExecutorService logExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean lastAckValid;
+    private volatile int lastAckSessionId;
+    private volatile int lastAckSequence;
+    private volatile boolean ackRetryPending;
+    private volatile int ackRetrySessionId;
+    private volatile int ackRetrySequence;
+    private final AtomicBoolean captureRunning = new AtomicBoolean(false);
+    private final AtomicBoolean transactionRunning = new AtomicBoolean(false);
+    private final AtomicLong txQueueDrops = new AtomicLong();
+    private final AtomicLong schedulerBatchDrops = new AtomicLong();
+    private final AtomicLong heartbeatQueueDrops = new AtomicLong();
+    private final AtomicLong heartbeatTxCompleted = new AtomicLong();
+    private final AtomicLong heartbeatResponsesValidated = new AtomicLong();
+    private final AtomicLong motionCommandQueueDrops = new AtomicLong();
+    private final AtomicLong motionCommandTxCompleted = new AtomicLong();
+    private final AtomicLong motionCommandResponsesValidated = new AtomicLong();
+    private final AtomicLong motionCommandRejected = new AtomicLong();
+    private final AtomicLong sensorSamples = new AtomicLong();
+    private final AtomicLong batchAttempted = new AtomicLong();
+    private final AtomicLong batchTokenCounter = new AtomicLong();
+    private final AtomicLong czarRxMatched = new AtomicLong();
+    private final AtomicLong motionResultDecoded = new AtomicLong();
+    private final AtomicLong configTransactions = new AtomicLong();
+    private final AtomicLong motionResultV2Decoded = new AtomicLong();
+    private final AtomicLong imuRecordsSent = new AtomicLong();
+    private final AtomicLong motionResultsReceived = new AtomicLong();
+    private final AtomicLong czarTxFrames = new AtomicLong();
+    private final AtomicLong czarRxFrames = new AtomicLong();
+    private final AtomicLong unmatchedResponses = new AtomicLong();
+    private final AtomicLong timeouts = new AtomicLong();
+    private final AtomicInteger sequence = new AtomicInteger();
+    private final SecureRandom random = new SecureRandom();
+    private volatile int sessionId = random.nextInt();
+    private volatile int streamId = random.nextInt();
+    private final CzarProtocol.StreamDecoder decoder = new CzarProtocol.StreamDecoder();
+    private final Object pendingLock = new Object();
+    private boolean pendingActive;
+    private boolean pendingAborted;
+    private int pendingSequence;
+    private CzarProtocol.Response pendingResponse;
+    private long pendingRxNs;
+    private volatile SessionLogger logger;
+    private long appMessageId;
+    private long commandId;
+    private long sensorSequenceAccel;
+    private long sensorSequenceGyro;
+    private long sensorSequenceGame;
+    private volatile String lastResult = "No response yet";
+    private volatile String lastTransport = "USB disconnected";
+    private volatile String lastError = "None";
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        reader = new AndroidImuReader(this, this, RING_CAPACITY, FILTER_WINDOW);
+        buildUi();
+        startAndBindUsbService();
+        refreshStatus();
+    }
+
+    private boolean usbServiceStartPending;
+
+    private void startAndBindUsbService() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            usbServiceStartPending = true;
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 2101);
+            return;
+        }
+        startUsbServiceAndBind();
+    }
+
+    private void startUsbServiceAndBind() {
+        Intent serviceIntent = new Intent(this, ImuUsbService.class)
+                .setAction(ImuUsbService.ACTION_START);
+        // Start as a regular service while it discovers the device and requests
+        // USB permission. ImuUsbService promotes itself after access is granted.
+        startService(serviceIntent);
+        serviceBound = bindService(new Intent(this, ImuUsbService.class),
+                usbServiceConnection, Context.BIND_AUTO_CREATE);
+        if (!serviceBound) lastTransport = "USB service bind failed";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 2101 && usbServiceStartPending) {
+            usbServiceStartPending = false;
+            startUsbServiceAndBind();
+        }
+    }
+
+    private boolean isUsbConnected() {
+        ImuUsbService current = usbService;
+        return current != null && current.isConnected();
+    }
+
+    private void buildUi() {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setPadding(16, 10, 16, 8);
+
+        // Fixed-height live area: telemetry text must never push tuning controls.
+        TextView title = new TextView(this);
+        title.setText("ROBOT MOTION LINK / IMU → STM32");
+        title.setTextSize(19);
+        screen.addView(title);
+
+        statusView = new TextView(this);
+        statusView.setTextSize(12);
+        statusView.setMinHeight(dp(88));
+        statusView.setMaxLines(6);
+        statusView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        screen.addView(statusView);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        connectButton = new Button(this);
+        connectButton.setText("CONNECT");
+        connectButton.setOnClickListener(v -> scanDevices());
+        buttons.addView(connectButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        startButton = new Button(this);
+        startButton.setText("START");
+        startButton.setEnabled(false);
+        startButton.setOnClickListener(v -> startCapture());
+        buttons.addView(startButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        stopButton = new Button(this);
+        stopButton.setText("STOP");
+        stopButton.setEnabled(false);
+        stopButton.setOnClickListener(v -> stopCapture());
+        buttons.addView(stopButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        motionStopButton = new Button(this);
+        motionStopButton.setText("MOTION STOP");
+        motionStopButton.setEnabled(false);
+        motionStopButton.setOnClickListener(v -> requestMotionStop());
+        buttons.addView(motionStopButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        screen.addView(buttons);
+
+        eventView = new TextView(this);
+        eventView.setTextSize(15);
+        eventView.setText("Event: NONE");
+        eventView.setMinHeight(dp(64));
+        eventView.setMaxLines(3);
+        eventView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        screen.addView(eventView);
+
+        countersView = new TextView(this);
+        countersView.setTextSize(11);
+        countersView.setMinHeight(dp(36));
+        countersView.setMaxLines(2);
+        countersView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        screen.addView(countersView);
+
+        TextView tuningHeading = new TextView(this);
+        tuningHeading.setText("STM32 DETECTOR TUNING");
+        tuningHeading.setTextSize(16);
+        screen.addView(tuningHeading);
+
+        // Only the tuning panel scrolls. Its position is independent of live telemetry.
+        LinearLayout tuningRoot = new LinearLayout(this);
+        tuningRoot.setOrientation(LinearLayout.VERTICAL);
+        tuningRoot.setPadding(0, 0, 0, dp(12));
+        addTuningPanel(tuningRoot);
+        ScrollView tuningScroll = new ScrollView(this);
+        tuningScroll.setFillViewport(false);
+        tuningScroll.addView(tuningRoot);
+        screen.addView(tuningScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(screen);
+    }
+
+
+    private void addTuningPanel(LinearLayout root) {
+        TextView heading = new TextView(this);
+        heading.setText("\nSTM32 DETECTOR TUNING / TEMPORARY RAM");
+        heading.setTextSize(17);
+        root.addView(heading);
+
+        configStatusView = new TextView(this);
+        configStatusView.setText("Config: DEFAULT selected locally; SET activates adaptive V2.");
+        configStatusView.setTextSize(12);
+        root.addView(configStatusView);
+
+        String[] axes = {"X", "Y", "Z"};
+        float[] defaults = selectedConfig.axisThresholdMps2;
+        for (int i = 0; i < 3; i++) {
+            final int axis = i;
+            axisThresholdLabels[i] = new TextView(this);
+            root.addView(axisThresholdLabels[i]);
+            axisThresholdBars[i] = addSeekBar(root, 1, 200,
+                    Math.round(defaults[i] * 10.0f),
+                    value -> {
+                        updateAxisLabel(axis, value / 10.0f);
+                        selectedConfig = readConfigFromControls();
+                    });
+            updateAxisLabel(i, defaults[i]);
+        }
+
+        impactThresholdLabel = new TextView(this);
+        root.addView(impactThresholdLabel);
+        impactThresholdBar = addSeekBar(root, 20, 400,
+                Math.round(selectedConfig.impactThresholdMps2 * 10.0f),
+                value -> {
+                    impactThresholdLabel.setText(String.format(Locale.US,
+                            "IMPACT threshold: %.1f m/s²", value / 10.0f));
+                    selectedConfig = readConfigFromControls();
+                });
+        impactThresholdLabel.setText(String.format(Locale.US, "IMPACT threshold: %.1f m/s²",
+                selectedConfig.impactThresholdMps2));
+
+        tiltThresholdLabel = new TextView(this);
+        root.addView(tiltThresholdLabel);
+        tiltThresholdBar = addSeekBar(root, 5, 90,
+                Math.round(selectedConfig.tiltThresholdDeg),
+                value -> {
+                    tiltThresholdLabel.setText("TILT angle: " + value + "°");
+                    selectedConfig = readConfigFromControls();
+                });
+        tiltThresholdLabel.setText("TILT angle: " + Math.round(selectedConfig.tiltThresholdDeg) + "°");
+
+        baselineWindowLabel = new TextView(this);
+        root.addView(baselineWindowLabel);
+        baselineWindowBar = addSeekBar(root, 3, 64,
+                selectedConfig.baselineWindowSamples,
+                value -> {
+                    baselineWindowLabel.setText("Baseline window: " + value + " samples");
+                    selectedConfig = readConfigFromControls();
+                });
+        baselineWindowLabel.setText("Baseline window: " + selectedConfig.baselineWindowSamples + " samples");
+
+        triggerSamplesLabel = new TextView(this);
+        root.addView(triggerSamplesLabel);
+        triggerSamplesBar = addSeekBar(root, 1, 20,
+                selectedConfig.triggerSamples,
+                value -> {
+                    triggerSamplesLabel.setText("Trigger confirmation: " + value + " samples");
+                    selectedConfig = readConfigFromControls();
+                });
+        triggerSamplesLabel.setText("Trigger confirmation: " + selectedConfig.triggerSamples + " samples");
+
+        rearmSamplesLabel = new TextView(this);
+        root.addView(rearmSamplesLabel);
+        rearmSamplesBar = addSeekBar(root, 1, 100,
+                selectedConfig.rearmSamples,
+                value -> {
+                    rearmSamplesLabel.setText("Rearm stability: " + value + " samples");
+                    selectedConfig = readConfigFromControls();
+                });
+        rearmSamplesLabel.setText("Rearm stability: " + selectedConfig.rearmSamples + " samples");
+
+        cooldownLabel = new TextView(this);
+        root.addView(cooldownLabel);
+        cooldownBar = addSeekBar(root, 0, 2000,
+                selectedConfig.cooldownMs,
+                value -> {
+                    cooldownLabel.setText("Cooldown: " + value + " ms");
+                    selectedConfig = readConfigFromControls();
+                });
+        cooldownLabel.setText("Cooldown: " + selectedConfig.cooldownMs + " ms");
+
+        applyConfigButton = new Button(this);
+        applyConfigButton.setText("APPLY CONFIG TO STM32");
+        applyConfigButton.setEnabled(false);
+        applyConfigButton.setOnClickListener(v -> applySelectedConfig());
+        root.addView(applyConfigButton);
+
+        defaultsConfigButton = new Button(this);
+        defaultsConfigButton.setText("LOAD DEFAULTS");
+        defaultsConfigButton.setOnClickListener(v -> setControls(Config.defaults()));
+        root.addView(defaultsConfigButton);
+    }
+
+    private interface SeekChange {
+        void onChanged(int value);
+    }
+
+    private SeekBar addSeekBar(LinearLayout root, int min, int max,
+                               int initial, SeekChange callback) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgress(Math.max(0, Math.min(max - min, initial - min)));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress,
+                                                    boolean fromUser) {
+                callback.onChanged(progress + min);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        root.addView(bar);
+        return bar;
+    }
+
+    private void setTuningControlsEnabled(boolean enabled) {
+        boolean active = enabled && captureRunning.get() && adaptiveV2Active;
+        for (SeekBar bar : axisThresholdBars) {
+            if (bar != null) bar.setEnabled(active);
+        }
+        if (impactThresholdBar != null) impactThresholdBar.setEnabled(active);
+        if (tiltThresholdBar != null) tiltThresholdBar.setEnabled(active);
+        if (baselineWindowBar != null) baselineWindowBar.setEnabled(active);
+        if (triggerSamplesBar != null) triggerSamplesBar.setEnabled(active);
+        if (rearmSamplesBar != null) rearmSamplesBar.setEnabled(active);
+        if (cooldownBar != null) cooldownBar.setEnabled(active);
+        if (defaultsConfigButton != null) defaultsConfigButton.setEnabled(active);
+        if (applyConfigButton != null) applyConfigButton.setEnabled(active);
+    }
+
+    private void updateAxisLabel(int axis, float threshold) {
+        axisThresholdLabels[axis].setText(String.format(Locale.US,
+                "ACC %s residual threshold: %.1f m/s²",
+                new String[] {"X", "Y", "Z"}[axis], threshold));
+    }
+
+    private Config readConfigFromControls() {
+        float[] thresholds = new float[3];
+        float[] rearm = new float[3];
+        for (int i = 0; i < 3; i++) {
+            thresholds[i] = (axisThresholdBars[i].getProgress() + 1) / 10.0f;
+            rearm[i] = thresholds[i] * 0.5f;
+        }
+        float impact = (impactThresholdBar.getProgress() + 20) / 10.0f;
+        return new Config(selectedConfig.configId, thresholds, rearm,
+                impact, impact * 0.5f,
+                tiltThresholdBar.getProgress() + 5.0f,
+                baselineWindowBar.getProgress() + 3,
+                triggerSamplesBar.getProgress() + 1,
+                rearmSamplesBar.getProgress() + 1,
+                cooldownBar.getProgress());
+    }
+
+    private void setControls(Config config) {
+        for (int i = 0; i < 3; i++) {
+            axisThresholdBars[i].setProgress(Math.round(config.axisThresholdMps2[i] * 10.0f) - 1);
+            updateAxisLabel(i, config.axisThresholdMps2[i]);
+        }
+        impactThresholdBar.setProgress(Math.round(config.impactThresholdMps2 * 10.0f) - 20);
+        impactThresholdLabel.setText(String.format(Locale.US, "IMPACT threshold: %.1f m/s²",
+                config.impactThresholdMps2));
+        tiltThresholdBar.setProgress(Math.round(config.tiltThresholdDeg) - 5);
+        tiltThresholdLabel.setText("TILT angle: " + Math.round(config.tiltThresholdDeg) + "°");
+        baselineWindowBar.setProgress(config.baselineWindowSamples - 3);
+        baselineWindowLabel.setText("Baseline window: " + config.baselineWindowSamples + " samples");
+        triggerSamplesBar.setProgress(config.triggerSamples - 1);
+        triggerSamplesLabel.setText("Trigger confirmation: " + config.triggerSamples + " samples");
+        rearmSamplesBar.setProgress(config.rearmSamples - 1);
+        rearmSamplesLabel.setText("Rearm stability: " + config.rearmSamples + " samples");
+        cooldownBar.setProgress(config.cooldownMs);
+        cooldownLabel.setText("Cooldown: " + config.cooldownMs + " ms");
+        selectedConfig = config;
+    }
+
+    private void applySelectedConfig() {
+        if (!captureRunning.get()) {
+            configStatusView.setText("Start IMU capture before applying. Config remains local.");
+            return;
+        }
+        Config config = readConfigFromControls();
+        synchronized (configLock) {
+            pendingConfig = config;
+        }
+        configStatusView.setText("Config queued. Will apply between IMU batches.");
+        refreshStatus();
+    }
+
+    private Config takePendingConfig() {
+        synchronized (configLock) {
+            Config result = pendingConfig;
+            pendingConfig = null;
+            return result;
+        }
+    }
+
+    private void updateConfigUi(String text) {
+        runOnUiThread(() -> {
+            if (configStatusView != null) configStatusView.setText(text);
+        });
+    }
+
+    private void scanDevices() {
+        ImuUsbService current = usbService;
+        if (current == null) {
+            lastTransport = "USB service is not bound";
+            refreshStatus();
+            return;
+        }
+        lastTransport = "Scanning CDC ACM devices";
+        refreshStatus();
+        current.scanAndConnect();
+    }
+
+    private void onCzarResponse(CzarProtocol.Response response, long rxNs) {
+        boolean queueAckRetry = false;
+        synchronized (pendingLock) {
+            if (pendingActive && response.sessionId == sessionId
+                    && response.sequence == pendingSequence && pendingResponse == null) {
+                pendingResponse = response;
+                pendingRxNs = rxNs;
+                pendingLock.notifyAll();
+            } else {
+                unmatchedResponses.incrementAndGet();
+                if (lastAckValid && response.sessionId == lastAckSessionId
+                        && response.sequence == lastAckSequence) {
+                    ackRetrySessionId = response.sessionId;
+                    ackRetrySequence = response.sequence;
+                    ackRetryPending = true;
+                    queueAckRetry = true;
+                }
+            }
+        }
+        if (queueAckRetry) {
+            trace("RESPONSE_DUPLICATE_REACK_QUEUED",
+                    "session=" + Integer.toUnsignedString(response.sessionId)
+                            + ";seq=" + Integer.toUnsignedString(response.sequence));
+        }
+    }
+
+    /** Drain duplicate-response ACKs on the single application TX worker. */
+    private void drainPendingResponseAck() {
+        int ackSession;
+        int ackSequence;
+        synchronized (pendingLock) {
+            if (!ackRetryPending) return;
+            ackSession = ackRetrySessionId;
+            ackSequence = ackRetrySequence;
+            ackRetryPending = false;
+        }
+        sendResponseAck(ackSession, ackSequence, "duplicate_response");
+    }
+
+    private void sendResponseAck(int ackSessionId, int ackSequence, String reason) {
+        ImuUsbService current = usbService;
+        if (current == null || !current.isConnected()) {
+            trace("ACK_TX_SKIPPED", "seq=" + Integer.toUnsignedString(ackSequence)
+                    + ";reason=" + reason + ";usb_disconnected=true");
+            return;
+        }
+
+        byte[] ackFrame = CzarProtocol.encodeResponseAck(
+                ackSessionId, ackSequence, SystemClock.elapsedRealtimeNanos());
+        long startNs = SystemClock.elapsedRealtimeNanos();
+        trace("ACK_TX_BEGIN", "session=" + Integer.toUnsignedString(ackSessionId)
+                + ";seq=" + Integer.toUnsignedString(ackSequence)
+                + ";reason=" + reason + ";frame_bytes=" + ackFrame.length);
+        int sent;
+        try {
+            sent = current.sendUsbRequestOut(ackFrame, RESPONSE_ACK_TX_TIMEOUT_MS);
+        } catch (RuntimeException error) {
+            trace("ACK_TX_ERROR", "seq=" + Integer.toUnsignedString(ackSequence)
+                    + ";reason=" + reason + ";error=" + error);
+            return;
+        }
+        long durationNs = SystemClock.elapsedRealtimeNanos() - startNs;
+        trace("ACK_TX_END", "session=" + Integer.toUnsignedString(ackSessionId)
+                + ";seq=" + Integer.toUnsignedString(ackSequence)
+                + ";reason=" + reason + ";sent=" + sent
+                + ";frame_bytes=" + ackFrame.length + ";duration_ns=" + durationNs);
+        if (sent != ackFrame.length) {
+            trace("ACK_TX_ERROR", "seq=" + Integer.toUnsignedString(ackSequence)
+                    + ";reason=" + reason + ";sent=" + sent
+                    + ";expected=" + ackFrame.length);
+        }
+    }
+
+    private void startCapture() {
+        if (captureRunning.get() || !isUsbConnected()) return;
+        File dir = getExternalFilesDir("imu");
+        if (dir == null) dir = new File(getFilesDir(), "imu");
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        try {
+            logger = new SessionLogger(new File(dir, "motion_link_" + stamp + ".csv"));
+        } catch (Exception e) {
+            lastError = "Log open failed: " + e;
+            refreshStatus();
+            return;
+        }
+
+        sampleQueue.clear();
+        txScheduler.clear();
+        txScheduler.resetTelemetryDropCount();
+        schedulerBatchDrops.set(0L);
+        heartbeatQueueDrops.set(0L);
+        heartbeatTxCompleted.set(0L);
+        heartbeatResponsesValidated.set(0L);
+        motionCommandQueueDrops.set(0L);
+        motionCommandTxCompleted.set(0L);
+        motionCommandResponsesValidated.set(0L);
+        motionCommandRejected.set(0L);
+        heartbeatCounter = 0;
+        commandId = 0L;
+        cancelHeartbeatProducer();
+        batchCollectorRunning.set(false);
+        synchronized (sampleTraceLock) { sampleTraceByKey.clear(); }
+        lastCzarResponseRxNs = 0L;
+        txQueueDrops.set(0L);
+        synchronized (configLock) {
+            pendingConfig = null;
+        }
+        captureRunning.set(true);
+        sensorSamples.set(0L);
+        batchAttempted.set(0L);
+        batchTokenCounter.set(0L);
+        motionResultsReceived.set(0L);
+        czarTxFrames.set(0L);
+        czarRxMatched.set(0L);
+        motionResultDecoded.set(0L);
+        motionResultV2Decoded.set(0L);
+        configTransactions.set(0L);
+        imuRecordsSent.set(0L);
+        czarRxFrames.set(0L);
+        unmatchedResponses.set(0L);
+        timeouts.set(0L);
+        sessionId = nextRandomId(sessionId);
+        streamId = nextRandomId(streamId);
+        sequence.set(0);
+        synchronized (pendingLock) {
+            lastAckValid = false;
+            ackRetryPending = false;
+        }
+        appMessageId = 0L;
+        sensorSequenceAccel = sensorSequenceGyro = sensorSequenceGame = 0L;
+        activeConfigId = 0;
+        adaptiveV2Active = false;
+
+        int registered;
+        try {
+            registered = reader.start(Arrays.asList(
+                    new SensorRequest(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, 10_000, 0),
+                    new SensorRequest(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, 10_000, 0),
+                    new SensorRequest(Sensor.TYPE_GAME_ROTATION_VECTOR, 20_000, 0)));
+        } catch (RuntimeException error) {
+            registered = 0;
+            lastError = "Sensor start failed: " + error;
+        }
+        if (registered == 0) {
+            captureRunning.set(false);
+            SessionLogger failed = logger;
+            logger = null;
+            if (failed != null) failed.close();
+            refreshStatus();
+            return;
+        }
+        stopButton.setEnabled(true);
+        startButton.setEnabled(false);
+        setTuningControlsEnabled(false);
+        txExecutor.execute(() -> {
+            if (initializeConfigSession()) {
+                startHeartbeatProducer();
+                batchCollectorRunning.set(true);
+                batchCollectorExecutor.execute(this::batchCollectorWorker);
+                batchWorker();
+            } else {
+                captureRunning.set(false);
+                reader.stop();
+                sampleQueue.clear();
+                SessionLogger failed = logger;
+                logger = null;
+                if (failed != null) failed.close();
+                runOnUiThread(() -> {
+                    startButton.setEnabled(isUsbConnected());
+                    stopButton.setEnabled(false);
+                    setTuningControlsEnabled(false);
+                });
+                refreshStatus();
+            }
+        });
+        lastError = "None";
+        refreshStatus();
+    }
+
+    @Override public void onSample(ImuSample sample,
+                                   io.github.wiewior289.robotmotion.imu.MovingAverageFilter.Result filtered) {
+        sensorSamples.incrementAndGet();
+        if (captureRunning.get()) {
+            // App ingress timestamp: distinct from SensorEvent time and reader callback time.
+            long sampleReadyNs = SystemClock.elapsedRealtimeNanos();
+            if (!sampleQueue.offer(new QueuedImuSample(sample, sampleReadyNs))) {
+                txQueueDrops.incrementAndGet();
+            }
+        }
+    }
+
+    @Override public void onSensorUnavailable(int type) {
+        lastError = "Sensor unavailable type=" + type;
+        refreshStatus();
+    }
+
+    @Override public void onRegistrationFailed(int type) {
+        lastError = "Sensor registration failed type=" + type;
+        refreshStatus();
+    }
+
+    private boolean initializeConfigSession() {
+        TransactionOutcome get = executeConfigCommand(
+                RobotMotionConfigV1.encodeGet(nextApplicationMessageId()),
+                RobotMotionConfigV1.CMD_GET);
+        logConfigResponse("GET", get);
+        if (!get.ok || get.configResponse == null || !get.configResponse.isOk()) {
+            String reason = get.configResponse != null
+                    ? "status=" + get.configResponse.status : get.error;
+            configState = "GET failed: " + reason;
+            updateConfigUi("STM32 config GET failed: " + reason);
+            return false;
+        }
+
+        RobotMotionConfigV1.Config defaults = get.configResponse.config;
+        activeConfigId = defaults.configId;
+        selectedConfig = defaults;
+        runOnUiThread(() -> setControls(defaults));
+        Config desired = defaults;
+        TransactionOutcome set = executeConfigCommand(
+                RobotMotionConfigV1.encodeSet(nextApplicationMessageId(), desired),
+                RobotMotionConfigV1.CMD_SET);
+        logConfigResponse("SET_INITIAL", set);
+        if (!set.ok || set.configResponse == null || !set.configResponse.isOk()) {
+            String reason = set.configResponse != null
+                    ? "status=" + set.configResponse.status : set.error;
+            configState = "SET failed: " + reason;
+            updateConfigUi("STM32 DEFAULT loaded; SET failed: " + reason);
+            return false;
+        }
+
+        activeConfigId = set.configResponse.config.configId;
+        adaptiveV2Active = true;
+        configState = "V2 active / config_id=" + activeConfigId;
+        selectedConfig = set.configResponse.config;
+        updateConfigUi(configState + " (temporary RAM)");
+        runOnUiThread(() -> {
+            setControls(set.configResponse.config);
+            setTuningControlsEnabled(true);
+        });
+        SessionLogger current = logger;
+        if (current != null) current.logText("CONFIG_SET_ACK;config_id="
+                + Integer.toUnsignedString(activeConfigId));
+        return true;
+    }
+
+    private boolean drainPendingConfig() {
+        long configDrainStartNs = SystemClock.elapsedRealtimeNanos();
+        Config config = takePendingConfig();
+        if (config == null) return true;
+        trace("CONFIG_DRAIN_BEGIN", "config_id=" + config.configId);
+        byte[] payload = RobotMotionConfigV1.encodeSet(
+                nextApplicationMessageId(), config);
+        TransactionOutcome outcome = executeConfigCommand(payload, RobotMotionConfigV1.CMD_SET);
+        trace("CONFIG_DRAIN_END", "duration_ns="
+                + (SystemClock.elapsedRealtimeNanos() - configDrainStartNs)
+                + ";ok=" + outcome.ok + ";error=" + outcome.error);
+        logConfigResponse("SET", outcome);
+        if (!outcome.ok || outcome.configResponse == null || !outcome.configResponse.isOk()) {
+            String reason = outcome.configResponse != null
+                    ? "status=" + outcome.configResponse.status : outcome.error;
+            configState = "CONFIG SET rejected: " + reason;
+            updateConfigUi(configState);
+            SessionLogger current = logger;
+            if (current != null) current.logText(configState);
+            return false;
+        }
+
+        activeConfigId = outcome.configResponse.config.configId;
+        selectedConfig = outcome.configResponse.config;
+        adaptiveV2Active = true;
+        configState = "V2 active / config_id=" + activeConfigId;
+        updateConfigUi(configState);
+        SessionLogger current = logger;
+        if (current != null) current.logText("CONFIG_SET_ACK;config_id="
+                + Integer.toUnsignedString(activeConfigId));
+        return true;
+    }
+
+    /**
+     * Collector side of the N/N+1 pipeline. It owns sampleQueue and prepares
+     * the next immutable batch while the TX worker is waiting for STM32 feedback
+     * for the previous batch. The one-element ready queue is the second buffer.
+     */
+    private void batchCollectorWorker() {
+        trace("BATCH_COLLECTOR_START", "thread=" + Thread.currentThread().getName());
+        try {
+            while (captureRunning.get() || !sampleQueue.isEmpty()) {
+                long loopStartNs = SystemClock.elapsedRealtimeNanos();
+                int queueSizeBefore = sampleQueue.size();
+                long samplePollStartNs = SystemClock.elapsedRealtimeNanos();
+                QueuedImuSample first = sampleQueue.poll(100, TimeUnit.MILLISECONDS);
+                long samplePollDurationNs = SystemClock.elapsedRealtimeNanos() - samplePollStartNs;
+                if (samplePollDurationNs >= 50_000_000L) {
+                    trace("BATCH_SAMPLE_POLL_RETURN", "duration_ns=" + samplePollDurationNs
+                            + ";sample=" + (first != null) + ";queue=" + sampleQueue.size());
+                }
+                if (first == null) continue;
+
+                long batchCollectStartNs = SystemClock.elapsedRealtimeNanos();
+                long deadlineNs = batchCollectStartNs + BATCH_WINDOW_NS;
+                List<QueuedImuSample> samples = new ArrayList<>();
+                samples.add(first);
+                while (samples.size() < BATCH_TARGET_RECORDS) {
+                    long remainingNs = deadlineNs - SystemClock.elapsedRealtimeNanos();
+                    if (remainingNs <= 0L) break;
+                    long waitMs = Math.max(1L, Math.min(
+                            (remainingNs + 999_999L) / 1_000_000L, 10L));
+                    QueuedImuSample next = sampleQueue.poll(waitMs, TimeUnit.MILLISECONDS);
+                    if (next != null) samples.add(next);
+                }
+
+                long batchCollectEndNs = SystemClock.elapsedRealtimeNanos();
+                int queueSizeAfter = sampleQueue.size();
+                samples.sort(Comparator.comparingLong(
+                        item -> item.sample.getEventTimestampNs()));
+                ImuBatchWork work = buildImuBatchWork(samples, queueSizeBefore,
+                        queueSizeAfter, batchCollectStartNs, batchCollectEndNs);
+                if (work == null) continue;
+
+                long oldestReadyNs = work.oldestSampleReadyNs;
+                trace("BATCH_COLLECT_END", "batch_token=" + work.batchToken
+                        + ";duration_ns="
+                        + (batchCollectEndNs - batchCollectStartNs)
+                        + ";records=" + work.records.size()
+                        + ";queue_before=" + queueSizeBefore
+                        + ";queue_after=" + queueSizeAfter
+                        + ";loop_elapsed_ns=" + (batchCollectEndNs - loopStartNs)
+                        + ";oldest_sample_ready_age_ns="
+                        + Math.max(0L, batchCollectEndNs - oldestReadyNs));
+                // Scheduler enqueue is non-blocking. The active TX batch is outside
+                // this bounded queue; one newer telemetry batch may wait behind it.
+                // The entry owns its enqueue timestamp, so trace ordering cannot
+                // create a negative READY -> SEND interval if TX wins the race.
+                long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
+                RobotControlPriorityScheduler.Entry<ScheduledTxMessage> dropped =
+                        txScheduler.offerTelemetry(
+                                RobotControlPriorityScheduler.Kind.IMU_BATCH,
+                                ScheduledTxMessage.forImuBatch(work), enqueuedAtNs);
+                if (dropped != null) {
+                    schedulerBatchDrops.incrementAndGet();
+                    trace("TX_SCHEDULER_TELEMETRY_DROP", "dropped_batch_token="
+                            + dropped.payload.imuBatch.batchToken
+                            + ";replacement_batch_token=" + work.batchToken
+                            + ";drop_total=" + schedulerBatchDrops.get());
+                }
+                trace("IMU_BATCH_READY", "batch_token=" + work.batchToken
+                        + ";records=" + work.records.size()
+                        + ";oldest_sample_ready_ns=" + oldestReadyNs
+                        + ";scheduler_enqueued_ns=" + enqueuedAtNs
+                        + ";telemetry_queue_size=" + txScheduler.telemetryQueueSize());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            trace("BATCH_COLLECTOR_INTERRUPTED", "queue=" + sampleQueue.size());
+        } catch (Exception error) {
+            lastError = "Batch collector: " + error;
+            appendLog(lastError);
+            captureRunning.set(false);
+            reader.stop();
+        } finally {
+            batchCollectorRunning.set(false);
+            trace("BATCH_COLLECTOR_EXIT", "sample_queue=" + sampleQueue.size()
+                    + ";telemetry_queue=" + txScheduler.telemetryQueueSize());
+        }
+    }
+
+    private ImuBatchWork buildImuBatchWork(List<QueuedImuSample> samples,
+                                           int queueSizeBefore, int queueSizeAfter,
+                                           long batchCollectStartNs,
+                                           long batchCollectEndNs) {
+        if (samples.isEmpty()) return null;
+
+        long batchToken = batchTokenCounter.incrementAndGet();
+        List<ImuRecord> records = new ArrayList<>(samples.size());
+        long oldestSampleReadyNs = Long.MAX_VALUE;
+        for (QueuedImuSample queued : samples) {
+            ImuSample sample = queued.sample;
+            int sensorId = sensorIdForType(sample.getSensorType());
+            if (sensorId == 0) continue;
+            float[] values = sample.getValues();
+            int flags = 0;
+            if (sample.getSensorType() == Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
+                    || sample.getSensorType() == Sensor.TYPE_GYROSCOPE_UNCALIBRATED) {
+                flags |= RobotMotionPayloadV1.SAMPLE_FLAG_BIAS_COMPONENTS_PRESENT;
+            }
+            boolean nonFinite = false;
+            for (float value : values) {
+                if (Float.isNaN(value) || Float.isInfinite(value)) {
+                    nonFinite = true;
+                    break;
+                }
+            }
+            if (nonFinite) flags |= RobotMotionPayloadV1.SAMPLE_FLAG_NONFINITE_VALUE_PRESENT;
+
+            int sampleSequence = nextSensorSequence(sample.getSensorType());
+            records.add(new ImuRecord(sensorId, sampleSequence,
+                    sample.getEventTimestampNs(), sample.getAccuracy(),
+                    RobotMotionPayloadV1.VALUE_FORMAT_F32_LE, flags, values));
+
+            SampleTrace sampleTrace = new SampleTrace(batchToken, sensorId, sampleSequence,
+                    sample.getEventTimestampNs(), sample.getCallbackTimestampNs(),
+                    queued.sampleReadyNs);
+            rememberSampleTrace(sampleTrace);
+            oldestSampleReadyNs = Math.min(oldestSampleReadyNs, queued.sampleReadyNs);
+
+            SessionLogger current = logger;
+            if (current != null) {
+                current.logImu(sample, sampleSequence);
+                current.logText("IMU_SAMPLE_READY;batch_token=" + batchToken
+                        + ";sensor_id=" + sensorId
+                        + ";sample_sequence=" + Integer.toUnsignedString(sampleSequence)
+                        + ";sensor_event_ns=" + sample.getEventTimestampNs()
+                        + ";reader_callback_ns=" + sample.getCallbackTimestampNs()
+                        + ";app_ready_ns=" + queued.sampleReadyNs
+                        + ";event_to_app_ready_ns="
+                        + (queued.sampleReadyNs - sample.getEventTimestampNs()));
+            }
+        }
+        if (records.isEmpty()) return null;
+        records.sort(Comparator.comparingLong(record -> record.eventTimestampNs));
+
+        long firstEventNs = records.get(0).eventTimestampNs;
+        long lastEventNs = records.get(records.size() - 1).eventTimestampNs;
+        int overwriteTotal = (int) (reader.getOverwrittenCount(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED)
+                + reader.getOverwrittenCount(Sensor.TYPE_GYROSCOPE_UNCALIBRATED)
+                + reader.getOverwrittenCount(Sensor.TYPE_GAME_ROTATION_VECTOR));
+        return new ImuBatchWork(batchToken, records,
+                firstEventNs, lastEventNs, overwriteTotal, queueSizeBefore, queueSizeAfter,
+                batchCollectStartNs, batchCollectEndNs, oldestSampleReadyNs);
+    }
+
+    private void rememberSampleTrace(SampleTrace sampleTrace) {
+        long key = sampleTraceKey(sampleTrace.sensorId, sampleTrace.sampleSequence);
+        synchronized (sampleTraceLock) {
+            sampleTraceByKey.put(key, sampleTrace);
+            while (sampleTraceByKey.size() > SAMPLE_TRACE_CAPACITY) {
+                Long oldestKey = sampleTraceByKey.keySet().iterator().next();
+                sampleTraceByKey.remove(oldestKey);
+            }
+        }
+    }
+
+    private SampleTrace findSampleTrace(int sensorId, int sampleSequence) {
+        synchronized (sampleTraceLock) {
+            return sampleTraceByKey.get(sampleTraceKey(sensorId, sampleSequence));
+        }
+    }
+
+    private long sampleTraceKey(int sensorId, int sampleSequence) {
+        return (((long) sensorId) << 32) | (sampleSequence & 0xFFFFFFFFL);
+    }
+
+    /** The sole application TX owner arbitrates scheduled work before starting a CZAR transaction. */
+    private void batchWorker() {
+        trace("BATCH_TX_WORKER_START", "thread=" + Thread.currentThread().getName());
+        while (captureRunning.get() || batchCollectorRunning.get() || !txScheduler.isEmpty()) {
+            try {
+                // ACK/re-ACK remains serialized on this owner. Check P0/P1 first,
+                // then preserve the existing config-before-telemetry behavior.
+                // A control entry already queued cannot be bypassed by CONFIG.
+                drainPendingResponseAck();
+                RobotControlPriorityScheduler.Entry<ScheduledTxMessage> entry =
+                        txScheduler.pollNextControl();
+                if (entry == null) {
+                    drainPendingConfig();
+                    entry = txScheduler.takeNext(100L);
+                }
+                if (entry == null) continue;
+                long dequeuedAtNs = SystemClock.elapsedRealtimeNanos();
+                trace("TX_SCHEDULER_DEQUEUE", "kind=" + entry.kind
+                        + ";enqueued_ns=" + entry.enqueuedAtNs
+                        + ";dequeued_ns=" + dequeuedAtNs
+                        + ";queue_wait_ns=" + Math.max(0L, dequeuedAtNs - entry.enqueuedAtNs)
+                        + ";control_queue=" + txScheduler.controlQueueSize()
+                        + ";telemetry_queue=" + txScheduler.telemetryQueueSize()
+                        + ";telemetry_drop_total=" + schedulerBatchDrops.get());
+                if (entry.kind == RobotControlPriorityScheduler.Kind.IMU_BATCH
+                        && entry.payload.imuBatch != null) {
+                    sendImuBatch(entry.payload.imuBatch, entry.enqueuedAtNs, dequeuedAtNs);
+                } else if (entry.kind == RobotControlPriorityScheduler.Kind.HEARTBEAT
+                        && entry.payload.heartbeat) {
+                    sendHeartbeat(entry.enqueuedAtNs, dequeuedAtNs);
+                } else if ((entry.kind == RobotControlPriorityScheduler.Kind.STOP
+                        || entry.kind == RobotControlPriorityScheduler.Kind.SET_MOTION)
+                        && entry.payload.motionCommand != null) {
+                    sendMotionCommand(entry.kind, entry.payload.motionCommand,
+                            entry.enqueuedAtNs, dequeuedAtNs);
+                } else {
+                    trace("TX_SCHEDULER_UNHANDLED_KIND", "kind=" + entry.kind);
+                    lastError = "TX scheduler kind not wired to runtime: " + entry.kind;
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (Exception error) {
+                lastError = "Batch TX worker: " + error;
+                appendLog(lastError);
+            }
+        }
+        trace("BATCH_TX_WORKER_EXIT", "control_queue=" + txScheduler.controlQueueSize()
+                + ";telemetry_queue=" + txScheduler.telemetryQueueSize());
+    }
+
+    private void startHeartbeatProducer() {
+        cancelHeartbeatProducer();
+        heartbeatTask = heartbeatExecutor.scheduleAtFixedRate(() -> {
+            if (!captureRunning.get() || !isUsbConnected()) return;
+            long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
+            RobotControlPriorityScheduler.ControlOfferStatus status =
+                    txScheduler.offerControl(
+                            RobotControlPriorityScheduler.Kind.HEARTBEAT,
+                            ScheduledTxMessage.forHeartbeat(), enqueuedAtNs);
+            if (status == RobotControlPriorityScheduler.ControlOfferStatus.CONTROL_QUEUE_FULL) {
+                long drops = heartbeatQueueDrops.incrementAndGet();
+                trace("HEARTBEAT_QUEUE_REJECTED", "drop_total=" + drops
+                        + ";control_queue=" + txScheduler.controlQueueSize());
+            } else {
+                trace("HEARTBEAT_QUEUED", "offer_status=" + status
+                        + ";enqueued_ns=" + enqueuedAtNs
+                        + ";control_queue=" + txScheduler.controlQueueSize());
+            }
+        }, 0L, HEARTBEAT_PERIOD_MS, TimeUnit.MILLISECONDS);
+        trace("HEARTBEAT_PRODUCER_START", "period_ms=" + HEARTBEAT_PERIOD_MS
+                + ";android_state=" + ANDROID_STATE_UNSPECIFIED);
+    }
+
+    private void cancelHeartbeatProducer() {
+        ScheduledFuture<?> task = heartbeatTask;
+        heartbeatTask = null;
+        if (task != null) task.cancel(false);
+    }
+
+    /**
+     * Queues a P0 STOP request. This is an application command request only:
+     * it does not claim that the STM32 has accepted or physically completed a stop.
+     * The request is available only while the current USB/capture TX owner is active.
+     */
+    public boolean requestMotionStop() {
+        if (!captureRunning.get() || !isUsbConnected()) {
+            trace("MOTION_STOP_QUEUE_REJECTED",
+                    "reason=inactive_session_or_usb_disconnected");
+            return false;
+        }
+        long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
+        RobotControlPriorityScheduler.ControlOfferStatus status =
+                txScheduler.offerControl(RobotControlPriorityScheduler.Kind.STOP,
+                        ScheduledTxMessage.forMotionCommand(
+                                MotionCommandRequest.stop()), enqueuedAtNs);
+        trace("MOTION_STOP_QUEUED", "offer_status=" + status
+                + ";enqueued_ns=" + enqueuedAtNs
+                + ";control_queue=" + txScheduler.controlQueueSize());
+        refreshStatus();
+        return status == RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED
+                || status == RobotControlPriorityScheduler.ControlOfferStatus.REPLACED_PENDING;
+    }
+
+    /**
+     * Queues a P1 SET_MOTION request. The caller supplies motion intent in protocol
+     * units; the TX owner assigns MESSAGE_ID and COMMAND_ID immediately before send.
+     * This method never performs USB I/O.
+     */
+    public boolean requestSetMotion(int linearVelocityMmS, int angularVelocityMradS,
+                                    int validForMs, int commandFlags) {
+        if (!captureRunning.get() || !isUsbConnected()) {
+            trace("SET_MOTION_QUEUE_REJECTED",
+                    "reason=inactive_session_or_usb_disconnected");
+            return false;
+        }
+        if (validForMs < 0 || validForMs > 0xFFFF
+                || commandFlags < 0 || commandFlags > 0xFF) {
+            trace("SET_MOTION_QUEUE_REJECTED", "reason=argument_out_of_range"
+                    + ";valid_for_ms=" + validForMs
+                    + ";command_flags=" + commandFlags);
+            return false;
+        }
+        long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
+        RobotControlPriorityScheduler.ControlOfferStatus status =
+                txScheduler.offerControl(RobotControlPriorityScheduler.Kind.SET_MOTION,
+                        ScheduledTxMessage.forMotionCommand(
+                                MotionCommandRequest.setMotion(linearVelocityMmS,
+                                        angularVelocityMradS, validForMs, commandFlags)),
+                        enqueuedAtNs);
+        if (status == RobotControlPriorityScheduler.ControlOfferStatus.CONTROL_QUEUE_FULL
+                || status == RobotControlPriorityScheduler.ControlOfferStatus.BLOCKED_BY_PENDING_STOP) {
+            long drops = motionCommandQueueDrops.incrementAndGet();
+            trace("SET_MOTION_QUEUE_REJECTED", "offer_status=" + status
+                    + ";drop_total=" + drops
+                    + ";control_queue=" + txScheduler.controlQueueSize());
+            refreshStatus();
+            return false;
+        }
+        trace("SET_MOTION_QUEUED", "offer_status=" + status
+                + ";linear_mm_s=" + linearVelocityMmS
+                + ";angular_mrad_s=" + angularVelocityMradS
+                + ";valid_for_ms=" + validForMs
+                + ";command_flags=" + commandFlags
+                + ";enqueued_ns=" + enqueuedAtNs
+                + ";control_queue=" + txScheduler.controlQueueSize());
+        refreshStatus();
+        return true;
+    }
+
+    /** Called only by the single TX owner. Message IDs and heartbeat counters are assigned at TX time. */
+    private void sendHeartbeat(long schedulerEnqueuedAtNs, long schedulerDequeuedAtNs) {
+        int messageId = nextApplicationMessageId();
+        int czarSequence = sequence.get();
+        int nextCounter = ++heartbeatCounter;
+        byte[] appPayload = RobotControlLinkV1.encodeHeartbeat(
+                new RobotControlLinkV1.Heartbeat(messageId, nextCounter,
+                        ANDROID_STATE_UNSPECIFIED, 0));
+        long sendStartNs = SystemClock.elapsedRealtimeNanos();
+        trace("HEARTBEAT_SEND_BEGIN", "heartbeat_counter="
+                + Integer.toUnsignedString(nextCounter)
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";scheduler_queue_wait_ns="
+                + Math.max(0L, schedulerDequeuedAtNs - schedulerEnqueuedAtNs));
+        TransactionOutcome outcome = executeCzar(appPayload);
+        long sendEndNs = SystemClock.elapsedRealtimeNanos();
+        if (outcome.txCompleted) heartbeatTxCompleted.incrementAndGet();
+        if (outcome.ok && outcome.motionStatus != null) {
+            heartbeatResponsesValidated.incrementAndGet();
+        }
+        SessionLogger current = logger;
+        if (current != null) current.logTransaction(messageId, czarSequence, outcome);
+        trace("HEARTBEAT_SEND_END", "heartbeat_counter="
+                + Integer.toUnsignedString(nextCounter)
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";duration_ns=" + (sendEndNs - sendStartNs)
+                + ";tx_completed=" + outcome.txCompleted
+                + ";response_validated=" + (outcome.ok && outcome.motionStatus != null)
+                + ";error=" + outcome.error);
+        if (!outcome.ok) {
+            lastError = "HEARTBEAT: " + outcome.error;
+            appendLog("HEARTBEAT ERROR: " + outcome.error);
+        }
+        refreshStatus();
+    }
+
+    /** Called only by the single TX owner. IDs are allocated at actual wire-send time. */
+    private void sendMotionCommand(RobotControlPriorityScheduler.Kind kind,
+                                   MotionCommandRequest request,
+                                   long schedulerEnqueuedAtNs,
+                                   long schedulerDequeuedAtNs) {
+        if (request == null) return;
+        int messageId = nextApplicationMessageId();
+        int czarSequence = sequence.get();
+        int allocatedCommandId = nextCommandId();
+        RobotControlLinkV1.MotionCommand command = new RobotControlLinkV1.MotionCommand(
+                messageId, allocatedCommandId, request.commandCode, request.commandFlags,
+                request.validForMs, request.linearVelocityMmS,
+                request.angularVelocityMradS);
+        byte[] appPayload = RobotControlLinkV1.encodeMotionCommand(command);
+        long sendStartNs = SystemClock.elapsedRealtimeNanos();
+        trace("MOTION_COMMAND_SEND_BEGIN", "kind=" + kind
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";command_id=" + Integer.toUnsignedString(allocatedCommandId)
+                + ";command_code=" + request.commandCode
+                + ";linear_mm_s=" + request.linearVelocityMmS
+                + ";angular_mrad_s=" + request.angularVelocityMradS
+                + ";valid_for_ms=" + request.validForMs
+                + ";scheduler_queue_wait_ns="
+                + Math.max(0L, schedulerDequeuedAtNs - schedulerEnqueuedAtNs));
+        TransactionOutcome outcome = executeCzar(appPayload);
+        long sendEndNs = SystemClock.elapsedRealtimeNanos();
+        if (outcome.txCompleted) motionCommandTxCompleted.incrementAndGet();
+        if (outcome.ok && outcome.motionStatus != null) {
+            motionCommandResponsesValidated.incrementAndGet();
+            if (outcome.motionStatus.commandResult != RobotControlLinkV1.COMMAND_RESULT_ACCEPTED) {
+                motionCommandRejected.incrementAndGet();
+            }
+        }
+        SessionLogger current = logger;
+        if (current != null) current.logTransaction(messageId, czarSequence, outcome);
+        trace("MOTION_COMMAND_SEND_END", "kind=" + kind
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";command_id=" + Integer.toUnsignedString(allocatedCommandId)
+                + ";duration_ns=" + (sendEndNs - sendStartNs)
+                + ";tx_completed=" + outcome.txCompleted
+                + ";response_validated=" + (outcome.ok && outcome.motionStatus != null)
+                + ";command_result=" + (outcome.motionStatus != null
+                        ? outcome.motionStatus.commandResult : -1)
+                + ";motion_state=" + (outcome.motionStatus != null
+                        ? outcome.motionStatus.motionState : -1)
+                + ";error=" + outcome.error);
+        if (!outcome.ok) {
+            lastError = "MOTION_COMMAND: " + outcome.error;
+            appendLog("MOTION_COMMAND ERROR: " + outcome.error);
+        }
+        refreshStatus();
+    }
+
+    private synchronized int nextCommandId() {
+        commandId = (commandId + 1L) & 0xFFFFFFFFL;
+        if (commandId == 0L) commandId = 1L;
+        return (int) commandId;
+    }
+
+    private void sendImuBatch(ImuBatchWork work, long schedulerEnqueuedAtNs,
+                              long schedulerDequeuedAtNs) {
+        if (work == null) return;
+
+        // MESSAGE_ID and CZAR SEQUENCE are allocated here, on the single TX owner,
+        // so their order matches the actual wire order even if config work is pending.
+        int messageId = nextApplicationMessageId();
+        int czarSequence = sequence.get();
+        ImuBatch batch = new ImuBatch(messageId, streamId,
+                work.firstEventTimestampNs, work.lastEventTimestampNs,
+                work.overwriteTotal, (int) txQueueDrops.get(), work.records);
+        byte[] appPayload = RobotMotionPayloadV1.encodeImuBatch(batch);
+
+        batchAttempted.incrementAndGet();
+        long batchSendStartNs = SystemClock.elapsedRealtimeNanos();
+        long oldestSampleAgeAtTxNs = Math.max(0L,
+                batchSendStartNs - work.oldestSampleReadyNs);
+        trace("BATCH_SEND_BEGIN", "batch_token=" + work.batchToken
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";records=" + work.records.size()
+                + ";scheduler_enqueued_ns=" + schedulerEnqueuedAtNs
+                + ";scheduler_dequeued_ns=" + schedulerDequeuedAtNs
+                + ";scheduler_queue_wait_ns="
+                + Math.max(0L, schedulerDequeuedAtNs - schedulerEnqueuedAtNs)
+                + ";queue_before=" + work.queueSizeBefore
+                + ";queue_after=" + work.queueSizeAfter
+                + ";oldest_sample_ready_age_ns=" + oldestSampleAgeAtTxNs
+                + ";oldest_sensor_event_age_ns="
+                + Math.max(0L, batchSendStartNs - work.firstEventTimestampNs));
+        TransactionOutcome outcome = executeCzar(appPayload);
+        long batchSendEndNs = SystemClock.elapsedRealtimeNanos();
+        trace("BATCH_SEND_END", "batch_token=" + work.batchToken
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";duration_ns=" + (batchSendEndNs - batchSendStartNs)
+                + ";tx_completed=" + outcome.txCompleted + ";ok=" + outcome.ok
+                + ";error=" + outcome.error);
+        if (outcome.txCompleted) imuRecordsSent.addAndGet(work.records.size());
+
+        SessionLogger current = logger;
+        if (current != null) {
+            current.logTransaction(messageId, czarSequence, outcome);
+            long oldestEventAgeMs = Math.max(0L,
+                    batchSendStartNs - work.firstEventTimestampNs) / 1_000_000L;
+            current.logBatchDiagnostics(work.queueSizeBefore, work.queueSizeAfter,
+                    work.records.size(), oldestEventAgeMs,
+                    work.batchCollectEndNs - work.batchCollectStartNs,
+                    batchSendStartNs, batchSendEndNs, batchAttempted.get(),
+                    czarTxFrames.get(), czarRxMatched.get(),
+                    motionResultDecoded.get() + motionResultV2Decoded.get(),
+                    imuRecordsSent.get(), txQueueDrops.get());
+        }
+
+        if (outcome.result != null || outcome.resultV2 != null) {
+            motionResultsReceived.incrementAndGet();
+            int triggerSensorId = outcome.resultV2 != null
+                    ? outcome.resultV2.triggerSensorId : outcome.result.triggerSensorId;
+            int triggerSampleSequence = outcome.resultV2 != null
+                    ? outcome.resultV2.triggerSampleSequence : outcome.result.triggerSampleSequence;
+            long stm32TriggerEventNs = outcome.resultV2 != null
+                    ? outcome.resultV2.triggerEventTimestampNs
+                    : outcome.result.triggerEventTimestampNs;
+            SampleTrace triggerTrace = triggerSensorId != 0
+                    ? findSampleTrace(triggerSensorId, triggerSampleSequence) : null;
+            long feedbackRxNs = lastCzarResponseRxNs;
+            if (triggerSensorId == 0) {
+                trace("STM32_FB_NO_TRIGGER_SAMPLE", "message_id="
+                        + Integer.toUnsignedString(messageId)
+                        + ";czar_sequence=" + Integer.toUnsignedString(czarSequence));
+            } else if (triggerTrace != null && feedbackRxNs >= triggerTrace.sampleReadyNs) {
+                long appAgeNs = feedbackRxNs - triggerTrace.sampleReadyNs;
+                long sensorAgeNs = feedbackRxNs - triggerTrace.sensorEventNs;
+                trace("STM32_FB_SAMPLE_LIFECYCLE", "message_id="
+                        + Integer.toUnsignedString(messageId)
+                        + ";czar_sequence=" + Integer.toUnsignedString(czarSequence)
+                        + ";sensor_id=" + triggerSensorId
+                        + ";sample_sequence=" + Integer.toUnsignedString(triggerSampleSequence)
+                        + ";sensor_event_ns=" + triggerTrace.sensorEventNs
+                        + ";stm32_trigger_event_ns=" + stm32TriggerEventNs
+                        + ";trigger_event_timestamp_match="
+                        + (triggerTrace.sensorEventNs == stm32TriggerEventNs)
+                        + ";reader_callback_ns=" + triggerTrace.readerCallbackNs
+                        + ";app_ready_ns=" + triggerTrace.sampleReadyNs
+                        + ";trigger_batch_token=" + triggerTrace.batchToken
+                        + ";feedback_rx_completion_ns=" + feedbackRxNs
+                        + ";app_ready_to_feedback_ns=" + appAgeNs
+                        + ";sensor_event_to_feedback_ns=" + sensorAgeNs);
+            } else {
+                trace("STM32_FB_SAMPLE_TRACE_MISS", "message_id="
+                        + Integer.toUnsignedString(messageId)
+                        + ";sensor_id=" + triggerSensorId
+                        + ";sample_sequence=" + Integer.toUnsignedString(triggerSampleSequence)
+                        + ";trace_found=" + (triggerTrace != null)
+                        + ";feedback_rx_ns=" + feedbackRxNs);
+            }
+
+            lastResult = outcome.resultV2 != null
+                    ? outcome.resultV2.describe() + " | config_id=" + activeConfigId
+                        + (outcome.diagnostic != null
+                            ? "\n" + outcome.diagnostic.describe() : "")
+                    : describeResult(outcome.result);
+            String resultText = lastResult;
+            runOnUiThread(() -> eventView.setText(resultText));
+        }
+        if (!outcome.ok) {
+            lastError = outcome.error;
+            appendLog("TRANSACTION ERROR: " + outcome.error);
+        }
+        refreshStatus();
+    }
+
+    private RawTransaction executeCzarRaw(byte[] appPayload) {
+        if (!transactionRunning.compareAndSet(false, true)) {
+            return RawTransaction.failure("Concurrent CZAR transaction rejected");
+        }
+        final int seq = sequence.getAndIncrement();
+        final long androidTxNs = SystemClock.elapsedRealtimeNanos();
+        final byte[] frame = CzarProtocol.encodeRequest(sessionId, seq, androidTxNs, appPayload);
+        boolean txCompleted = false;
+        try {
+            lastCzarResponseRxNs = 0L;
+            synchronized (pendingLock) {
+                pendingActive = true;
+                pendingAborted = false;
+                pendingSequence = seq;
+                pendingResponse = null;
+                pendingRxNs = 0L;
+            }
+            ImuUsbService current = usbService;
+            if (current == null || !current.isConnected()) {
+                return RawTransaction.failure("USB not connected");
+            }
+            long usbTxStartNs = SystemClock.elapsedRealtimeNanos();
+            trace("USB_TX_BEGIN", "seq=" + Integer.toUnsignedString(seq)
+                    + ";frame_bytes=" + frame.length);
+            int sent = current.sendUsbRequestOut(frame, USB_TX_COMPLETION_TIMEOUT_MS);
+            long usbTxDurationNs = SystemClock.elapsedRealtimeNanos() - usbTxStartNs;
+            trace("USB_TX_END", "seq=" + Integer.toUnsignedString(seq)
+                    + ";sent=" + sent + ";duration_ns=" + usbTxDurationNs);
+            if (sent != frame.length) {
+                return RawTransaction.failure("USB TX incomplete " + sent + "/" + frame.length);
+            }
+            txCompleted = true;
+            czarTxFrames.incrementAndGet();
+
+            CzarProtocol.Response response;
+            long rxNs;
+            long responseWaitStartNs = SystemClock.elapsedRealtimeNanos();
+            long deadline = responseWaitStartNs + CZAR_RESPONSE_TIMEOUT_MS * 1_000_000L;
+            trace("WAIT_RESPONSE_BEGIN", "seq=" + Integer.toUnsignedString(seq));
+            synchronized (pendingLock) {
+                while (pendingResponse == null && !pendingAborted) {
+                    long remaining = deadline - SystemClock.elapsedRealtimeNanos();
+                    if (remaining <= 0L) break;
+                    pendingLock.wait(Math.max(1L, remaining / 1_000_000L));
+                }
+                if (pendingAborted) {
+                    trace("WAIT_RESPONSE_ABORTED", "seq=" + Integer.toUnsignedString(seq)
+                            + ";duration_ns=" + (SystemClock.elapsedRealtimeNanos() - responseWaitStartNs));
+                    return RawTransaction.failure("USB closed while waiting", true);
+                }
+                if (pendingResponse == null) {
+                    timeouts.incrementAndGet();
+                    trace("WAIT_RESPONSE_TIMEOUT", "seq=" + Integer.toUnsignedString(seq)
+                            + ";duration_ns=" + (SystemClock.elapsedRealtimeNanos() - responseWaitStartNs));
+                    return RawTransaction.failure("No matching CZAR response", true);
+                }
+                response = pendingResponse;
+                rxNs = pendingRxNs;
+                lastCzarResponseRxNs = rxNs;
+                czarRxMatched.incrementAndGet();
+            }
+            trace("WAIT_RESPONSE_END", "seq=" + Integer.toUnsignedString(seq)
+                    + ";duration_ns=" + (SystemClock.elapsedRealtimeNanos() - responseWaitStartNs)
+                    + ";rx_to_wait_end_ns=" + (SystemClock.elapsedRealtimeNanos() - rxNs));
+
+            long rttNs = rxNs - androidTxNs;
+            long stm32Us = CzarProtocol.stm32ProcessingTimeUs(response);
+            String transportError = CzarProtocol.validateResponse(response, sessionId, seq);
+            if (transportError != null) {
+                return RawTransaction.failure(transportError, response, rttNs, stm32Us);
+            }
+
+            /* ACK every CRC/session/sequence-valid response, including error STATUS values. */
+            trace("RESPONSE_VALIDATED", "session=" + Integer.toUnsignedString(sessionId)
+                    + ";seq=" + Integer.toUnsignedString(seq)
+                    + ";status=" + response.status
+                    + ";payload_len=" + response.payloadLength());
+            lastAckSessionId = sessionId;
+            lastAckSequence = seq;
+            lastAckValid = true;
+            sendResponseAck(sessionId, seq, "response_validated");
+
+            if (response.status != CzarProtocol.STATUS_OK) {
+                return RawTransaction.failure("STM32 STATUS=" + CzarProtocol.statusName(response.status)
+                        + " payloadLen=" + response.payloadLength(), response, rttNs, stm32Us);
+            }
+            return RawTransaction.success(response, rttNs, stm32Us);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return RawTransaction.failure("Interrupted while waiting for CZAR response", txCompleted);
+        } catch (Exception e) {
+            return RawTransaction.failure("CZAR exception: " + e, txCompleted);
+        } finally {
+            synchronized (pendingLock) {
+                pendingActive = false;
+                pendingResponse = null;
+                pendingLock.notifyAll();
+            }
+            transactionRunning.set(false);
+        }
+    }
+
+    private TransactionOutcome executeCzar(byte[] appPayload) {
+        RawTransaction raw = executeCzarRaw(appPayload);
+        if (!raw.ok || raw.response == null) {
+            return TransactionOutcome.failure(raw.error, raw.txCompleted);
+        }
+
+        int type = appPayload.length > 1 ? appPayload[1] & 0xFF : -1;
+        try {
+            if (type == RobotControlLinkV1.TYPE_HEARTBEAT
+                    || type == RobotControlLinkV1.TYPE_MOTION_COMMAND) {
+                if (raw.response.payloadLength() != RobotMotionPayloadV1.MESSAGE_HEADER_SIZE + 20) {
+                    return TransactionOutcome.failure("MOTION_STATUS response length mismatch",
+                            raw.response, raw.rttNs, raw.stm32ProcessingUs);
+                }
+                int responseType = raw.response.payload[1] & 0xFF;
+                if (responseType != RobotControlLinkV1.TYPE_MOTION_STATUS) {
+                    return TransactionOutcome.failure("Expected MOTION_STATUS response type=0x"
+                            + Integer.toHexString(responseType), raw.response,
+                            raw.rttNs, raw.stm32ProcessingUs);
+                }
+                int expectedCommandId = 0;
+                if (type == RobotControlLinkV1.TYPE_MOTION_COMMAND) {
+                    expectedCommandId =
+                            RobotControlLinkV1.decodeMotionCommand(appPayload).commandId;
+                } else {
+                    RobotControlLinkV1.decodeHeartbeat(appPayload);
+                }
+                MotionStatus status = RobotControlLinkV1.decodeMotionStatus(
+                        raw.response.payload, appMessageIdForPayload(appPayload), expectedCommandId);
+                trace("MOTION_STATUS_VALIDATED", "request_type=" + type
+                        + ";reply_to=" + Integer.toUnsignedString(status.inReplyToMessageId)
+                        + ";command_id=" + Integer.toUnsignedString(status.commandId)
+                        + ";command_result=" + status.commandResult
+                        + ";motion_state=" + status.motionState);
+                return TransactionOutcome.successStatus(raw.response, status,
+                        raw.rttNs, raw.stm32ProcessingUs);
+            }
+            if (type == RobotMotionPayloadV1.MESSAGE_IMU_BATCH) {
+                if (raw.response.payloadLength() < RobotMotionPayloadV1.MESSAGE_HEADER_SIZE) {
+                    return TransactionOutcome.failure("Short application response",
+                            raw.response, raw.rttNs, raw.stm32ProcessingUs);
+                }
+                int responseType = raw.response.payload[1] & 0xFF;
+                if (responseType == RobotMotionPayloadV1.MESSAGE_MOTION_RESULT) {
+                    MotionResult result = RobotMotionPayloadV1.decodeMotionResult(raw.response.payload);
+                    motionResultDecoded.incrementAndGet();
+                    if (result.inReplyToMessageId != appMessageIdForPayload(appPayload)) {
+                        return TransactionOutcome.failure("MOTION_RESULT IN_REPLY_TO_MESSAGE_ID mismatch",
+                                raw.response, raw.rttNs, raw.stm32ProcessingUs);
+                    }
+                    return TransactionOutcome.success(raw.response, result, raw.rttNs, raw.stm32ProcessingUs);
+                }
+                if (responseType == RobotMotionDiagnosticV1.MESSAGE_TYPE) {
+                    RobotMotionDiagnosticV1 diagnostic =
+                            RobotMotionDiagnosticV1.decode(raw.response.payload);
+                    RobotMotionResultV2 result = diagnostic.motionResult;
+                    motionResultV2Decoded.incrementAndGet();
+                    if (result.inReplyToMessageId != appMessageIdForPayload(appPayload)) {
+                        return TransactionOutcome.failure(
+                                "MOTION_RESULT_V2_DIAGNOSTIC IN_REPLY_TO_MESSAGE_ID mismatch",
+                                raw.response, raw.rttNs, raw.stm32ProcessingUs);
+                    }
+                    return TransactionOutcome.successV2(raw.response, result, diagnostic,
+                            raw.rttNs, raw.stm32ProcessingUs);
+                }
+                if (responseType == RobotMotionResultV2.MESSAGE_TYPE) {
+                    RobotMotionResultV2 result = RobotMotionResultV2.decode(raw.response.payload);
+                    motionResultV2Decoded.incrementAndGet();
+                    if (result.inReplyToMessageId != appMessageIdForPayload(appPayload)) {
+                        return TransactionOutcome.failure("MOTION_RESULT_V2 IN_REPLY_TO_MESSAGE_ID mismatch",
+                                raw.response, raw.rttNs, raw.stm32ProcessingUs);
+                    }
+                    return TransactionOutcome.successV2(raw.response, result, null,
+                            raw.rttNs, raw.stm32ProcessingUs);
+                }
+                return TransactionOutcome.failure("Unexpected application response type=0x"
+                        + Integer.toHexString(responseType), raw.response, raw.rttNs, raw.stm32ProcessingUs);
+            }
+            return TransactionOutcome.failure("Unexpected response for application command",
+                    raw.response, raw.rttNs, raw.stm32ProcessingUs);
+        } catch (Exception e) {
+            return TransactionOutcome.failure("Application decode: " + e,
+                    raw.response, raw.rttNs, raw.stm32ProcessingUs);
+        }
+    }
+
+    private TransactionOutcome executeConfigCommand(byte[] payload, int expectedCommand) {
+        long configCommandStartNs = SystemClock.elapsedRealtimeNanos();
+        int configMessageId = appMessageIdForPayload(payload);
+        trace("CONFIG_COMMAND_BEGIN", "command=" + expectedCommand
+                + ";message_id=" + Integer.toUnsignedString(configMessageId));
+        RawTransaction raw = executeCzarRaw(payload);
+        trace("CONFIG_COMMAND_RAW_END", "command=" + expectedCommand
+                + ";message_id=" + Integer.toUnsignedString(configMessageId)
+                + ";duration_ns=" + (SystemClock.elapsedRealtimeNanos() - configCommandStartNs)
+                + ";raw_ok=" + raw.ok + ";error=" + raw.error);
+        if (!raw.ok || raw.response == null) {
+            return TransactionOutcome.failure(raw.error, raw.txCompleted);
+        }
+        try {
+            RobotMotionConfigV1.Response response =
+                    RobotMotionConfigV1.decodeResponse(raw.response.payload);
+            if (response.command != expectedCommand) {
+                return TransactionOutcome.failure("CONFIG command mismatch",
+                        raw.response, raw.rttNs, raw.stm32ProcessingUs);
+            }
+            configTransactions.incrementAndGet();
+            return TransactionOutcome.successConfig(raw.response, response,
+                    raw.rttNs, raw.stm32ProcessingUs);
+        } catch (Exception error) {
+            return TransactionOutcome.failure("CONFIG decode: " + error,
+                    raw.response, raw.rttNs, raw.stm32ProcessingUs);
+        }
+    }
+
+    private int appMessageIdForPayload(byte[] payload) {
+        // MESSAGE_ID is the common application header's u32 at offset 8.
+        if (payload == null || payload.length < RobotMotionPayloadV1.MESSAGE_HEADER_SIZE) return 0;
+        return (payload[8] & 0xFF) | ((payload[9] & 0xFF) << 8)
+                | ((payload[10] & 0xFF) << 16) | ((payload[11] & 0xFF) << 24);
+    }
+
+    private int sensorIdForType(int type) {
+        switch (type) {
+            case Sensor.TYPE_ACCELEROMETER_UNCALIBRATED: return RobotMotionPayloadV1.SENSOR_ACCELEROMETER_UNCALIBRATED;
+            case Sensor.TYPE_GYROSCOPE_UNCALIBRATED: return RobotMotionPayloadV1.SENSOR_GYROSCOPE_UNCALIBRATED;
+            case Sensor.TYPE_GAME_ROTATION_VECTOR: return RobotMotionPayloadV1.SENSOR_GAME_ROTATION_VECTOR;
+            default: return 0;
+        }
+    }
+
+    private int nextSensorSequence(int type) {
+        if (type == Sensor.TYPE_ACCELEROMETER_UNCALIBRATED) return (int) sensorSequenceAccel++;
+        if (type == Sensor.TYPE_GYROSCOPE_UNCALIBRATED) return (int) sensorSequenceGyro++;
+        return (int) sensorSequenceGame++;
+    }
+
+    private int nextRandomId(int previous) {
+        int next;
+        do {
+            next = random.nextInt();
+        } while (next == previous);
+        return next;
+    }
+
+    private synchronized int nextApplicationMessageId() {
+        appMessageId = (appMessageId + 1L) & 0xFFFFFFFFL;
+        if (appMessageId == 0L) appMessageId = 1L;
+        return (int) appMessageId;
+    }
+
+    private String describeResult(MotionResult r) {
+        String event = r.eventType == RobotMotionPayloadV1.EVENT_IMPACT ? "IMPACT"
+                : r.eventType == RobotMotionPayloadV1.EVENT_LIFT_Z ? "LIFT_Z" : "NONE";
+        String led = r.ledAction == RobotMotionPayloadV1.LED_SINGLE_PULSE ? "SINGLE_PULSE"
+                : r.ledAction == RobotMotionPayloadV1.LED_DOUBLE_PULSE ? "DOUBLE_PULSE" : "NONE";
+        return "STM32 EVENT: " + event + " | LED: " + led
+                + " | valid=" + ((r.resultFlags & RobotMotionPayloadV1.RESULT_FLAG_DECISION_VALID) != 0)
+                + " | LED scheduled=" + ((r.resultFlags & RobotMotionPayloadV1.RESULT_FLAG_LED_ACTION_SCHEDULED) != 0)
+                + " | records used/rejected=" + r.recordsUsed + "/" + r.recordsRejected
+                + " | analysis=" + r.analysisDurationUs + " us"
+                + " | trigger sensor=0x" + Integer.toHexString(r.triggerSensorId)
+                + " sample=" + Integer.toUnsignedString(r.triggerSampleSequence);
+    }
+
+    private void stopCapture() {
+        if (!captureRunning.getAndSet(false)) return;
+        cancelHeartbeatProducer();
+        reader.stop();
+        txExecutor.execute(() -> {
+            try {
+                while (!sampleQueue.isEmpty() || !txScheduler.isEmpty()
+                    || batchCollectorRunning.get() || transactionRunning.get()) {
+                    Thread.sleep(10L);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            SessionLogger current = logger;
+            logger = null;
+            if (current != null) {
+                current.close();
+                appendLog("SESSION LOG: " + current.getFile().getAbsolutePath());
+            }
+            runOnUiThread(() -> {
+                startButton.setEnabled(isUsbConnected());
+                stopButton.setEnabled(false);
+                setTuningControlsEnabled(false);
+            });
+            refreshStatus();
+        });
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private void refreshStatus() {
+        String text = "USB: " + lastTransport
+                + "\nIMU: " + (captureRunning.get() ? "CAPTURING" : "STOPPED")
+                + "\nSession: " + String.format(Locale.US, "%08X", sessionId)
+                + "\nBatches attempted: " + batchAttempted.get()
+                + " | CZAR TX completed: " + czarTxFrames.get()
+                + " | RX matched: " + czarRxMatched.get()
+                + "\nMOTION_RESULT V1/V2: " + motionResultDecoded.get() + "/" + motionResultV2Decoded.get()
+                + " | Config responses: " + configTransactions.get()
+                + " | Adaptive V2: " + adaptiveV2Active + " config_id=" + activeConfigId
+                + " | IMU records sent: " + imuRecordsSent.get()
+                + " | CZAR RX frames: " + czarRxFrames.get()
+                + "\nSamples: " + sensorSamples.get()
+                + " | Queue drops: " + txQueueDrops.get()
+                + " | Scheduler batch drops: " + schedulerBatchDrops.get()
+                + " | HB TX/RX: " + heartbeatTxCompleted.get() + "/"
+                + heartbeatResponsesValidated.get()
+                + " | HB queue drops: " + heartbeatQueueDrops.get()
+                + " | Results: " + motionResultsReceived.get()
+                + " | Timeouts: " + timeouts.get()
+                + " | Unmatched RX: " + unmatchedResponses.get()
+                + "\nRTT / STM32: see session CSV"
+                + "\nLast error: " + lastError;
+        // Coalesce high-rate status requests. Only the newest snapshot is rendered,
+        // at most 5 times per second; CSV and transport remain unthrottled.
+        pendingStatusText = text;
+        if (statusRefreshScheduled.compareAndSet(false, true)) {
+            uiHandler.postDelayed(() -> {
+                try {
+                    if (statusView != null) statusView.setText(pendingStatusText);
+                    if (startButton != null) startButton.setEnabled(!captureRunning.get()
+                            && isUsbConnected());
+                    if (stopButton != null) stopButton.setEnabled(captureRunning.get());
+                    if (motionStopButton != null) motionStopButton.setEnabled(
+                            captureRunning.get() && isUsbConnected());
+                    if (applyConfigButton != null) applyConfigButton.setEnabled(
+                            captureRunning.get() && adaptiveV2Active);
+                } finally {
+                    statusRefreshScheduled.set(false);
+                }
+            }, 200L);
+        }
+    }
+
+    private void appendLog(String line) {
+        SessionLogger current = logger;
+        if (current != null) current.logText(line);
+    }
+
+    /**
+     * Sparse monotonic trace markers for correlating worker, USB and response-wait stalls.
+     * Written through the existing session logger; no per-sample tracing.
+     */
+    private void trace(String event, String detail) {
+        SessionLogger current = logger;
+        if (current == null) return;
+        current.logText("TRACE;elapsed_ns=" + SystemClock.elapsedRealtimeNanos()
+                + ";thread=" + Thread.currentThread().getName()
+                + ";event=" + event + ";" + detail);
+    }
+
+    private void logConfigResponse(String action, TransactionOutcome outcome) {
+        SessionLogger current = logger;
+        if (current == null) return;
+        if (outcome.configResponse == null) {
+            current.logText("CONFIG_" + action + "_ERROR;" + outcome.error);
+            return;
+        }
+        RobotMotionConfigV1.Response response = outcome.configResponse;
+        if (!response.isOk()) {
+            current.logText("CONFIG_" + action + "_REJECTED;status=" + response.status);
+            return;
+        }
+        Config config = response.config;
+        current.logText("CONFIG_" + action + "_ACK;config_id=" + config.configId
+                + ";axis=" + Arrays.toString(config.axisThresholdMps2)
+                + ";impact=" + config.impactThresholdMps2
+                + ";tilt=" + config.tiltThresholdDeg
+                + ";baseline_n=" + config.baselineWindowSamples
+                + ";trigger_n=" + config.triggerSamples
+                + ";rearm_n=" + config.rearmSamples
+                + ";cooldown_ms=" + config.cooldownMs
+                + ";rtt_ns=" + outcome.rttNs
+                + ";stm32_us=" + outcome.stm32ProcessingUs);
+    }
+
+    private void abortPendingTransaction() {
+        synchronized (pendingLock) {
+            pendingAborted = true;
+            pendingLock.notifyAll();
+        }
+    }
+
+    private static final class QueuedImuSample {
+        final ImuSample sample;
+        final long sampleReadyNs;
+
+        QueuedImuSample(ImuSample sample, long sampleReadyNs) {
+            this.sample = sample;
+            this.sampleReadyNs = sampleReadyNs;
+        }
+    }
+
+    private static final class SampleTrace {
+        final long batchToken;
+        final int sensorId;
+        final int sampleSequence;
+        final long sensorEventNs;
+        final long readerCallbackNs;
+        final long sampleReadyNs;
+
+        SampleTrace(long batchToken, int sensorId, int sampleSequence, long sensorEventNs,
+                    long readerCallbackNs, long sampleReadyNs) {
+            this.batchToken = batchToken;
+            this.sensorId = sensorId;
+            this.sampleSequence = sampleSequence;
+            this.sensorEventNs = sensorEventNs;
+            this.readerCallbackNs = readerCallbackNs;
+            this.sampleReadyNs = sampleReadyNs;
+        }
+    }
+
+    private static final class ScheduledTxMessage {
+        final ImuBatchWork imuBatch;
+        final boolean heartbeat;
+        final MotionCommandRequest motionCommand;
+
+        private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
+                                   MotionCommandRequest motionCommand) {
+            this.imuBatch = imuBatch;
+            this.heartbeat = heartbeat;
+            this.motionCommand = motionCommand;
+        }
+
+        static ScheduledTxMessage forImuBatch(ImuBatchWork work) {
+            if (work == null) throw new IllegalArgumentException("work == null");
+            return new ScheduledTxMessage(work, false, null);
+        }
+
+        static ScheduledTxMessage forHeartbeat() {
+            return new ScheduledTxMessage(null, true, null);
+        }
+
+        static ScheduledTxMessage forMotionCommand(MotionCommandRequest request) {
+            if (request == null) throw new IllegalArgumentException("request == null");
+            return new ScheduledTxMessage(null, false, request);
+        }
+    }
+
+    private static final class MotionCommandRequest {
+        final int commandCode;
+        final int commandFlags;
+        final int validForMs;
+        final int linearVelocityMmS;
+        final int angularVelocityMradS;
+
+        private MotionCommandRequest(int commandCode, int commandFlags, int validForMs,
+                                      int linearVelocityMmS, int angularVelocityMradS) {
+            this.commandCode = commandCode;
+            this.commandFlags = commandFlags;
+            this.validForMs = validForMs;
+            this.linearVelocityMmS = linearVelocityMmS;
+            this.angularVelocityMradS = angularVelocityMradS;
+        }
+
+        static MotionCommandRequest stop() {
+            return new MotionCommandRequest(RobotControlLinkV1.COMMAND_STOP, 0,
+                    0, 0, 0);
+        }
+
+        static MotionCommandRequest setMotion(int linearVelocityMmS,
+                                              int angularVelocityMradS,
+                                              int validForMs, int commandFlags) {
+            return new MotionCommandRequest(RobotControlLinkV1.COMMAND_SET_MOTION,
+                    commandFlags, validForMs, linearVelocityMmS, angularVelocityMradS);
+        }
+    }
+
+    private static final class ImuBatchWork {
+        final long batchToken;
+        final List<ImuRecord> records;
+        final long firstEventTimestampNs;
+        final long lastEventTimestampNs;
+        final int overwriteTotal;
+        final int queueSizeBefore;
+        final int queueSizeAfter;
+        final long batchCollectStartNs;
+        final long batchCollectEndNs;
+        final long oldestSampleReadyNs;
+
+        ImuBatchWork(long batchToken, List<ImuRecord> records,
+                     long firstEventTimestampNs, long lastEventTimestampNs, int overwriteTotal,
+                     int queueSizeBefore, int queueSizeAfter,
+                     long batchCollectStartNs, long batchCollectEndNs,
+                     long oldestSampleReadyNs) {
+            this.batchToken = batchToken;
+            this.records = Collections.unmodifiableList(new ArrayList<>(records));
+            this.firstEventTimestampNs = firstEventTimestampNs;
+            this.lastEventTimestampNs = lastEventTimestampNs;
+            this.overwriteTotal = overwriteTotal;
+            this.queueSizeBefore = queueSizeBefore;
+            this.queueSizeAfter = queueSizeAfter;
+            this.batchCollectStartNs = batchCollectStartNs;
+            this.batchCollectEndNs = batchCollectEndNs;
+            this.oldestSampleReadyNs = oldestSampleReadyNs;
+        }
+    }
+
+    private static final class RawTransaction {
+        final boolean ok;
+        final String error;
+        final CzarProtocol.Response response;
+        final long rttNs;
+        final long stm32ProcessingUs;
+        final boolean txCompleted;
+
+        private RawTransaction(boolean ok, String error, CzarProtocol.Response response,
+                               long rttNs, long stm32Us, boolean txCompleted) {
+            this.ok = ok; this.error = error; this.response = response;
+            this.rttNs = rttNs; this.stm32ProcessingUs = stm32Us;
+            this.txCompleted = txCompleted;
+        }
+        static RawTransaction success(CzarProtocol.Response r, long rtt, long stm32Us) {
+            return new RawTransaction(true, null, r, rtt, stm32Us, true);
+        }
+        static RawTransaction failure(String error) {
+            return new RawTransaction(false, error, null, 0L, 0L, false);
+        }
+        static RawTransaction failure(String error, boolean txCompleted) {
+            return new RawTransaction(false, error, null, 0L, 0L, txCompleted);
+        }
+        static RawTransaction failure(String error, CzarProtocol.Response r, long rtt, long stm32Us) {
+            return new RawTransaction(false, error, r, rtt, stm32Us, true);
+        }
+    }
+
+    private static final class TransactionOutcome {
+        final boolean ok;
+        final String error;
+        final CzarProtocol.Response response;
+        final MotionResult result;
+        final RobotMotionResultV2 resultV2;
+        final RobotMotionDiagnosticV1 diagnostic;
+        final RobotMotionConfigV1.Response configResponse;
+        final MotionStatus motionStatus;
+        final long rttNs;
+        final long stm32ProcessingUs;
+        final boolean txCompleted;
+
+        private TransactionOutcome(boolean ok, String error, CzarProtocol.Response response,
+                                   MotionResult result, RobotMotionResultV2 resultV2,
+                                   RobotMotionDiagnosticV1 diagnostic,
+                                   RobotMotionConfigV1.Response configResponse,
+                                   MotionStatus motionStatus,
+                                   long rttNs, long stm32ProcessingUs, boolean txCompleted) {
+            this.ok = ok; this.error = error; this.response = response;
+            this.result = result; this.resultV2 = resultV2; this.diagnostic = diagnostic;
+            this.configResponse = configResponse;
+            this.motionStatus = motionStatus;
+            this.rttNs = rttNs; this.stm32ProcessingUs = stm32ProcessingUs;
+            this.txCompleted = txCompleted;
+        }
+        static TransactionOutcome success(CzarProtocol.Response r, MotionResult result,
+                                          long rttNs, long stm32Us) {
+            return new TransactionOutcome(true, null, r, result, null, null, null, null,
+                    rttNs, stm32Us, true);
+        }
+        static TransactionOutcome successV2(CzarProtocol.Response r, RobotMotionResultV2 result,
+                                            RobotMotionDiagnosticV1 diagnostic,
+                                            long rttNs, long stm32Us) {
+            return new TransactionOutcome(true, null, r, null, result, diagnostic, null, null,
+                    rttNs, stm32Us, true);
+        }
+        static TransactionOutcome successConfig(CzarProtocol.Response r,
+                                                RobotMotionConfigV1.Response result,
+                                                long rttNs, long stm32Us) {
+            return new TransactionOutcome(true, null, r, null, null, null, result, null,
+                    rttNs, stm32Us, true);
+        }
+        static TransactionOutcome successStatus(CzarProtocol.Response r, MotionStatus status,
+                                                long rttNs, long stm32Us) {
+            return new TransactionOutcome(true, null, r, null, null, null, null, status,
+                    rttNs, stm32Us, true);
+        }
+        static TransactionOutcome failure(String error) {
+            return new TransactionOutcome(false, error, null, null, null, null, null, null,
+                    0L, 0L, false);
+        }
+        static TransactionOutcome failure(String error, boolean txCompleted) {
+            return new TransactionOutcome(false, error, null, null, null, null, null, null,
+                    0L, 0L, txCompleted);
+        }
+        static TransactionOutcome failure(String error, CzarProtocol.Response r, long rttNs, long stm32Us) {
+            return new TransactionOutcome(false, error, r, null, null, null, null, null,
+                    rttNs, stm32Us, true);
+        }
+    }
+
+    private final class SessionLogger {
+        private final File file;
+        private final BufferedWriter writer;
+
+        SessionLogger(File file) throws Exception {
+            this.file = file;
+            File parent = file.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                throw new IllegalStateException("mkdir failed");
+            }
+            this.writer = new BufferedWriter(new OutputStreamWriter(
+                    new FileOutputStream(file, false), StandardCharsets.UTF_8));
+            writer.write("kind,callback_ns,event_timestamp_ns,sensor_type,sample_sequence,raw_values,"
+                    + "app_message_id,czar_sequence,czar_status,payload_len,rtt_ns,stm32_processing_us,"
+                    + "event_type,event_id,trigger_sensor_id,trigger_sample_sequence,"
+                    + "trigger_event_timestamp_ns,analysis_duration_us,records_received,records_used,"
+                    + "records_rejected,led_action,result_flags,detail,"
+                    + "queue_size_before,queue_size_after,batch_record_count,oldest_event_age_ms,"
+                    + "batch_collect_duration_ns,batch_send_start_ns,batch_send_end_ns,"
+                    + "batch_attempted_total,czar_tx_completed_total,czar_rx_matched_total,"
+                    + "motion_result_decoded_total,imu_records_sent_total,queue_drops_total");
+            writer.newLine();
+        }
+
+        synchronized void logImu(ImuSample sample, int sampleSequence) {
+            write("IMU," + sample.getCallbackTimestampNs() + ","
+                    + sample.getEventTimestampNs() + "," + sample.getSensorType() + ","
+                    + Integer.toUnsignedString(sampleSequence) + ",\""
+                    + csv(Arrays.toString(sample.getValues())) + "\",,,,,,,,,,,,,,,,,,");
+        }
+
+        synchronized void logTransaction(int messageId, int czarSequence, TransactionOutcome outcome) {
+            if (outcome.response == null) {
+                write("TX_ERROR,,,,,," + Integer.toUnsignedString(messageId) + ","
+                        + Integer.toUnsignedString(czarSequence) + ",,,,,,,,,,,,,,,\""
+                        + csv(outcome.error) + "\"");
+                return;
+            }
+            if (outcome.motionStatus != null) {
+                MotionStatus status = outcome.motionStatus;
+                String detail = "MOTION_STATUS;reply_to="
+                        + Integer.toUnsignedString(status.inReplyToMessageId)
+                        + ";command_id=" + Integer.toUnsignedString(status.commandId)
+                        + ";command_result=" + status.commandResult
+                        + ";motion_state=" + status.motionState
+                        + ";status_flags=" + status.statusFlags
+                        + ";active_command_id=" + Integer.toUnsignedString(status.activeCommandId)
+                        + ";fault_flags=" + Integer.toUnsignedString(status.faultFlags);
+                write("MOTION_STATUS,,,,,," + Integer.toUnsignedString(messageId) + ","
+                        + Integer.toUnsignedString(czarSequence) + "," + outcome.response.status + ","
+                        + outcome.response.payloadLength() + "," + outcome.rttNs + ","
+                        + outcome.stm32ProcessingUs + ",,,,,,,,,,,,\"" + csv(detail) + "\"");
+                return;
+            }
+            if (outcome.result == null && outcome.resultV2 == null) {
+                write("STM32_STATUS,,,,,," + Integer.toUnsignedString(messageId) + ","
+                        + Integer.toUnsignedString(czarSequence) + "," + outcome.response.status + ","
+                        + outcome.response.payloadLength() + "," + outcome.rttNs + ","
+                        + outcome.stm32ProcessingUs + ",,,,,,,,,,,,\""
+                        + csv(outcome.error) + "\"");
+                return;
+            }
+            if (outcome.resultV2 != null) {
+                RobotMotionResultV2 result = outcome.resultV2;
+                String detail = "V2;axis_id=" + result.axisId + ";detector_id="
+                        + result.detectorId + ";config_id=" + result.configId;
+                if (outcome.diagnostic != null) {
+                    detail += ";" + outcome.diagnostic.toCsvDetail();
+                }
+                write("MOTION_RESULT_V2,,,,,," + Integer.toUnsignedString(messageId) + ","
+                        + Integer.toUnsignedString(czarSequence) + "," + CzarProtocol.STATUS_OK + ","
+                        + outcome.response.payloadLength() + "," + outcome.rttNs + ","
+                        + outcome.stm32ProcessingUs + "," + result.eventType + ","
+                        + Integer.toUnsignedString(result.eventId) + "," + result.triggerSensorId + ","
+                        + Integer.toUnsignedString(result.triggerSampleSequence) + ","
+                        + Long.toUnsignedString(result.triggerEventTimestampNs) + ","
+                        + Integer.toUnsignedString(result.analysisDurationUs) + ","
+                        + result.recordsReceived + "," + result.recordsUsed + ","
+                        + result.recordsRejected + "," + result.ledAction + ","
+                        + result.resultFlags + ",\"" + csv(detail) + "\"");
+            } else {
+                MotionResult result = outcome.result;
+                write("MOTION_RESULT,,,,,," + Integer.toUnsignedString(messageId) + ","
+                        + Integer.toUnsignedString(czarSequence) + "," + CzarProtocol.STATUS_OK + ","
+                        + outcome.response.payloadLength() + "," + outcome.rttNs + ","
+                        + outcome.stm32ProcessingUs + "," + result.eventType + ","
+                        + Integer.toUnsignedString(result.eventId) + "," + result.triggerSensorId + ","
+                        + Integer.toUnsignedString(result.triggerSampleSequence) + ","
+                        + Long.toUnsignedString(result.triggerEventTimestampNs) + ","
+                        + Integer.toUnsignedString(result.analysisDurationUs) + ","
+                        + result.recordsReceived + "," + result.recordsUsed + ","
+                        + result.recordsRejected + "," + result.ledAction + ","
+                        + result.resultFlags + ",\"V1;config_id=" + activeConfigId + "\"");
+            }
+        }
+
+        synchronized void logText(String detail) {
+            write("LOG,,,,,,,,,,,,,,,,,,,,,,,\"" + csv(detail) + "\"");
+        }
+
+        synchronized void logBatchDiagnostics(int queueSizeBefore, int queueSizeAfter,
+                                               int recordCount, long oldestEventAgeMs,
+                                               long collectDurationNs, long sendStartNs,
+                                               long sendEndNs, long batchAttemptedTotal,
+                                               long txCompletedTotal, long rxMatchedTotal,
+                                               long decodedTotal, long recordsSentTotal,
+                                               long queueDropsTotal) {
+            StringBuilder row = new StringBuilder("BATCH_DIAG");
+            for (int i = 0; i < 24; i++) row.append(',');
+            row.append(queueSizeBefore).append(',').append(queueSizeAfter).append(',')
+                    .append(recordCount).append(',').append(oldestEventAgeMs).append(',')
+                    .append(collectDurationNs).append(',').append(sendStartNs).append(',')
+                    .append(sendEndNs).append(',').append(batchAttemptedTotal).append(',')
+                    .append(txCompletedTotal).append(',').append(rxMatchedTotal).append(',')
+                    .append(decodedTotal).append(',').append(recordsSentTotal).append(',')
+                    .append(queueDropsTotal);
+            write(row.toString());
+        }
+
+        private void write(String line) {
+            try {
+                if (!line.startsWith("BATCH_DIAG,")) {
+                    line += ",,,,,,,,,,,,,";
+                }
+                writer.write(line);
+                writer.newLine();
+            } catch (Exception error) {
+                lastError = "CSV write: " + error;
+            }
+        }
+
+        synchronized void close() {
+            try {
+                writer.flush();
+                writer.close();
+            } catch (Exception error) {
+                lastError = "CSV close: " + error;
+            }
+        }
+
+        File getFile() { return file; }
+
+        private String csv(String value) {
+            if (value == null) return "";
+            return value.replace("\"", "\"\"");
+        }
+    }
+
+    @Override protected void onDestroy() {
+        stopCapture();
+        abortPendingTransaction();
+        reader.close();
+        cancelHeartbeatProducer();
+        heartbeatExecutor.shutdownNow();
+        batchCollectorExecutor.shutdownNow();
+        txExecutor.shutdownNow();
+        logExecutor.shutdownNow();
+        if (serviceBound) {
+            if (usbService != null) usbService.setListener(null);
+            try { unbindService(usbServiceConnection); } catch (Exception ignored) { }
+            serviceBound = false;
+        }
+        usbService = null;
+        super.onDestroy();
+    }
+}

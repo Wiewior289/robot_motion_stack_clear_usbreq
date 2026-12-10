@@ -1,0 +1,1053 @@
+pozycja początkowa +200mm nad blat stołu, pozycja 0 poziom blatu, po rozpoczęciu pomiaru prawie od razu przenios łem telefon na blat pozuiom 0, leżał spokojnie na blacie do końca
+
+~/Pulpit/9810$ adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/termux-sensor -s Barometer -n 150 -d 200"
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.940478515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9521484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9326171875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.924072265625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.926025390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.933349609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.950439453125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.947998046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.93408203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9443359375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.948486328125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.944580078125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.94873046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.92919921875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.924560546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9248046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.93115234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.925048828125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.93505859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.93212890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.93505859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.938232421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.952880859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.948974609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.94873046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9482421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.94775390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.959228515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.955078125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.958740234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.958740234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9521484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.952880859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9541015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.952392578125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.957763671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.964599609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95458984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.967529296875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.962158203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.956787109375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.953857421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.951171875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.96875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.967529296875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.961181640625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9501953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.953857421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95849609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95849609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.971435546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.969970703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97705078125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97705078125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.970458984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.96337890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.968017578125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.966552734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.96484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.955810546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.966552734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.957275390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9501953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9658203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.970703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.977294921875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9677734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.959228515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95751953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.962890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.958740234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.950439453125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95263671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95751953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.953857421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.968017578125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97265625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.972900390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.982177734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.972900390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.977294921875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.971435546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.980224609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97900390625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.978271484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.981689453125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9833984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.980224609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.98583984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.99072265625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.986572265625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9736328125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.980712890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9765625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.985595703125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.98876953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.986328125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.988037109375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.990478515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.996337890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.989013671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1037.00048828125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.998046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.995361328125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9892578125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.984130859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.982666015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.980224609375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.990966796875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.989013671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.985107421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.989013671875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9833984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.978759765625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97998046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.961669921875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.97119140625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.974365234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.968505859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.976318359375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.98046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9794921875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.98583984375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9755859375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9580078125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.96240234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.945068359375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.962646484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.963623046875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95166015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.955810546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.949462890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95166015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.96337890625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.95166015625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9501953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.94482421875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9560546875
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.962158203125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.966552734375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.978271484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.976318359375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.988037109375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.991943359375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.99365234375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.990478515625
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.993896484375
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.98876953125
+    ]
+  }
+}
+{
+  "LPS22H Barometer Sensor": {
+    "values": [
+      1036.9931640625
+    ]
+  }
+}

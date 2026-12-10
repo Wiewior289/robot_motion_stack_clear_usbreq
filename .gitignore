@@ -1,0 +1,28 @@
+# Android / Gradle
+**/.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+*.apk
+*.aab
+
+# STM32CubeIDE generated output
+**/Debug/
+**/Release/
+**/*.o
+**/*.d
+**/*.su
+**/*.cyclo
+**/*.elf
+**/*.map
+**/*.list
+
+# Native build output
+**/CMakeFiles/
+**/CMakeCache.txt
+**/compile_commands.json
+
+# Editor / OS
+.DS_Store
+Thumbs.db

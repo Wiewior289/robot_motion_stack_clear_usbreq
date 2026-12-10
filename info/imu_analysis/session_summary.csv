@@ -1,0 +1,4 @@
+file,rows_total,accel_samples,gyro_samples,rotation_vector_samples,duration_s,baseline_accel_xyz_m_s2,threshold_on_m_s2,threshold_off_m_s2,candidate_event_count,sample_period_ms_median,sample_period_ms_p95,callback_delay_ms_median,callback_delay_ms_p95,callback_delay_ms_max,events_csv,plot
+imu_test_X_.csv,5414,2160,2161,1093,21.586956839,"[0.6153099148, 0.0718261248, 9.646538274800001]",0.8,0.4,7,9.998765999999826,9.999066000000667,4.013211500000001,5.851024549999999,11.252462,imu_test_X__events.csv,imu_test_X__events.png
+imu_test_Y_.csv,5433,2168,2168,1097,21.667834436,"[0.6057331148, 0.0694319248, 9.6537202748]",0.8,0.4,10,9.998766000000048,9.999066000000667,4.1093835,6.093406500000001,10.702575,imu_test_Y__events.csv,imu_test_Y__events.png
+imu_test_Z.csv,11355,4537,4537,2281,45.354944953,"[0.6129157148, 0.0933739408, 9.656115274800001]",0.8,0.4,43,9.998766000000048,9.999066000000001,4.073635,6.6742542,10.922401,imu_test_Z_events.csv,imu_test_Z_events.png

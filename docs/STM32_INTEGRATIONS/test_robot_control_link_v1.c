@@ -1,0 +1,179 @@
+#include "robot_control_link_v1.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void test_motion_command_set_golden(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x11,0x00,0x00,0x10,0x00,0x00,0x00,0x44,0x33,0x22,0x11,
+        0x88,0x77,0x66,0x55,0x01,0xA5,0xE8,0x03,0xFA,0x00,0x00,0x00,
+        0x0C,0xFE,0xFF,0xFF
+    };
+    RobotControlMotionCommand command;
+    RobotControlMotionCommand decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&command, 0, sizeof(command));
+    command.message_id = 0x11223344U;
+    command.command_id = 0x55667788U;
+    command.command_code = ROBOT_CONTROL_COMMAND_SET_MOTION;
+    command.command_flags = 0xA5U;
+    command.valid_for_ms = 1000U;
+    command.linear_velocity_mm_s = 250;
+    command.angular_velocity_mrad_s = -500;
+
+    assert(RobotControlLinkV1_EncodeMotionCommand(
+               &command, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(out_length == sizeof(golden));
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodeMotionCommand(
+               golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.message_id == command.message_id);
+    assert(decoded.command_id == command.command_id);
+    assert(decoded.command_flags == 0xA5U);
+    assert(decoded.valid_for_ms == 1000U);
+    assert(decoded.linear_velocity_mm_s == 250);
+    assert(decoded.angular_velocity_mrad_s == -500);
+}
+
+static void test_motion_command_stop_golden(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x11,0x00,0x00,0x10,0x00,0x00,0x00,0x22,0x00,0x00,0x00,
+        0x04,0x03,0x02,0x01,0x02,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+        0x00,0x00,0x00,0x00
+    };
+    RobotControlMotionCommand command;
+    RobotControlMotionCommand decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&command, 0, sizeof(command));
+    command.message_id = 0x22U;
+    command.command_id = 0x01020304U;
+    command.command_code = ROBOT_CONTROL_COMMAND_STOP;
+    assert(RobotControlLinkV1_EncodeMotionCommand(
+               &command, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodeMotionCommand(
+               golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.command_code == ROBOT_CONTROL_COMMAND_STOP);
+    assert(decoded.valid_for_ms == 0U);
+}
+
+static void test_motion_status_golden(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x03,0x00,0x00,0x14,0x00,0x00,0x00,0xDD,0xCC,0xBB,0xAA,
+        0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55,0x01,0x02,0x03,0x00,
+        0x88,0x77,0x66,0x55,0x10,0x00,0x00,0x00
+    };
+    RobotControlMotionStatus status;
+    RobotControlMotionStatus decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&status, 0, sizeof(status));
+    status.message_id = 0xAABBCCDDU;
+    status.in_reply_to_message_id = 0x11223344U;
+    status.command_id = 0x55667788U;
+    status.command_result = ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED;
+    status.motion_state = ROBOT_CONTROL_STATE_MOVING;
+    status.status_flags = 3U;
+    status.active_command_id = 0x55667788U;
+    status.fault_flags = 0x10U;
+
+    assert(RobotControlLinkV1_EncodeMotionStatus(
+               &status, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(out_length == sizeof(golden));
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodeMotionStatus(
+               golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.message_id == status.message_id);
+    assert(decoded.command_id == status.command_id);
+    assert(decoded.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    assert(decoded.motion_state == ROBOT_CONTROL_STATE_MOVING);
+    assert(decoded.fault_flags == 0x10U);
+}
+
+static void test_heartbeat_golden(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x10,0x00,0x00,0x08,0x00,0x00,0x00,0x04,0x03,0x02,0x01,
+        0x44,0x33,0x22,0x11,0x02,0xA5,0x00,0x00
+    };
+    RobotControlHeartbeat heartbeat;
+    RobotControlHeartbeat decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&heartbeat, 0, sizeof(heartbeat));
+    heartbeat.message_id = 0x01020304U;
+    heartbeat.heartbeat_counter = 0x11223344U;
+    heartbeat.android_state = 2U;
+    heartbeat.flags = 0xA5U;
+
+    assert(RobotControlLinkV1_EncodeHeartbeat(
+               &heartbeat, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(out_length == sizeof(golden));
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodeHeartbeat(
+               golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.message_id == heartbeat.message_id);
+    assert(decoded.heartbeat_counter == heartbeat.heartbeat_counter);
+    assert(decoded.android_state == 2U && decoded.flags == 0xA5U);
+}
+
+static void test_rejects_invalid_semantics_and_reserved_fields(void)
+{
+    RobotControlMotionCommand command;
+    RobotControlMotionStatus status;
+    RobotControlHeartbeat heartbeat;
+    uint8_t bytes[ROBOT_MOTION_HEADER_SIZE + ROBOT_CONTROL_MOTION_STATUS_BODY_SIZE];
+    size_t out_length = 0U;
+
+    (void)memset(&command, 0, sizeof(command));
+    command.command_code = ROBOT_CONTROL_COMMAND_STOP;
+    command.linear_velocity_mm_s = 1;
+    assert(RobotControlLinkV1_EncodeMotionCommand(
+               &command, bytes, sizeof(bytes), &out_length) ==
+           ROBOT_MOTION_STATUS_BAD_RESULT);
+
+    (void)memset(&status, 0, sizeof(status));
+    status.command_id = 1U;
+    status.command_result = ROBOT_CONTROL_COMMAND_RESULT_NONE;
+    assert(RobotControlLinkV1_EncodeMotionStatus(
+               &status, bytes, sizeof(bytes), &out_length) ==
+           ROBOT_MOTION_STATUS_BAD_RESULT);
+
+    (void)memset(&heartbeat, 0, sizeof(heartbeat));
+    heartbeat.reserved = 1U;
+    assert(RobotControlLinkV1_EncodeHeartbeat(
+               &heartbeat, bytes, sizeof(bytes), &out_length) ==
+           ROBOT_MOTION_STATUS_BAD_RESULT);
+
+    /* Valid heartbeat with a nonzero reserved body field must be rejected. */
+    {
+        static const uint8_t heartbeat_bytes[20] = {
+            0x01,0x10,0x00,0x00,0x08,0x00,0x00,0x00,0,0,0,0,
+            0,0,0,0,0,0,1,0
+        };
+        assert(RobotControlLinkV1_DecodeHeartbeat(
+                   heartbeat_bytes, sizeof(heartbeat_bytes), &heartbeat) ==
+               ROBOT_MOTION_STATUS_BAD_RECORD);
+    }
+}
+
+int main(void)
+{
+    test_motion_command_set_golden();
+    test_motion_command_stop_golden();
+    test_motion_status_golden();
+    test_heartbeat_golden();
+    test_rejects_invalid_semantics_and_reserved_fields();
+    puts("ROBOT CONTROL LINK V1 C codec tests passed");
+    return 0;
+}

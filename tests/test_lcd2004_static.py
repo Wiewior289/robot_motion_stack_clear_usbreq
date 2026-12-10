@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Fast source-level invariants for the STM32F405 LCD observer integration."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / "integrations/STM32_firmware/STM32F405_USB_CDC/"
+CORE = FW / "Core"
+
+
+class LcdObserverContractTests(unittest.TestCase):
+    def read(self, relative: str) -> str:
+        return (FW / relative).read_text(encoding="utf-8")
+
+    def test_lcd_path_is_non_blocking(self):
+        files = [
+            "Core/Src/lcd2004_driver.c",
+            "Core/Src/lcd_renderer.c",
+            "Core/Src/lcd_diagnostic.c",
+            "Core/Src/i2c_async_transport.c",
+            "Core/Src/lcd2004_board_config.c",
+        ]
+        forbidden = (
+            "HAL_Delay(",
+            "HAL_I2C_Master_Transmit(",
+            "malloc(",
+            "calloc(",
+            "realloc(",
+            "free(",
+        )
+        for name in files:
+            source = self.read(name)
+            for token in forbidden:
+                self.assertNotIn(token, source, f"{name} contains {token}")
+
+        transport = self.read("Core/Src/i2c_async_transport.c")
+        self.assertIn("HAL_I2C_Master_Transmit_IT(", transport)
+        self.assertIn("HAL_I2C_Master_Abort_IT(", transport)
+
+    def test_mapping_is_fail_closed_until_verified(self):
+        header = self.read("Core/Inc/lcd2004_board_config.h")
+        self.assertIn("#define LCD2004_PCF8574_MAPPING_VERIFIED 0U", header)
+        board = self.read("Core/Src/lcd2004_board_config.c")
+        self.assertIn("LCD2004_Init((const LCD2004Config *)0)", board)
+        self.assertIn("LCD2004_DEFAULT_ADDRESS", board)
+
+    def test_queue_capacity_and_one_event_per_render(self):
+        header = self.read("Core/Inc/lcd_diagnostic.h")
+        self.assertIn("#define LCD_DIAG_QUEUE_CAPACITY 16U", header)
+        source = self.read("Core/Src/lcd_diagnostic.c")
+        self.assertIn("queue_count", source)
+        renderer = self.read("Core/Src/lcd_renderer.c")
+        self.assertEqual(renderer.count("LCD_DiagnosticPopEvent(&incoming)"), 1)
+        self.assertIn("#define LCD_RENDER_PERIOD_MS 200U", renderer)
+
+    def test_i2c2_generated_configuration_and_irqs_exist(self):
+        ioc = (FW / "STM32F405_USB_CDC.ioc").read_text(encoding="utf-8")
+        self.assertIn("PB10.Signal=I2C2_SCL", ioc)
+        self.assertIn("PB11.Signal=I2C2_SDA", ioc)
+        self.assertIn("NVIC.I2C2_EV_IRQn=true", ioc)
+        self.assertIn("NVIC.I2C2_ER_IRQn=true", ioc)
+        irq = self.read("Core/Src/stm32f4xx_it.c")
+        self.assertIn("HAL_I2C_EV_IRQHandler(&hi2c2)", irq)
+        self.assertIn("HAL_I2C_ER_IRQHandler(&hi2c2)", irq)
+
+    def test_main_observer_does_not_invent_motion_state(self):
+        main = self.read("Core/Src/main.c")
+        self.assertIn("LCD_DiagnosticInit();", main)
+        self.assertIn("I2CAsyncTransport_Init(&hi2c2);", main)
+        self.assertIn("LCDRenderer_Service(HAL_GetTick());", main)
+        self.assertIn("LCD2004_Service();", main)
+        self.assertIn('"MOTION CTRL: N/A"', self.read("Core/Src/lcd_renderer.c"))
+        self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", main)
+
+    def test_usb_declarations_are_present_and_untouched(self):
+        header = self.read("USB_DEVICE/App/usbd_cdc_if.h")
+        for prototype in ("CDC_Read(", "CDC_TxReady(", "CDC_TakeRxOverflow("):
+            self.assertIn(prototype, header)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -175,7 +175,11 @@ uint8_t LCD2004_Init(const LCD2004Config *config)
 
     lcd_config = *config;
     (void)memset(desired, ' ', sizeof(desired));
-    (void)memset(committed, 0xFF, sizeof(committed));
+    /*
+     * The final LCD clear command empties DDRAM. Start the software shadow
+     * from the same blank state so boot does not issue 80 redundant writes.
+     */
+    (void)memset(committed, ' ', sizeof(committed));
 
     tx_action = LCD_TX_ACTION_NONE;
     tx_pending = 0U;
@@ -211,6 +215,18 @@ void LCD2004_Service(void)
     I2CAsyncTransport_Service();
 
     result = I2CAsyncTransport_GetResult();
+
+    /*
+     * Submit() may fail synchronously before tx_pending is armed (for example
+     * HAL_ERROR). Catch that terminal result here instead of retrying forever.
+     */
+    if ((tx_pending == 0U) && (result == I2C_ASYNC_ERROR))
+    {
+        lcd_errors++;
+        lcd_state = LCD2004_STATE_FAULT;
+        return;
+    }
+
     if (tx_pending != 0U)
     {
         if (result == I2C_ASYNC_BUSY)
@@ -249,7 +265,8 @@ void LCD2004_Service(void)
         tx_action = LCD_TX_ACTION_NONE;
     }
 
-    if (HAL_GetTick() < ready_at_ms)
+    /* Signed subtraction keeps this deadline correct across HAL tick wrap. */
+    if ((int32_t)(HAL_GetTick() - ready_at_ms) < 0)
         return;
 
     if (lcd_state == LCD2004_STATE_INITIALIZING)

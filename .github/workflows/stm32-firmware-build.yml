@@ -1,0 +1,53 @@
+name: STM32F405 firmware build
+
+on:
+  push:
+    branches:
+      - main
+      - feature/lcd2004-observer-v1
+    paths:
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
+      - "tools/build_stm32f405.sh"
+      - "tests/test_lcd2004_static.py"
+      - ".github/workflows/stm32-firmware-build.yml"
+  pull_request:
+    paths:
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
+      - "tools/build_stm32f405.sh"
+      - "tests/test_lcd2004_static.py"
+      - ".github/workflows/stm32-firmware-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM GNU Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Static observer contract tests
+        run: python3 tests/test_lcd2004_static.py
+
+      - name: Compile and link STM32F405 firmware
+        env:
+          BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
+        run: bash tools/build_stm32f405.sh
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: STM32F405_USB_CDC-firmware
+          path: |
+            ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.elf
+            ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.hex
+            ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.bin
+            ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.map
+          if-no-files-found: error

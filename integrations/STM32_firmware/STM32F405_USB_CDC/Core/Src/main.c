@@ -29,7 +29,14 @@
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
 #include "robot_motion_led.h"
+#include "lcd2004_board_config.h"
+#include "lcd2004_driver.h"
+#include "lcd_diagnostic.h"
+#include "lcd_renderer.h"
+#include "i2c_async_transport.h"
 #include <string.h>
+
+extern USBD_HandleTypeDef hUsbDeviceFS;
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -144,6 +151,14 @@ static CzarRequest czar_queued_request;
 static uint8_t czar_queued_payload[CZAR_MAX_PAYLOAD_SIZE];
 static uint32_t czar_queued_rx_us = 0U;
 static uint8_t czar_queued_request_valid = 0U;
+
+#define LCD_SNAPSHOT_PERIOD_MS 100U
+static uint32_t lcd_last_snapshot_ms;
+static uint32_t lcd_local_event_id;
+static uint8_t lcd_previous_link_state = 0xFFU;
+static uint32_t lcd_observed_command_session;
+static uint32_t lcd_observed_command_id;
+static uint8_t lcd_observed_command_valid;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -153,10 +168,87 @@ static void CZAR_OnFrame(void *context, const CzarRequest *request);
 static void CZAR_TxPump(void);
 static uint32_t MotionBench_NowUs(void *context);
 static uint8_t MotionBench_ScheduleLed(void *context, uint8_t action);
+static void LCD_PublishEvent(uint16_t event_type,
+                             uint32_t event_id,
+                             uint16_t source,
+                             uint32_t argument0,
+                             uint32_t argument1);
+static void LCD_ObserveSources(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+static void LCD_PublishEvent(uint16_t event_type,
+                             uint32_t event_id,
+                             uint16_t source,
+                             uint32_t argument0,
+                             uint32_t argument1)
+{
+  LcdDiagnosticEvent event;
+
+  (void)memset(&event, 0, sizeof(event));
+  event.timestamp_us = TIM2->CNT;
+  event.event_id = (event_id != 0U) ? event_id : ++lcd_local_event_id;
+  event.event_type = event_type;
+  event.source = source;
+  event.argument0 = argument0;
+  event.argument1 = argument1;
+  (void)LCD_DiagnosticPublishEvent(&event);
+}
+
+static void LCD_ObserveSources(void)
+{
+  uint32_t now_ms = HAL_GetTick();
+  LcdDiagnosticSnapshot snapshot;
+  RobotMotionDetectorV2Diagnostic detector_diagnostic;
+  const RobotControlDispatcher *dispatcher = &motion_bench.control_dispatcher;
+  uint8_t link_state;
+
+  if ((uint32_t)(now_ms - lcd_last_snapshot_ms) < LCD_SNAPSHOT_PERIOD_MS)
+    return;
+
+  lcd_last_snapshot_ms = now_ms;
+  (void)memset(&snapshot, 0, sizeof(snapshot));
+
+  /* USB configured state is the real CDC link state, not TX-idle state. */
+  link_state = (hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED) ? 1U : 0U;
+  snapshot.link_state = link_state;
+  snapshot.valid_flags |= LCD_DIAG_VALID_LINK_STATE;
+
+  /*
+   * Detector timestamps originate in the Android sensor stream. Use that
+   * clock domain for cooldown calculation; never mix it with TIM2/HAL ticks.
+   */
+  if ((motion_bench.config_active != 0U) &&
+      (motion_bench.decoded_batch.record_count != 0U))
+  {
+    RobotMotionDetectorV2_GetDiagnostic(
+        &motion_bench.adaptive_detector,
+        motion_bench.decoded_batch.last_event_timestamp_ns,
+        &detector_diagnostic);
+    snapshot.detector_state = detector_diagnostic.state_flags;
+    snapshot.valid_flags |= LCD_DIAG_VALID_DETECTOR_STATE;
+  }
+
+  if (dispatcher->last_command_valid != 0U)
+  {
+    snapshot.active_command_id = dispatcher->last_command_id;
+    snapshot.valid_flags |= LCD_DIAG_VALID_COMMAND_ID;
+  }
+  snapshot.timestamp_us = TIM2->CNT;
+
+  if ((lcd_previous_link_state != 0xFFU) &&
+      (lcd_previous_link_state != link_state))
+  {
+    LCD_PublishEvent(link_state ? LCD_DIAG_EVENT_LINK_CONNECTED :
+                                  LCD_DIAG_EVENT_LINK_DISCONNECTED,
+                     0U, 0U, 0U, 0U);
+  }
+  lcd_previous_link_state = link_state;
+
+  LCD_DiagnosticPublishSnapshot(&snapshot);
+}
 
 static uint32_t MotionBench_NowUs(void *context)
 {
@@ -184,6 +276,19 @@ static void MotionBench_TraceDetector(void *context,
   motion_trace_log[slot].sample_sequence = sample_sequence;
   motion_trace_log[slot].event_code = event_code;
   motion_trace_log[slot].sensor_id = sensor_id;
+
+  if (event_code == ROBOT_MOTION_TRACE_TRIGGER_MARKED)
+  {
+    LCD_PublishEvent(LCD_DIAG_EVENT_TRIGGER, 0U, sensor_id,
+                     sample_sequence, event_code);
+  }
+  else if ((event_code == ROBOT_MOTION_TRACE_CLASSIFICATION_DONE) &&
+           (motion_bench.adaptive_detector.detector_latched != 0U))
+  {
+    LCD_PublishEvent(LCD_DIAG_EVENT_LATCH, 0U, sensor_id,
+                     sample_sequence,
+                     motion_bench.adaptive_detector.latched_event_type);
+  }
 }
 
 static void MotionBench_TraceFeedback(uint16_t event_code)
@@ -519,6 +624,9 @@ static void CZAR_TxPump(void)
   /* Decode and analyze once in main context; never run detector work in USB ISR/callback. */
   if (RobotMotionBench_IsProcessed(&motion_bench) == 0U)
   {
+    uint8_t detector_was_latched =
+        motion_bench.adaptive_detector.detector_latched;
+
     if (RobotMotionBench_ProcessWithTrace(&motion_bench,
                                  MotionBench_NowUs,
                                  MotionBench_ScheduleLed,
@@ -534,6 +642,49 @@ static void CZAR_TxPump(void)
       RobotMotionBench_Complete(&motion_bench);
       czar_tx_state = CZAR_TX_IDLE;
       return;
+    }
+
+    /*
+     * Re-arm is meaningful only on a decoded IMU batch. A configuration
+     * command resets the detector too, but that is not a detector REARM.
+     */
+    if ((motion_bench.request_payload_len >= 2U) &&
+        (motion_bench.request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
+        (motion_bench.request_payload[1] == ROBOT_MOTION_TYPE_IMU_BATCH) &&
+        (detector_was_latched != 0U) &&
+        (motion_bench.adaptive_detector.detector_latched == 0U))
+    {
+      LCD_PublishEvent(LCD_DIAG_EVENT_REARM,
+                       0U,
+                       motion_bench.last_detector_trigger_sensor_id,
+                       motion_bench.last_detector_trigger_sample_sequence,
+                       motion_bench.adaptive_detector.rearm_count);
+    }
+
+    /*
+     * A command event is published only from the dispatcher's decoded result.
+     * Accepting a CZAR frame alone is not evidence that it carried a command.
+     */
+    if ((motion_bench.control_dispatcher.last_command_valid != 0U) &&
+        ((lcd_observed_command_valid == 0U) ||
+         (lcd_observed_command_session !=
+              motion_bench.control_dispatcher.session_id) ||
+         (lcd_observed_command_id !=
+              motion_bench.control_dispatcher.last_command_id)))
+    {
+      uint16_t event_type =
+          (motion_bench.control_dispatcher.last_command_result ==
+           ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED) ?
+          LCD_DIAG_EVENT_COMMAND_ACCEPTED : LCD_DIAG_EVENT_COMMAND_REJECTED;
+
+      LCD_PublishEvent(event_type, 0U, 0U,
+                       motion_bench.control_dispatcher.last_command_id,
+                       motion_bench.control_dispatcher.last_command_result);
+      lcd_observed_command_session =
+          motion_bench.control_dispatcher.session_id;
+      lcd_observed_command_id =
+          motion_bench.control_dispatcher.last_command_id;
+      lcd_observed_command_valid = 1U;
     }
   }
 
@@ -640,6 +791,12 @@ int main(void)
     Error_Handler();
   }
   RobotMotionLed_Init();
+
+  /* LCD is an observer only. An unverified PCF8574 mapping keeps it disabled. */
+  LCD_DiagnosticInit();
+  LCDRenderer_Init();
+  I2CAsyncTransport_Init(&hi2c2);
+  (void)LCD2004_BoardInit();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -680,6 +837,11 @@ int main(void)
     /* Submit or retry a pending response without blocking RX. */
     CZAR_TxPump();
     RobotMotionLed_Service(TIM2->CNT);
+
+    /* Independent, non-blocking diagnostic observer service. */
+    LCD_ObserveSources();
+    LCDRenderer_Service(HAL_GetTick());
+    LCD2004_Service();
   }
   /* USER CODE END 3 */
 }

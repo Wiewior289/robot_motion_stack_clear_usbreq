@@ -15,7 +15,8 @@ typedef enum
     I2C_ASYNC_IDLE = 0U,
     I2C_ASYNC_BUSY,
     I2C_ASYNC_COMPLETE,
-    I2C_ASYNC_ERROR
+    I2C_ASYNC_ERROR,
+    I2C_ASYNC_RECOVERING
 } I2CAsyncResult;
 
 void I2CAsyncTransport_Init(I2C_HandleTypeDef *hi2c);
@@ -26,8 +27,10 @@ I2CAsyncResult I2CAsyncTransport_GetResult(void);
 void I2CAsyncTransport_AcknowledgeResult(void);
 uint32_t I2CAsyncTransport_ErrorCount(void);
 uint32_t I2CAsyncTransport_TimeoutCount(void);
+uint32_t I2CAsyncTransport_RecoveryCount(void);
 void I2CAsyncTransport_Service(void);
 
+/* Called only by the HAL completion/error callbacks. */
 void I2CAsyncTransport_OnTxComplete(I2C_HandleTypeDef *hi2c);
 void I2CAsyncTransport_OnError(I2C_HandleTypeDef *hi2c);
 

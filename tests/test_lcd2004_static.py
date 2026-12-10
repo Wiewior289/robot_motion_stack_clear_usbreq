@@ -78,6 +78,24 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertIn('"MOTION CTRL: N/A"', self.read("Core/Src/lcd_renderer.c"))
         self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", main)
 
+    def test_board_mapping_is_explicit_and_enabled(self):
+        board = self.read("Core/Inc/lcd2004_board_config.h")
+        self.assertIn("#define LCD2004_PCF8574_MAPPING_VERIFIED 1U", board)
+        expected = {
+            "RS_MASK": "0x01U",
+            "RW_MASK": "0x02U",
+            "EN_MASK": "0x04U",
+            "BACKLIGHT_MASK": "0x08U",
+            "D4_MASK": "0x10U",
+            "D5_MASK": "0x20U",
+            "D6_MASK": "0x40U",
+            "D7_MASK": "0x80U",
+            "BACKLIGHT_ON_LEVEL": "1U",
+        }
+        for key, value in expected.items():
+            self.assertIn(f"#define LCD2004_PCF8574_{key}", board)
+            self.assertRegex(board, rf"#define LCD2004_PCF8574_{key}\s+{value}")
+
     def test_timer_hal_matches_committed_tim2_configuration(self):
         hal_conf = self.read("Core/Inc/stm32f4xx_hal_conf.h")
         self.assertIn("#define HAL_TIM_MODULE_ENABLED", hal_conf)

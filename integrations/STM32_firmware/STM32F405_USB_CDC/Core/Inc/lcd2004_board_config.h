@@ -4,9 +4,8 @@
 #include <stdint.h>
 
 /*
- * The PCF8574T address is verified from the board's A0/A1/A2 strap state.
- * The P0..P7 signal mapping and backlight polarity are intentionally NOT
- * assumed. Set this switch to 1 only after measuring the actual adapter.
+ * PCF8574T address: 0x27 (A0/A1/A2 HIGH).
+ * Pin mapping is set from the board trace inspection documented below.
  */
 /*
  * HM-style PCF8574T backpack mapping supplied from board trace inspection:

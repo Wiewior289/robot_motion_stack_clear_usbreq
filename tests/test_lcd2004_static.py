@@ -78,6 +78,11 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertIn('"MOTION CTRL: N/A"', self.read("Core/Src/lcd_renderer.c"))
         self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", main)
 
+    def test_timer_hal_matches_committed_tim2_configuration(self):
+        hal_conf = self.read("Core/Inc/stm32f4xx_hal_conf.h")
+        self.assertIn("#define HAL_TIM_MODULE_ENABLED", hal_conf)
+        self.assertNotIn("/* #define HAL_TIM_MODULE_ENABLED */", hal_conf)
+
     def test_usb_declarations_are_present_and_untouched(self):
         header = self.read("USB_DEVICE/App/usbd_cdc_if.h")
         for prototype in ("CDC_Read(", "CDC_TxReady(", "CDC_TakeRxOverflow("):

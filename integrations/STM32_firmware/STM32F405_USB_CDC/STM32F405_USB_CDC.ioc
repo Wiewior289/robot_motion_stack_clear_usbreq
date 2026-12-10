@@ -154,9 +154,10 @@ VP_USB_DEVICE_VS_USB_DEVICE_CDC_FS.Signal=USB_DEVICE_VS_USB_DEVICE_CDC_FS
 board=custom
 
 # TIM2: 1 MHz free-running 32-bit counter, no interrupt required
-TIM2.IPParameters=Prescaler,Period,ClockDivision,CounterMode,AutoReloadPreload
+TIM2.IPParameters=Prescaler,Period,ClockDivision,CounterMode,AutoReloadPreload,ClockSource
 TIM2.Prescaler=83
 TIM2.Period=4294967295
 TIM2.ClockDivision=TIM_CLOCKDIVISION_DIV1
 TIM2.CounterMode=TIM_COUNTERMODE_UP
 TIM2.AutoReloadPreload=TIM_AUTORELOAD_PRELOAD_DISABLE
+TIM2.ClockSource=TIM_CLOCKSOURCE_INTERNAL

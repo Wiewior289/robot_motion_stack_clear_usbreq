@@ -9,6 +9,7 @@ extern "C" {
 
 void LCDRenderer_Init(void);
 void LCDRenderer_Service(uint32_t now_ms);
+uint32_t LCDRenderer_GetRenderCount(void);
 
 #ifdef __cplusplus
 }

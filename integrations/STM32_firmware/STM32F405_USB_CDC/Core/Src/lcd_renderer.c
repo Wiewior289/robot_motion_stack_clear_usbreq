@@ -10,6 +10,7 @@
 #define LCD_EVENT_HOLD_MS    1000U
 
 static uint32_t last_render_ms;
+static uint32_t render_count;
 static uint32_t visible_event_until_ms;
 static char frame[LCD2004_ROWS][LCD2004_COLS];
 static LcdDiagnosticEvent visible_event;
@@ -244,6 +245,7 @@ void LCDRenderer_Init(void)
     (void)memset(&visible_event, 0, sizeof(visible_event));
     (void)memset(&deferred_event, 0, sizeof(deferred_event));
     last_render_ms = 0U;
+    render_count = 0U;
     visible_event_until_ms = 0U;
     visible_event_valid = 0U;
     deferred_event_valid = 0U;
@@ -257,6 +259,7 @@ void LCDRenderer_Service(uint32_t now_ms)
     if ((uint32_t)(now_ms - last_render_ms) < LCD_RENDER_PERIOD_MS)
         return;
     last_render_ms = now_ms;
+    render_count++;
 
     collect_one_event(now_ms);
     if (visible_event_valid != 0U)
@@ -271,4 +274,9 @@ void LCDRenderer_Service(uint32_t now_ms)
 
     for (row = 0U; row < LCD2004_ROWS; row++)
         (void)LCD2004_WriteLine(row, frame[row]);
+}
+
+uint32_t LCDRenderer_GetRenderCount(void)
+{
+    return render_count;
 }

@@ -37,6 +37,11 @@ class LcdObserverContractTests(unittest.TestCase):
         transport = self.read("Core/Src/i2c_async_transport.c")
         self.assertIn("HAL_I2C_Master_Transmit_IT(", transport)
         self.assertIn("HAL_I2C_Master_Abort_IT(", transport)
+        driver = self.read("Core/Src/lcd2004_driver.c")
+        self.assertIn("#define LCD_RETRY_DELAY_MS    1U", driver)
+        self.assertIn("LCD2004_GetTxCount", driver)
+        renderer = self.read("Core/Src/lcd_renderer.c")
+        self.assertIn("LCDRenderer_GetRenderCount", renderer)
 
     def test_mapping_is_fail_closed_until_verified(self):
         header = self.read("Core/Inc/lcd2004_board_config.h")

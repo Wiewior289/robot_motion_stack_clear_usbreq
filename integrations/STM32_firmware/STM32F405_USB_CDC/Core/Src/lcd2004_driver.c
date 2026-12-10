@@ -8,6 +8,7 @@
 #define LCD_BOOT_NIBBLE_DELAY_MS 5U
 #define LCD_COMMAND_DELAY_MS  1U
 #define LCD_CLEAR_DELAY_MS    2U
+#define LCD_RETRY_DELAY_MS    1U
 
 typedef enum
 {
@@ -27,7 +28,11 @@ static uint8_t inflight_char;
 static uint8_t boot_step;
 static uint8_t init_command_step;
 static uint32_t ready_at_ms;
+static uint32_t retry_at_ms;
 static uint32_t lcd_errors;
+static uint32_t lcd_tx_count;
+static uint32_t lcd_init_count;
+static uint32_t lcd_last_success_ms;
 
 static uint8_t desired[LCD2004_ROWS][LCD2004_COLS];
 static uint8_t committed[LCD2004_ROWS][LCD2004_COLS];
@@ -102,9 +107,14 @@ static uint8_t submit_buffer(const uint8_t *data, uint16_t length,
                              LcdTxAction action)
 {
     if (I2CAsyncTransport_Submit(lcd_config.address_7bit, data, length) == 0U)
+    {
+        /* HAL_BUSY is normal; avoid hammering the peripheral every loop pass. */
+        retry_at_ms = HAL_GetTick() + LCD_RETRY_DELAY_MS;
         return 0U;
+    }
     tx_action = action;
     tx_pending = 1U;
+    lcd_tx_count++;
     return 1U;
 }
 
@@ -186,7 +196,8 @@ uint8_t LCD2004_Init(const LCD2004Config *config)
     boot_step = 0U;
     init_command_step = 0U;
     ready_at_ms = HAL_GetTick() + LCD_POWERUP_DELAY_MS;
-    lcd_errors = 0U;
+    retry_at_ms = HAL_GetTick();
+    lcd_init_count++;
     lcd_state = LCD2004_STATE_INITIALIZING;
     return 1U;
 }
@@ -241,6 +252,7 @@ void LCD2004_Service(void)
 
         I2CAsyncTransport_AcknowledgeResult();
         tx_pending = 0U;
+        lcd_last_success_ms = HAL_GetTick();
 
         if (tx_action == LCD_TX_ACTION_BOOT_NIBBLE)
         {
@@ -265,8 +277,10 @@ void LCD2004_Service(void)
         tx_action = LCD_TX_ACTION_NONE;
     }
 
-    /* Signed subtraction keeps this deadline correct across HAL tick wrap. */
+    /* Signed subtraction keeps both deadlines correct across HAL tick wrap. */
     if ((int32_t)(HAL_GetTick() - ready_at_ms) < 0)
+        return;
+    if ((int32_t)(HAL_GetTick() - retry_at_ms) < 0)
         return;
 
     if (lcd_state == LCD2004_STATE_INITIALIZING)
@@ -315,4 +329,19 @@ LCD2004State LCD2004_GetState(void)
 uint32_t LCD2004_GetErrorCount(void)
 {
     return lcd_errors;
+}
+
+uint32_t LCD2004_GetTxCount(void)
+{
+    return lcd_tx_count;
+}
+
+uint32_t LCD2004_GetInitCount(void)
+{
+    return lcd_init_count;
+}
+
+uint32_t LCD2004_GetLastSuccessMs(void)
+{
+    return lcd_last_success_ms;
 }

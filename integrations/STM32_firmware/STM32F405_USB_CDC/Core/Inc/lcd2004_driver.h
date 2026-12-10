@@ -36,6 +36,9 @@ void LCD2004_Service(void);
 uint8_t LCD2004_WriteLine(uint8_t row, const char line[LCD2004_COLS]);
 LCD2004State LCD2004_GetState(void);
 uint32_t LCD2004_GetErrorCount(void);
+uint32_t LCD2004_GetTxCount(void);
+uint32_t LCD2004_GetInitCount(void);
+uint32_t LCD2004_GetLastSuccessMs(void);
 
 #ifdef __cplusplus
 }

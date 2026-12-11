@@ -103,7 +103,7 @@ static void setup(RobotMotionController *controller,
                   FakePlatform *fake)
 {
     RobotMotionControllerConfig config = {
-        100000U, 500000U, 1000U, 500, 1500
+        500000U, 500000U, 1000U, 500, 1500
     };
     memset(fake, 0, sizeof(*fake));
     fake->feedback.feedback_valid = 1U;
@@ -170,12 +170,12 @@ static void test_link_watchdog_enters_safe_standby(void)
     RobotMotionController_Step(&controller, 2000U);
     assert(fake.apply_count == 1U);
 
-    RobotMotionController_Step(&controller, 101001U);
+    RobotMotionController_Step(&controller, 501001U);
     assert(fake.stop_count == 1U);
     assert(RobotMotionController_GetState(&controller) ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
     fake.feedback.stopped = 1U;
-    RobotMotionController_Step(&controller, 101100U);
+    RobotMotionController_Step(&controller, 501100U);
     assert(RobotMotionController_GetState(&controller) ==
            ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
     assert(dispatcher.motion_controller_ready == 0U);

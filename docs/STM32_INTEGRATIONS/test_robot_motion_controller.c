@@ -1,0 +1,228 @@
+#include "robot_motion_controller.h"
+#include "robot_control_link_v1.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct
+{
+    RobotMotionPlatformFeedback feedback;
+    int32_t applied_linear;
+    int32_t applied_angular;
+    uint32_t apply_count;
+    uint32_t stop_count;
+    uint8_t fail_apply;
+    uint8_t fail_stop;
+} FakePlatform;
+
+static RobotMotionPlatformResult fake_read(
+    void *context, RobotMotionPlatformFeedback *out)
+{
+    FakePlatform *fake = (FakePlatform *)context;
+    *out = fake->feedback;
+    return ROBOT_MOTION_PLATFORM_OK;
+}
+
+static RobotMotionPlatformResult fake_apply(
+    void *context, int32_t linear, int32_t angular)
+{
+    FakePlatform *fake = (FakePlatform *)context;
+    if (fake->fail_apply != 0U)
+        return ROBOT_MOTION_PLATFORM_ERROR;
+    fake->applied_linear = linear;
+    fake->applied_angular = angular;
+    fake->apply_count++;
+    fake->feedback.stopped = 0U;
+    return ROBOT_MOTION_PLATFORM_OK;
+}
+
+static RobotMotionPlatformResult fake_stop(void *context)
+{
+    FakePlatform *fake = (FakePlatform *)context;
+    if (fake->fail_stop != 0U)
+        return ROBOT_MOTION_PLATFORM_ERROR;
+    fake->stop_count++;
+    return ROBOT_MOTION_PLATFORM_OK;
+}
+
+static const RobotMotionPlatformOps fake_ops = {
+    fake_read, fake_apply, fake_stop
+};
+
+static size_t make_heartbeat(uint8_t *payload, uint32_t message_id,
+                             uint32_t counter)
+{
+    RobotControlHeartbeat heartbeat;
+    size_t length = 0U;
+    memset(&heartbeat, 0, sizeof(heartbeat));
+    heartbeat.message_id = message_id;
+    heartbeat.heartbeat_counter = counter;
+    assert(RobotControlLinkV1_EncodeHeartbeat(
+        &heartbeat, payload, ROBOT_MOTION_MAX_MESSAGE_SIZE, &length) ==
+        ROBOT_MOTION_STATUS_OK);
+    return length;
+}
+
+static size_t make_command(uint8_t *payload, uint32_t message_id,
+                           uint32_t command_id, uint8_t code,
+                           int32_t linear, int32_t angular,
+                           uint16_t valid_for_ms)
+{
+    RobotControlMotionCommand command;
+    size_t length = 0U;
+    memset(&command, 0, sizeof(command));
+    command.message_id = message_id;
+    command.command_id = command_id;
+    command.command_code = code;
+    command.linear_velocity_mm_s = linear;
+    command.angular_velocity_mrad_s = angular;
+    command.valid_for_ms = valid_for_ms;
+    assert(RobotControlLinkV1_EncodeMotionCommand(
+        &command, payload, ROBOT_MOTION_MAX_MESSAGE_SIZE, &length) ==
+        ROBOT_MOTION_STATUS_OK);
+    return length;
+}
+
+static void feed(RobotControlDispatcher *dispatcher, uint32_t session,
+                 uint32_t now, const uint8_t *payload, size_t length)
+{
+    uint8_t response[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t response_length = 0U;
+    uint8_t handled = 0U;
+    assert(RobotControlDispatcher_Process(
+        dispatcher, session, now, payload, length, 99U,
+        response, sizeof(response), &response_length, &handled) ==
+        ROBOT_MOTION_STATUS_OK);
+    assert(handled == 1U);
+    assert(response_length > 0U);
+}
+
+static void setup(RobotMotionController *controller,
+                  RobotControlDispatcher *dispatcher,
+                  FakePlatform *fake)
+{
+    RobotMotionControllerConfig config = {
+        100000U, 500000U, 1000U, 500, 1500
+    };
+    memset(fake, 0, sizeof(*fake));
+    fake->feedback.feedback_valid = 1U;
+    fake->feedback.platform_ready = 1U;
+    fake->feedback.interlocks_ok = 1U;
+    fake->feedback.stopped = 1U;
+    RobotControlDispatcher_Init(dispatcher);
+    assert(RobotMotionController_Init(
+        controller, dispatcher, &fake_ops, fake, &config) == 1U);
+    {
+        uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+        size_t length = make_heartbeat(payload, 1U, 1U);
+        feed(dispatcher, 0x1234U, 1000U, payload, length);
+    }
+    assert(RobotMotionController_Arm(controller, 1000U) == 1U);
+    assert(RobotMotionController_GetState(controller) ==
+           ROBOT_MOTION_CONTROLLER_READY);
+}
+
+static void test_set_motion_and_command_lease(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          250, -100, 100U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.apply_count == 1U);
+    assert(fake.applied_linear == 250);
+    assert(fake.applied_angular == -100);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_MOVING);
+    assert(RobotMotionController_GetActiveCommandId(&controller) == 1U);
+
+    RobotMotionController_Step(&controller, 102000U);
+    assert(fake.stop_count == 1U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    fake.feedback.stopped = 1U;
+    RobotMotionController_Step(&controller, 102100U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPED);
+}
+
+static void test_link_watchdog_enters_safe_standby(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.apply_count == 1U);
+
+    RobotMotionController_Step(&controller, 101001U);
+    assert(fake.stop_count == 1U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    fake.feedback.stopped = 1U;
+    RobotMotionController_Step(&controller, 101100U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(dispatcher.motion_controller_ready == 0U);
+}
+
+static void test_fault_latches_and_blocks_rearm(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+
+    setup(&controller, &dispatcher, &fake);
+    fake.feedback.fault_flags = 0x04U;
+    RobotMotionController_Step(&controller, 2000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert((RobotMotionController_GetFaultFlags(&controller) & 0x04U) != 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+    assert(RobotMotionController_Arm(&controller, 3000U) == 0U);
+}
+
+static void test_platform_failure_latches_fault(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    fake.fail_apply = 1U;
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert(dispatcher.motion_controller_ready == 0U);
+}
+
+int main(void)
+{
+    test_set_motion_and_command_lease();
+    test_link_watchdog_enters_safe_standby();
+    test_fault_latches_and_blocks_rearm();
+    test_platform_failure_latches_fault();
+    puts("ROBOT MOTION controller tests: PASS");
+    return 0;
+}

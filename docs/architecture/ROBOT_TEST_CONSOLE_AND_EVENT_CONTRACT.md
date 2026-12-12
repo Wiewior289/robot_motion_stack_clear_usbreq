@@ -1,0 +1,351 @@
+# Robot Test Console and Event Contract
+
+Status: application and event-system contract for the next development stages. This document does not claim that the Android console, peripheral commands, telemetry stream or production event engine are implemented.
+
+## 1. Purpose and stage boundaries
+
+The work is split into three independently verifiable stages:
+
+A. Hardware platform: schematic, wiring, assembly, electrical verification and commissioning.
+
+B. Manual test console: STM32 platform adapter and an Android application used to exercise the hardware deliberately, observe feedback and diagnose failures.
+
+C. Event-driven automation: deterministic local event classification and response procedures on STM32.
+
+YOLO11s/perception integration is later and must not be used as a prerequisite for validating the manual platform. The test console is not the final mower autonomy application.
+
+The test console must make the real execution path observable. It is not a substitute for STM32-local control, interlocks or stop behavior.
+
+## 2. Responsibility split
+
+### Android / Exynos Test Console
+
+Android owns:
+- human interface and manual test requests;
+- display of STM32 state, command acknowledgement and measured telemetry;
+- display of peripheral state and current measurements;
+- communication diagnostics, counters and event history;
+- export of test-session logs.
+
+Android does not own:
+- motor PWM generation or commutation;
+- wheel-speed regulation;
+- final direction-change sequencing;
+- current-limit enforcement;
+- physical stopped-state determination;
+- local fault response or emergency stop execution;
+- autonomous event recovery.
+
+A UI command is a request. Its acceptance and execution state are reported by STM32.
+
+### STM32
+
+STM32 owns:
+- command validation and state permission;
+- the motion state machine and platform adapter;
+- local stop behavior and stopped-state validation;
+- traction and peripheral outputs;
+- local interlocks and fault latching;
+- current/encoder acquisition and derived motion feedback;
+- event classification and event/action execution in the later automation stage;
+- link watchdog and command lease.
+
+The Android connection, camera, YOLO process and UI must never be required for STM32 to stop the platform safely.
+
+## 3. Android Test Console screens
+
+The first console is a dedicated test application, separate from the current Motion Probe and USB diagnostic APKs. It may reuse transport-independent protocol modules, but it must not silently merge or rewrite those existing applications.
+
+### 3.1 Manual
+
+Purpose: controlled operator-driven actuation.
+
+Required controls:
+- directional pad: forward, reverse, rotate left, rotate right;
+- STOP, visually distinct and always available while a session is active;
+- adjustable bounded linear and angular setpoints;
+- selectable command validity within STM32-configured limits;
+- individual ON/OFF requests for main brush, left side brush, right side brush and vacuum;
+- vacuum PWM request if the hardware adapter supports it;
+- explicit display of command result, active command ID and current STM32 motion state.
+
+Directional buttons produce body-velocity requests. They do not map directly to raw PWM or H-bridge input pins.
+
+The UI must distinguish:
+- button/request currently held or requested;
+- command offered to the Android scheduler;
+- command transmitted;
+- STM32 response received and correlated;
+- command accepted/rejected;
+- STM32 state showing execution or completed stop.
+
+The UI must not display a command as physically executed merely because the USB write completed or a CZAR ACK was received.
+
+### 3.2 Telemetry
+
+Display the latest valid STM32 snapshot and its age:
+- motion state and armed/readiness state;
+- active command ID and command age/remaining lease, if reported;
+- requested body velocity;
+- measured body velocity;
+- left/right wheel pulse counts, speed and feedback validity;
+- estimated distance and its calibration status;
+- motor/peripheral current values with validity and measurement age;
+- interlock state and fault flags;
+- local stop state and stopped-feedback indication.
+
+Distance derived from the current single-channel optical encoder is an estimate. Direction is inferred from the commanded driver direction unless the hardware later adds independent direction sensing. The UI must label that limitation and must not present inferred direction as measured quadrature feedback.
+
+The current ROBOT CONTROL LINK V1 MOTION_STATUS body contains only command correlation/result, motion state, status flags, active command ID and fault flags. It does not contain encoder counts, wheel speeds, INA226 readings, per-peripheral state or detailed interlock telemetry. Do not overload reserved fields or change the frozen body layout to make the screen appear complete.
+
+Detailed telemetry requires a separately specified additive message type or a new application schema revision with its own golden vectors and codecs. The existing V1 message definitions and fixtures remain unchanged.
+
+### 3.3 Peripherals
+
+Display each actuator separately:
+- main brush;
+- side brush left;
+- side brush right;
+- vacuum.
+
+For each channel show requested state, STM32-reported output state, current measurement validity/value and any local fault.
+
+A requested state and an actual output state are different values. The UI must not assume a relay/MOSFET changed state merely because the request was accepted.
+
+PWM controls must show the requested value and the applied value separately if the adapter reports both. PWM frequency, scaling and allowed duty range are hardware commissioning parameters, not Android assumptions.
+
+### 3.4 Events
+
+Display an append-only session view of event records received from STM32:
+- event ID and event type;
+- local STM32 timestamp;
+- event source and validity;
+- motion state at trigger time;
+- related command ID;
+- severity/result;
+- action/recovery state and completion or failure reason, when applicable.
+
+An event displayed by Android is a record of STM32 classification. Android does not independently convert a UI observation into a safety event.
+
+### 3.5 Configuration
+
+Show only configuration values that STM32 reports as active or accepts through an explicit configuration command:
+- linear/angular velocity limits;
+- command lease limit;
+- watchdog configuration/status;
+- encoder scale and wheel geometry calibration;
+- current thresholds and persistence settings;
+- event classifier thresholds and timing windows;
+- peripheral PWM limits.
+
+Every value must carry a source/status marker: compiled default, configured value, measured calibration, or not commissioned. Editing a displayed value must not imply it has been applied.
+
+### 3.6 Diagnostics
+
+Display:
+- USB connection/session state;
+- transport request/response counters;
+- application message and command IDs;
+- command acceptance/rejection result;
+- heartbeat counter and last valid heartbeat age;
+- command lease state;
+- RX/TX queue depth and overflow/drop counters where exposed;
+- parser/CRC/application decode errors;
+- encoder signal validity and stale-feedback counters;
+- I2C/INA226 read errors;
+- local fault flags and reset eligibility.
+
+CSV/session export belongs to Android diagnostics and must not run in STM32 control timing paths.
+
+## 4. Existing protocol boundary
+
+The current repository defines:
+- frozen CZAR V1 transport framing;
+- ROBOT MOTION application payload V1 for IMU_BATCH and MOTION_RESULT;
+- ROBOT CONTROL LINK V1 message definitions for HEARTBEAT, MOTION_COMMAND and MOTION_STATUS;
+- P0 STOP, P1 SET_MOTION/HEARTBEAT and P2 telemetry scheduling rules;
+- command ID replay handling and separate link watchdog / command lease semantics.
+
+The outer CZAR envelope remains unchanged. Application message IDs, command IDs and CZAR frame sequence numbers are separate identifiers and must not be conflated.
+
+The current Android transport design has one TX owner and one completion dispatcher. Existing USB request buffer ownership and completion rules remain in force. The console must use the existing transport owner; UI callbacks and actuator producers must not perform USB operations directly.
+
+The current CZAR diagnostic/bench integration and current single-outstanding-request behavior are not proof that the final combined control and telemetry traffic budget is sufficient. Measure scheduling and response latency before increasing concurrency or changing transport ownership.
+
+## 5. Manual control command semantics
+
+### 5.1 SET_MOTION
+
+Use the existing ROBOT CONTROL LINK V1 MOTION_COMMAND / SET_MOTION:
+- linear velocity in mm/s;
+- angular velocity in mrad/s;
+- bounded VALID_FOR_MS;
+- unique session-scoped COMMAND_ID;
+- Android application MESSAGE_ID independent of COMMAND_ID.
+
+STM32 checks state, interlocks, ranges, command freshness and lease before applying a target.
+
+A new target supersedes an older pending target only according to the existing bounded dispatcher policy. A command already consumed by the controller is governed by the STM32 state machine.
+
+Changing the sign of a requested velocity is not permission to reverse motor outputs immediately. Controlled direction change belongs to the platform adapter/controller behavior and must be commissioned on the physical chassis.
+
+### 5.2 STOP
+
+Use the existing P0 MOTION_COMMAND / STOP:
+- zero linear and angular velocity;
+- VALID_FOR_MS = 0;
+- STOP cannot be replaced by SET_MOTION while pending;
+- pending motion requests are cleared by STOP.
+
+STOP acceptance is not physical stop completion. Android must continue displaying STOPPING until STM32 reports the commissioned stopped condition or a fault. A transport ACK is not a motion acknowledgement, and a MOTION_STATUS ACCEPTED result is not proof that the wheels have stopped.
+
+The physical power isolation and the policy for a missing STOP confirmation are hardware/system-level safety requirements. They are not implemented by changing a UI label.
+
+### 5.3 HEARTBEAT and command lease
+
+Heartbeat and motion command freshness remain separate:
+- HEARTBEAT refreshes link liveness only after valid, newer heartbeat counter progression;
+- SET_MOTION starts/refreshes its lease only when a new valid command is accepted;
+- heartbeat never extends command lease;
+- duplicate/stale frames or command IDs must not refresh either mechanism;
+- a reconnect or heartbeat alone must not re-arm or resume previous motion.
+
+Timeout values remain commissioning parameters. Do not copy bench heartbeat cadence into a safety timeout without measured timing analysis.
+
+## 6. Peripheral command contract boundary
+
+The current ROBOT CONTROL LINK V1 does not define a peripheral-control message.
+
+The console may expose peripheral controls in the UI, but actual actuation requires a separately specified application message and STM32 handler. Do not encode peripheral state in reserved MOTION_COMMAND bits or MOTION_STATUS flags.
+
+That future message must define:
+- actuator/channel identifier;
+- requested mode (OFF, ON or PWM where supported);
+- requested value and units;
+- command/message correlation;
+- allowed range and state/interlock permission;
+- acknowledgement versus applied-output feedback;
+- timeout, stale-command and fault behavior.
+
+The STM32 adapter remains the only owner of the MOSFET module inputs. Android must never control those pins directly.
+
+## 7. Event system: STM32-local deterministic execution
+
+The event engine is a later stage, separate from the manual console. It must not be implemented by Android UI callbacks or depend on YOLO inference timing.
+
+An event is interpreted against the motion context active when it occurred. The minimum event context is:
+- STM32 local monotonic timestamp;
+- current motion state and active command ID;
+- commanded body velocity or wheel setpoints;
+- left/right wheel speed and direction validity;
+- left/right motor current where measured;
+- IMU sample timestamp, STM32 receive timestamp, values and validity;
+- latest vision observation reference/age/confidence when vision is eventually connected;
+- trigger source, peak, duration and classifier result.
+
+Android SensorEvent timestamps and STM32 TIM2 timestamps are independent clock domains. Preserve both and the STM32 receive time. Never subtract values from these clock domains as if synchronized.
+
+### 7.1 Event processing stages
+
+The implementation must keep these stages explicit:
+1. acquisition and validity checks;
+2. event candidate detection;
+3. correlation with motion state and independent sensor context;
+4. classification;
+5. priority arbitration;
+6. action selection;
+7. bounded action execution;
+8. completion/failure recording.
+
+A single IMU acceleration peak is not sufficient to declare a confirmed collision. A wheel encoder reporting RPM is not proof of ground speed. Vision detections are observations with age/confidence, not direct motor commands.
+
+### 7.2 Priority and cancellation
+
+Safety priority is local and deterministic:
+- hardware emergency/fault and confirmed collision take precedence over nominal motion and recovery;
+- collision during slip recovery cancels recovery and executes collision-stop policy;
+- invalid/stale sensor data must not be silently treated as a valid zero measurement;
+- Android-link loss revokes remote motion authority and enters the locally commissioned safe state;
+- an event action must not bypass actuator interlocks or fault latches.
+
+The exact numerical thresholds, persistence windows, action sequence and retry limits are platform-specific commissioning data. They are not guessed in this document.
+
+### 7.3 Action procedure contract
+
+Every multi-step event response must define, before implementation:
+- entry conditions;
+- state(s) in which it is permitted;
+- priority and preemption rules;
+- exact requested actuator/body action;
+- speed and displacement/time bounds;
+- completion condition based on feedback, not command issuance alone;
+- phase timeout;
+- maximum retries;
+- cancellation conditions;
+- terminal state;
+- event/action result record;
+- behavior when required feedback is invalid or stale.
+
+A procedure must terminate in a known safe state on timeout or failed feedback. It must not wait indefinitely, repeat indefinitely or resume a previous command implicitly.
+
+The detailed behavior already developed for the mower project must be transcribed into a dedicated event/action table from its established requirements and tests. This contract defines the required structure; it does not invent or replace those mower-specific decisions.
+
+## 8. Event register and history
+
+STM32 owns the authoritative event/action state. Android holds a diagnostic copy for display and export.
+
+Each event record should contain, at minimum:
+- event sequence/ID;
+- event code;
+- timestamp in STM32 clock domain;
+- source and validity flags;
+- motion state and command ID at trigger;
+- classifier result and relevant measured features;
+- selected action/procedure ID;
+- action phase and result;
+- fault/cancellation/timeout reason.
+
+The STM32 event/sample history must be bounded. On overflow, the system must expose a loss counter or discontinuity marker. It must not block the motion-control task to preserve diagnostic history.
+
+Android's event list is not the authoritative control register and cannot clear STM32 fault/event latches by deleting a row from the UI.
+
+## 9. Test and acceptance sequence
+
+### Stage B: manual test console
+
+1. Build and install the console without enabling traction outputs.
+2. Verify USB connection, session changes, heartbeat and message correlation.
+3. Verify that invalid, stale, duplicate and out-of-range commands are rejected.
+4. Verify P0 STOP priority and cancellation of pending SET_MOTION.
+5. Verify the console distinguishes transport completion, command acceptance and physical execution.
+6. Verify telemetry validity/age and visible counter increments under induced communication loss.
+7. Test each actuator channel separately with the chassis supported and a physical power cutoff reachable.
+8. Verify encoder counts, direction-inference labeling, speed and distance against an independent reference.
+9. Verify INA226 values against a reference instrument and record measurement error.
+10. Verify local stop, stopped feedback, watchdog and command-lease behavior before free movement.
+
+### Stage C: event engine
+
+1. Host-test classifier math, boundaries, wraparound and priority arbitration with deterministic synthetic inputs.
+2. Replay recorded sensor/feedback traces with expected event/action results.
+3. Test stale/missing sensor data and ring overflow.
+4. Test event preemption, especially collision/fault during an active recovery procedure.
+5. Test every phase timeout and every terminal failure state.
+6. Verify no action is considered complete from a setpoint alone.
+7. Commission thresholds and timings on the actual platform at low energy and constrained speed.
+8. Keep YOLO11s disconnected until the manual platform and local event contracts pass independently.
+
+## 10. Explicit non-goals
+
+This contract does not:
+- modify CZAR V1 framing or CRC;
+- modify frozen ROBOT MOTION payload V1 fields or golden vectors;
+- redefine ROBOT CONTROL LINK V1 fields in place;
+- claim that peripheral control or detailed telemetry messages already exist;
+- make Android the safety controller;
+- add mower blade control to the vacuum test platform;
+- invent mower collision/slip recovery sequences or thresholds;
+- integrate YOLO11s into the manual commissioning application;
+- authorize free-running motor tests before hardware commissioning.
+
+New application message types or incompatible field changes require their own protocol revision, codecs and literal golden vectors. The Java and C implementations must be tested against the same independent vectors.

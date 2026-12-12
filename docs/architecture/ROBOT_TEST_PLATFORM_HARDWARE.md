@@ -42,7 +42,7 @@ The following components have been identified for the test platform:
 | Side brushes | 2 brushed motors | Identified |
 | Vacuum | 12 V motor, approximately 0.5 A | Observed nominal estimate; measure actual startup/running current |
 | Peripheral switching | Four-channel opto-isolated MOSFET module, FM3050K devices | Selected for brush and vacuum switching/PWM |
-| Current monitor | Up to 3 × INA226 modules, R100 (0.1 ohm) shunts | Available; assignment described below |
+| Current monitor | Up to 2 × INA226 modules, R100 (0.1 ohm) shunts | Available; assignment described below |
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
 | USB transport | Existing STM32 USB FS CDC device integration | Present in project; Android host operation still requires end-to-end commissioning |
 
@@ -75,7 +75,7 @@ Available INA226 modules have R100 (0.1 ohm) shunts.
 Planned allocation:
 - INA226 #1: main brush current;
 - INA226 #2: vacuum current, optional;
-- INA226 #3: spare / later use.
+
 
 For R100, the INA226 shunt-voltage measurement range of ±81.92 mV corresponds to approximately ±0.8192 A. This is a measurement-range limit, not an automatic device-damage threshold. Shunt dissipation is (P=I^2R); validate the resistor rating and board thermal behavior at the actual current.
 
@@ -141,8 +141,7 @@ For this single-channel encoder, the adapter must report the limits of direction
 
 The four-channel MOSFET module is assigned to:
 - main brush;
-- side brush left;
-- side brush right;
+- side brush left, side brush right;
 - vacuum motor.
 
 The exact channel-to-output mapping, active polarity, PWM frequency, startup behavior and current limits are commissioning values and belong in the electrical schematic and adapter configuration.
@@ -183,7 +182,7 @@ The following require the final schematic or physical measurements and must not 
 - motor no-load, nominal, startup and stall current;
 - L298N voltage drop and thermal margin at the selected motor load;
 - MOSFET board topology, channel current rating, PWM limits and thermal margin;
-- INA226 I2C addresses, bus topology and calibration values;
+- INA226 I2C addresses, bus topology and calibration values; (Zworka na A0 (A1 = GND, A0 = VS): 0x41, Zworka na A1 (A1 = VS, A0 = GND): 0x44)
 - validated stop mode and stop-time threshold;
 - physical emergency isolation implementation.
 

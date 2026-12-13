@@ -38,17 +38,17 @@ The following components have been identified for the test platform:
 | Wheel encoder disc | 15 slots per motor-shaft revolution | Measured |
 | Gear ratio | 48:1 motor-to-wheel | Reported/measured |
 | Wheel diameter | 61 mm | Measured |
-| Main brush | Brushed motor | Identified |
-| Side brushes | 2 brushed motors | Identified |
-| Vacuum | 12 V motor, approximately 0.5 A | Observed nominal estimate; measure actual startup/running current |
+| Main brush | Brushed motor with belt transmission | Identified; motor current supervision assigned to INA226 #1 |
+| Side brushes | 2 × RS370S brushed DC motors, connected in parallel to one switching channel | Identified; common ON/OFF control |
+| Vacuum | 12 V motor, approximately 0.5 A from its marking | Identified; PWM soft-start planned |
 | Peripheral switching | Four-channel opto-isolated MOSFET module, FM3050K devices | Selected for brush and vacuum switching/PWM |
 | Current monitor | Up to 2 × INA226 modules, R100 (0.1 ohm) shunts | Available; assignment described below |
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
 | USB transport | Existing STM32 USB FS CDC device integration | Present in project; Android host operation still requires end-to-end commissioning |
 
-The four-channel MOSFET module is a low-side/high-side switching module as provided by its actual board topology; it is not an H-bridge. It is reserved for the main brush, two side brushes and vacuum. It does not provide direction reversal. The L298N is reserved for the two traction motors.
+The four-channel opto-isolated MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum, CH4 spare/unassigned. The two side brushes are one logical actuator and cannot be controlled independently. CH4 is not assigned to battery isolation. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
 
-Do not infer the MOSFET module's exact terminal polarity or current capability from the FM3050K marking alone. Confirm the board schematic, copper, diode orientation and thermal behavior before applying motor power.
+Do not infer the module's exact low-/high-side topology, terminal polarity or current capability from the FM3050K marking alone. Confirm the board schematic, copper, diode orientation and thermal behavior before applying motor power. Confirm that CH2 and its wiring tolerate the combined startup current of both side-brush motors.
 
 ## 3. Encoder scale and limits
 
@@ -72,14 +72,14 @@ Do not configure the STM32 timer in quadrature Encoder Interface mode for this s
 
 Available INA226 modules have R100 (0.1 ohm) shunts.
 
-Planned allocation:
-- INA226 #1: main brush current;
-- INA226 #2: vacuum current, optional;
+Selected allocation for the first test stage:
+- INA226 #1: main-brush current measurement and software overload/jam supervision;
+- INA226 #2: unassigned reserve. No vacuum or side-brush current telemetry is claimed at this stage.
 
 
 For R100, the INA226 shunt-voltage measurement range of ±81.92 mV corresponds to approximately ±0.8192 A. This is a measurement-range limit, not an automatic device-damage threshold. Shunt dissipation is (P=I^2R); validate the resistor rating and board thermal behavior at the actual current.
 
-INA226 is a telemetry/protection input for supervisory logic, not a fast short-circuit trip. A software overload policy must account for startup/inrush current, filtering, persistence time and a latched fault. Any fast hardware cutoff must be implemented independently of the I2C measurement path.
+INA226 is a supervisory measurement, not a fast hardware short-circuit trip. Main-brush jam/overload detection must include startup blanking, filtering, persistence time, sample validity/age and a latched fault. Keep branch protection and physical isolation independent of the I2C measurement path. The current R100 shunt provides a nominal INA226 shunt range of approximately ±0.8192 A; if the main-brush startup or running current exceeds this, the measurement range must be redesigned before the threshold logic is trusted.
 
 The traction motor current path is not yet assigned to INA226 in this hardware contract. Do not imply that the three available monitors cover all motor channels.
 
@@ -112,9 +112,23 @@ Current CubeMX target:
 
 These existing assignments are reserved. Do not move or repurpose them as part of the platform pinout exercise.
 
-No traction/peripheral GPIO or timer-channel assignment is frozen by this document. The previously discussed GPIO table was only a proposal and must not be treated as an approved pin map.
+Logical output allocation is selected, while the MCU pin map remains provisional pending assembled-board wiring verification. The current candidate map is:
 
-Before editing the CubeMX .ioc:
+| MCU pin | Function |
+|---|---|
+| PA0 / TIM5_CH1 | Left wheel optical encoder Input Capture |
+| PA1 / TIM5_CH2 | Right wheel optical encoder Input Capture |
+| PA8 / TIM1_CH1 | L298N ENA PWM |
+| PA9 / TIM1_CH2 | L298N ENB PWM |
+| PB12–PB15 | L298N IN1–IN4 GPIO |
+| PC0 | Shared side-brush channel (CH2) |
+| PC1 | Unassigned spare GPIO |
+| PC2 | Main-brush channel (CH1) |
+| PC6 / TIM8_CH1 | Vacuum PWM (CH3) |
+
+PB10/PB11, PA11/PA12 and TIM2 remain reserved as stated above. PA0/PA1 are exposed on the WeAct board headers and map to TIM5_CH1/CH2 on STM32F405RGT6. The optical receiver is active-low with an external 4.7 kΩ pull-up to 3.3 V; capture falling edges with no internal pull. The proposed timer tick is 1 MHz. TIM1/TIM8 PWM frequency values are provisional commissioning settings, not final motor parameters.
+
+Before accepting the pin map as physically commissioned:
 1. complete the electrical block diagram and connector-level schematic;
 2. choose the exact MCU pins from the STM32F405RGT6 LQFP64 pinout and alternate-function table;
 3. check conflicts with existing USB, I2C2, TIM2, debug and oscillator assignments;
@@ -139,12 +153,13 @@ For this single-channel encoder, the adapter must report the limits of direction
 
 ## 8. Peripheral actuator boundary
 
-The four-channel MOSFET module is assigned to:
-- main brush;
-- side brush left, side brush right;
-- vacuum motor.
+The four-channel MOSFET module has this selected logical allocation:
+- CH1: main brush;
+- CH2: left and right side-brush motors connected in parallel, one shared actuator;
+- CH3: vacuum motor, with a software PWM duty ramp at startup;
+- CH4: spare and unassigned.
 
-The exact channel-to-output mapping, active polarity, PWM frequency, startup behavior and current limits are commissioning values and belong in the electrical schematic and adapter configuration.
+The fourth channel is not a battery disconnect. Main-brush current supervision is assigned to INA226 #1. The second INA226 is unassigned for this stage. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
 
 The test console may request peripheral state changes only through an STM32-owned command path. Android must not drive MOSFET gate signals directly.
 
@@ -163,7 +178,7 @@ Commission in this order:
 6. verify commanded direction against actual wheel direction;
 7. calibrate encoder scale and measured speed against an independent reference;
 8. verify local stop behavior and physical stopped feedback;
-9. test each peripheral channel separately, then its PWM behavior;
+9. test CH1 main brush, CH2 side-brush pair as one combined load, and CH3 vacuum separately; verify vacuum soft-start/PWM before enabling normal operation;
 10. verify INA226 polarity, zero offset, shunt voltage and current against a reference instrument;
 11. test overload detection and fault latching with a controlled load, not by deliberately shorting a motor;
 12. only then perform low-speed integrated chassis tests in a physically constrained area.
@@ -176,7 +191,7 @@ The following require the final schematic or physical measurements and must not 
 - battery chemistry, series count, voltage range and available fault current;
 - regulator topology, rails and current budgets;
 - exact connector pinout and cable colors;
-- approved STM32 GPIO and timer-channel mapping;
+- final physical verification of the provisional STM32 GPIO and timer-channel map;
 - encoder output type, voltage, pull-up and conditioning;
 - actual wheel track width and loaded rolling circumference;
 - motor no-load, nominal, startup and stall current;

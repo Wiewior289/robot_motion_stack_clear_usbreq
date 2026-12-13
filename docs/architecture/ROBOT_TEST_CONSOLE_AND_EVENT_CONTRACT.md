@@ -65,8 +65,8 @@ Required controls:
 - STOP, visually distinct and always available while a session is active;
 - adjustable bounded linear and angular setpoints;
 - selectable command validity within STM32-configured limits;
-- individual ON/OFF requests for main brush, left side brush, right side brush and vacuum;
-- vacuum PWM request if the hardware adapter supports it;
+- ON/OFF requests for main brush, the shared side-brush pair (L+P), and vacuum;
+- vacuum PWM request with bounded soft-start if the hardware adapter reports support;
 - explicit display of command result, active command ID and current STM32 motion state.
 
 Directional buttons produce body-velocity requests. They do not map directly to raw PWM or H-bridge input pins.
@@ -102,13 +102,12 @@ Detailed telemetry requires a separately specified additive message type or a ne
 
 ### 3.3 Peripherals
 
-Display each actuator separately:
-- main brush;
-- side brush left;
-- side brush right;
-- vacuum.
+Display the physical actuators separately:
+- main brush (MOSFET CH1);
+- side-brush pair L+P as one shared actuator (MOSFET CH2);
+- vacuum (MOSFET CH3).
 
-For each channel show requested state, STM32-reported output state, current measurement validity/value and any local fault.
+Do not show left/right side-brush states as independently controllable. They share one output and one requested/applied state. CH4 is spare and is not exposed as an actuator control. Show current measurement validity/value only where a sensor exists; main-brush current is assigned to INA226 #1. Do not synthesize per-motor current values for the side-brush pair or vacuum.
 
 A requested state and an actual output state are different values. The UI must not assume a relay/MOSFET changed state merely because the request was accepted.
 
@@ -319,7 +318,7 @@ Android's event list is not the authoritative control register and cannot clear 
 4. Verify P0 STOP priority and cancellation of pending SET_MOTION.
 5. Verify the console distinguishes transport completion, command acceptance and physical execution.
 6. Verify telemetry validity/age and visible counter increments under induced communication loss.
-7. Test each actuator channel separately with the chassis supported and a physical power cutoff reachable.
+7. Test main brush, the side-brush pair as one combined actuator, and vacuum on their respective MOSFET channels with the chassis supported and a physical power cutoff reachable.
 8. Verify encoder counts, direction-inference labeling, speed and distance against an independent reference.
 9. Verify INA226 values against a reference instrument and record measurement error.
 10. Verify local stop, stopped feedback, watchdog and command-lease behavior before free movement.

@@ -21,6 +21,12 @@ The platform adapter owns chassis geometry and wheel kinematics as well as
 actuator/feedback details. This keeps robot dimensions and motor electrical
 behavior out of the reusable controller core.
 
+Peripheral switching is also platform-specific. On the first vacuum-robot test
+adapter, the two side-brush motors are one shared actuator on one MOSFET channel;
+the reusable controller core does not know about brush counts, GPIOs or MOSFET
+channels. The adapter exposes only the actual hardware capability. The spare
+MOSFET channel remains unassigned.
+
 ## Planned platform adapters
 
 ### First test platform: differential-drive vacuum robot
@@ -35,7 +41,7 @@ behavior out of the reusable controller core.
 ### Later platform: mower
 
 - BLDC driver / ESC / commutation implementation belongs in a separate adapter.
-- Hall acquisition and electrical/rotor feedback stay inside that adapter.
+- Hall acquisition, BLDC/ESC commutation and electrical/rotor feedback stay inside that adapter. The mower adapter is independent of the vacuum-robot brushed-motor/MOSFET/L298N implementation.
 - The same controller API is reused only if the mower exposes the same body-motion
   semantics. Blade control is a separate safety-controlled actuator and is not
   part of this traction controller interface.

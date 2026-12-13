@@ -65,11 +65,7 @@
   */
 
 /* USER CODE BEGIN EXPORTED_TYPES */
-typedef struct
-{
-  uint32_t rx_lost_bytes;
-  uint32_t rx_overflow_events;
-} CDC_RxStats_t;
+
 /* USER CODE END EXPORTED_TYPES */
 
 /**

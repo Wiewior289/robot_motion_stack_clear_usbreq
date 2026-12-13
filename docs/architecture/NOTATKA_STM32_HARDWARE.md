@@ -27,7 +27,7 @@ The MOSFET module is not an H-bridge. Confirm the module's actual output topolog
 | PA1 | TIM5_CH2, AF2, Input Capture | Right wheel optical encoder |
 | PA8 | TIM1_CH1, AF1, PWM | L298N ENA |
 | PA7 | TIM3_CH2, AF2, PWM | L298N ENB |
-| PA9 | USB OTG FS VBUS sense | Host VBUS detection |
+| PA9 | Unassigned / available for a future function (e.g. USART1_TX, subject to configuration) |
 | PB12 | GPIO output | L298N IN1 |
 | PB13 | GPIO output | L298N IN2 |
 | PB14 | GPIO output | L298N IN3 |
@@ -113,9 +113,3 @@ Preserve:
 The CubeMX file is a configuration source, not a place for application logic. Do not accept generated edits to `main.c`; platform initialization must be invoked through a dedicated platform/startup integration outside that file.
 
 No motor output is enabled merely because CubeMX generated peripheral initialization. Keep outputs in their safe OFF state until the physical commissioning sequence passes.
-
-## USB VBUS sensing and power source
-
-PA9 is reserved for USB OTG FS VBUS sensing and must not be assigned to TIM1_CH2. L298N ENB PWM is moved to PA7/TIM3_CH2 (AF2). With APB1 timer clock 84 MHz, PSC=83 and ARR=999 provide a provisional 1 kHz PWM.
-
-The intended later operating mode is STM32 powered from the robot battery regulator while USB remains connected to a PC/Android host for communication. Configure the USB device as self-powered-capable and enable OTG FS VBUS sensing. The board schematic does not show USB-C VBUS routed to PA9; this requires a verified board-level connection before host-presence detection can work. Do not tie USB VBUS to the battery regulator output.

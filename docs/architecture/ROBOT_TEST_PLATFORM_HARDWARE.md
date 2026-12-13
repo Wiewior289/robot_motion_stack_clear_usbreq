@@ -116,7 +116,7 @@ Logical output allocation is selected, while the MCU pin map remains provisional
 
 | MCU pin | Function |
 |---|---|
-| PA0 / TIM5_CH1 | Left wheel optical encoder Input Capture |
+| PA0/WKUP / TIM5_CH1 | Left wheel optical encoder Input Capture |
 | PA1 / TIM5_CH2 | Right wheel optical encoder Input Capture |
 | PA8 / TIM1_CH1 | L298N ENA PWM |
 | PA9 / TIM1_CH2 | L298N ENB PWM |

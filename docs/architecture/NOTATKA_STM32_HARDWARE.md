@@ -23,7 +23,7 @@ The MOSFET module is not an H-bridge. Confirm the module's actual output topolog
 
 | Pin | Peripheral / mode | Role |
 |---|---|---|
-| PA0 | TIM5_CH1, AF2, Input Capture | Left wheel optical encoder |
+| PA0/WKUP | TIM5_CH1, AF2, Input Capture | Left wheel optical encoder |
 | PA1 | TIM5_CH2, AF2, Input Capture | Right wheel optical encoder |
 | PA8 | TIM1_CH1, AF1, PWM | L298N ENA |
 | PA9 | TIM1_CH2, AF1, PWM | L298N ENB |

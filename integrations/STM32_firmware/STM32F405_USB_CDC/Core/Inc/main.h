@@ -57,6 +57,18 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define SIDE_BRUSHES_EN_Pin GPIO_PIN_0
+#define SIDE_BRUSHES_EN_GPIO_Port GPIOC
+#define MAIN_BRUSH_EN_Pin GPIO_PIN_2
+#define MAIN_BRUSH_EN_GPIO_Port GPIOC
+#define TRACTION_IN1_Pin GPIO_PIN_12
+#define TRACTION_IN1_GPIO_Port GPIOB
+#define TRACTION_IN2_Pin GPIO_PIN_13
+#define TRACTION_IN2_GPIO_Port GPIOB
+#define TRACTION_IN3_Pin GPIO_PIN_14
+#define TRACTION_IN3_GPIO_Port GPIOB
+#define TRACTION_IN4_Pin GPIO_PIN_15
+#define TRACTION_IN4_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 

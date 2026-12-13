@@ -105,7 +105,7 @@ Motor wiring and switching loops should be kept physically separate from low-lev
 
 Current CubeMX target:
 - STM32F405RGT6, LQFP64;
-- USB FS: PA11 DM, PA12 DP, configured Device_Only;
+- USB FS: PA11 DM, PA12 DP, PA9 VBUS sensing, configured Device_Only;
 - I2C2: PB10 SCL, PB11 SDA;
 - TIM2: internal clock, 1 MHz free-running 32-bit counter;
 - LCD2004 is already integrated on I2C2.
@@ -119,7 +119,8 @@ Logical output allocation is selected, while the MCU pin map remains provisional
 | PA0/WKUP / TIM5_CH1 | Left wheel optical encoder Input Capture |
 | PA1 / TIM5_CH2 | Right wheel optical encoder Input Capture |
 | PA8 / TIM1_CH1 | L298N ENA PWM |
-| PA9 / TIM1_CH2 | L298N ENB PWM |
+| PA7 / TIM3_CH2 | L298N ENB PWM |
+| PA9 | USB OTG FS VBUS sense input |
 | PB12–PB15 | L298N IN1–IN4 GPIO |
 | PC0 | Shared side-brush channel (CH2) |
 | PC1 | Unassigned spare GPIO |
@@ -202,3 +203,13 @@ The following require the final schematic or physical measurements and must not 
 - physical emergency isolation implementation.
 
 The hardware contract is ready for schematic completion only when these values are measured or explicitly marked as not yet commissioned.
+
+## USB VBUS sensing and power source
+
+The STM32 is currently powered from the Android/PC USB host. In the later battery-powered configuration, the STM32 logic rail will be supplied by the robot battery regulator while USB remains connected for data. The USB device must therefore be configured as self-powered-capable (`USBD_SELF_POWERED=1`) and must sense host VBUS independently of its own logic supply.
+
+PA9 is reserved exclusively for USB OTG FS VBUS sensing. It is no longer available as a timer output. Traction channel B PWM is moved to PA7/TIM3_CH2 (AF2), using APB1 timer clock 84 MHz, PSC=83 and ARR=999 for a provisional 1 kHz PWM.
+
+**Board-level wiring caveat:** the supplied WeAct V1.1 schematic shows USB-C VBUS on the board's VBUS power net, but does not show that net connected to MCU PA9. Enabling VBUS sensing in CubeMX alone is insufficient on this board revision. Add and verify a hardware connection from USB-C VBUS to PA9 (with suitable protection/series resistance as required by the board implementation) before relying on host-present detection. Do not connect PA9 to the battery regulator or to the STM32 5 V rail. Verify the PA9 input voltage is within STM32F405 limits and confirm the exact PCB revision before soldering.
+
+VBUS sensing reports presence/validity of host VBUS at the MCU. USB enumeration and CDC connection state remain software/protocol states; VBUS alone does not prove that the PC has enumerated the CDC interface.

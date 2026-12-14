@@ -731,6 +731,9 @@ void RobotFirmwareApp_Init(void)
 void RobotFirmwareApp_Service(void)
 {
 
+    /* Advance local brush/vacuum leases and force outputs OFF on link loss. */
+    RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);
+
     /* Advance LED pulse timing without blocking the USB service loop. */
     RobotMotionLed_Service(TIM2->CNT);
 

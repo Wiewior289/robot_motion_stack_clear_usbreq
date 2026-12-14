@@ -115,3 +115,12 @@ An IMU peak is a candidate, not confirmation of a collision. A fault or STOP pre
 5. Connect controller to the firmware service schedule while keeping the platform unavailable until feedback and interlocks are commissioned.
 6. Add peripheral command/status messages and a separate per-channel manager with leases; do not map two side-brush commands to the single current PC0 output.
 7. Add event sequence engine using explicit platform-specific policies; eight-sector XY classification is later and must have physical sign validation.
+
+
+## Peripheral command integration status
+
+The STM32 firmware path now decodes PERIPHERAL_COMMAND in RobotMotionBench, runs RobotPeripheralController and returns PERIPHERAL_STATUS. RobotFirmwareApp_Service calls the manager every loop so link loss, lease expiry and interlock loss are locally supervised.
+
+The default bench backend deliberately reports all four actuators unavailable. Therefore commands return OUTPUT_STATE=UNKNOWN / REJECTED_BAD_STATE and no GPIO is toggled. This is intentional until main brush, left/right side brush and vacuum outputs have separate, verified MCU mappings and active polarities. The PC0 shared side-brush output is not treated as two independent channels.
+
+The bench uses provisional software limits of 5 seconds maximum ON lease and 1.5 seconds link-watchdog timeout. They are bench defaults, not commissioned safety values. Review and measure them before enabling any physical channel.

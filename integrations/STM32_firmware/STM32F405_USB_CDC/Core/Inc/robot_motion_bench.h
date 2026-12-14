@@ -7,6 +7,7 @@
 #include "robot_motion_config_v1.h"
 #include "robot_motion_detector_v2.h"
 #include "robot_control_dispatcher.h"
+#include "robot_peripheral_controller.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -23,6 +24,10 @@ extern "C" {
 #define ROBOT_MOTION_BENCH_LIFT_Z_REARM_MPS2           10.0f
 #define ROBOT_MOTION_BENCH_LIFT_PERSISTENCE_NS        60000000ULL
 #define ROBOT_MOTION_BENCH_DIAGNOSTIC_INTERVAL_BATCHES 8U
+
+/* Bench defaults only. Physical channels remain unavailable until mapped/commissioned. */
+#define ROBOT_MOTION_BENCH_PERIPHERAL_MAX_LEASE_US 5000000UL
+#define ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US 1500000UL
 
 typedef uint32_t (*RobotMotionBenchClockFn)(void *context);
 typedef uint8_t (*RobotMotionBenchLedFn)(void *context, uint8_t action);
@@ -46,6 +51,7 @@ typedef struct
     uint16_t last_detector_trigger_sensor_id;
     RobotMotionDetectorV2 adaptive_detector;
     RobotControlDispatcher control_dispatcher;
+    RobotPeripheralController peripheral_controller;
     uint16_t response_payload_len;
 
     uint32_t next_message_id;
@@ -86,6 +92,8 @@ uint8_t RobotMotionBench_GetResponse(const RobotMotionBench *bench,
                                      const uint8_t **out_payload,
                                      uint16_t *out_payload_len);
 void RobotMotionBench_Complete(RobotMotionBench *bench);
+void RobotMotionBench_ServicePeripherals(RobotMotionBench *bench,
+                                         uint32_t now_us);
 
 #ifdef __cplusplus
 }

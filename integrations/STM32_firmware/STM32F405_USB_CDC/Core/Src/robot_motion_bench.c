@@ -157,6 +157,52 @@ static uint8_t detect_batch(RobotMotionBench *bench,
     return 1U;
 }
 
+/*
+ * The current CubeMX map and connector wiring do not yet provide four
+ * independently verified MOSFET channels. Keep every logical actuator
+ * unavailable until a platform adapter with a commissioned pin map replaces
+ * these default callbacks.
+ */
+static uint8_t BenchPeripheral_IsAvailable(void *context, uint8_t actuator_id)
+{
+    (void)context;
+    (void)actuator_id;
+    return 0U;
+}
+
+static uint8_t BenchPeripheral_InterlocksOk(void *context, uint8_t actuator_id)
+{
+    (void)context;
+    (void)actuator_id;
+    return 0U;
+}
+
+static RobotPeripheralResult BenchPeripheral_SetOutput(
+    void *context, uint8_t actuator_id, uint8_t state)
+{
+    (void)context;
+    (void)actuator_id;
+    (void)state;
+    return ROBOT_PERIPHERAL_BAD_STATE;
+}
+
+static uint8_t BenchPeripheral_ReadOutput(
+    void *context, uint8_t actuator_id, uint8_t *out_state)
+{
+    (void)context;
+    (void)actuator_id;
+    if (out_state != NULL)
+        *out_state = ROBOT_CONTROL_ACTUATOR_UNKNOWN;
+    return 0U;
+}
+
+static const RobotPeripheralOps bench_peripheral_ops = {
+    BenchPeripheral_IsAvailable,
+    BenchPeripheral_InterlocksOk,
+    BenchPeripheral_SetOutput,
+    BenchPeripheral_ReadOutput
+};
+
 void RobotMotionBench_Init(RobotMotionBench *bench)
 {
     if (bench == NULL)
@@ -167,6 +213,11 @@ void RobotMotionBench_Init(RobotMotionBench *bench)
     RobotMotionConfig_Defaults(&bench->config);
     RobotMotionDetectorV2_Init(&bench->adaptive_detector);
     RobotControlDispatcher_Init(&bench->control_dispatcher);
+    (void)RobotPeripheralController_Init(
+        &bench->peripheral_controller,
+        &bench_peripheral_ops,
+        NULL,
+        ROBOT_MOTION_BENCH_PERIPHERAL_MAX_LEASE_US);
 }
 
 uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
@@ -191,6 +242,7 @@ uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
         RobotMotionConfig_Defaults(&bench->config);
         RobotControlDispatcher_ResetSession(&bench->control_dispatcher,
                                             request->session_id);
+        RobotPeripheralController_ResetSession(&bench->peripheral_controller);
         bench->config_updates = 0U;
         bench->config_rejections = 0U;
         bench->config_active = 0U;
@@ -312,6 +364,70 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         {
             bench->request.status = CZAR_STATUS_OK;
             bench->response_payload_len = (uint16_t)config_length;
+        }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    /*
+     * Peripheral commands use an independent per-actuator manager. The default
+     * bench backend reports all four channels unavailable, so ON is rejected
+     * until a real, commissioned adapter replaces the backend callbacks.
+     */
+    if ((bench->request_payload_len >= 2U) &&
+        (bench->request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
+        (bench->request_payload[1] == ROBOT_CONTROL_TYPE_PERIPHERAL_COMMAND))
+    {
+        RobotControlPeripheralCommand peripheral_command;
+        RobotControlPeripheralStatus peripheral_status;
+        uint8_t link_alive;
+        uint32_t watchdog_expired;
+
+        decode_status = RobotControlLinkV1_DecodePeripheralCommand(
+            bench->request_payload,
+            bench->request_payload_len,
+            &peripheral_command);
+        if (decode_status != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+            bench->processed = 1U;
+            return 1U;
+        }
+
+        watchdog_expired = RobotControlDispatcher_IsLinkWatchdogExpired(
+            &bench->control_dispatcher,
+            bench->rx_timestamp_us,
+            ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US);
+        link_alive = (watchdog_expired == 0U) ? 1U : 0U;
+
+        (void)RobotPeripheralController_Process(
+            &bench->peripheral_controller,
+            &peripheral_command,
+            bench->rx_timestamp_us,
+            link_alive,
+            &peripheral_status);
+
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U)
+            bench->next_message_id = 1U;
+
+        peripheral_status.message_id = response_message_id;
+        if (RobotControlLinkV1_EncodePeripheralStatus(
+                &peripheral_status,
+                bench->response_payload,
+                sizeof(bench->response_payload),
+                &encoded_length) != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->response_payload_len = 0U;
+            bench->application_decode_errors++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)encoded_length;
         }
         bench->processed = 1U;
         return 1U;
@@ -553,6 +669,24 @@ uint8_t RobotMotionBench_GetResponse(const RobotMotionBench *bench,
                    bench->response_payload : NULL;
     *out_payload_len = bench->response_payload_len;
     return 1U;
+}
+
+void RobotMotionBench_ServicePeripherals(RobotMotionBench *bench,
+                                         uint32_t now_us)
+{
+    uint8_t link_alive;
+
+    if (bench == NULL)
+        return;
+
+    link_alive = (RobotControlDispatcher_IsLinkWatchdogExpired(
+        &bench->control_dispatcher,
+        now_us,
+        ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US) == 0U) ? 1U : 0U;
+
+    RobotPeripheralController_Step(&bench->peripheral_controller,
+                                   now_us,
+                                   link_alive);
 }
 
 void RobotMotionBench_Complete(RobotMotionBench *bench)

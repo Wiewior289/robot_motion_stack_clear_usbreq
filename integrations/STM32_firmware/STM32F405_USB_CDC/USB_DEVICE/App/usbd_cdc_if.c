@@ -20,6 +20,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc_if.h"
+#include "stm32f4xx_hal.h"
 
 /* USER CODE BEGIN INCLUDE */
 
@@ -95,6 +96,21 @@ uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */
 
+#define RX_BUFFER_SIZE 4096U
+#define RX_BUFFER_MASK (RX_BUFFER_SIZE - 1U)
+
+#if ((RX_BUFFER_SIZE & (RX_BUFFER_SIZE - 1U)) != 0U)
+#error "RX_BUFFER_SIZE must be a power of two"
+#endif
+
+static uint8_t rx_buffer[RX_BUFFER_SIZE];
+
+static volatile uint16_t rx_head = 0U;
+static volatile uint16_t rx_tail = 0U;
+static volatile uint8_t rx_overflow_latched = 0U;
+static volatile uint32_t rx_lost_bytes = 0U;
+static volatile uint32_t rx_overflow_events = 0U;
+
 /* USER CODE END PRIVATE_VARIABLES */
 
 /**
@@ -128,7 +144,8 @@ static int8_t CDC_Receive_FS(uint8_t* pbuf, uint32_t *Len);
 static int8_t CDC_TransmitCplt_FS(uint8_t *pbuf, uint32_t *Len, uint8_t epnum);
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_DECLARATION */
-
+static void RX_Buffer_Write(uint8_t *data, uint32_t len);
+static void RX_Buffer_Reset(void);
 /* USER CODE END PRIVATE_FUNCTIONS_DECLARATION */
 
 /**
@@ -153,6 +170,7 @@ static int8_t CDC_Init_FS(void)
 {
   /* USER CODE BEGIN 3 */
   /* Set Application Buffers */
+  RX_Buffer_Reset();
   USBD_CDC_SetTxBuffer(&hUsbDeviceFS, UserTxBufferFS, 0);
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS);
   return (USBD_OK);
@@ -261,9 +279,23 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
-  USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
-  USBD_CDC_ReceivePacket(&hUsbDeviceFS);
-  return (USBD_OK);
+  if ((Buf == NULL) || (Len == NULL))
+  {
+    return (USBD_FAIL);
+  }
+
+  if (*Len > 0U)
+  {
+    RX_Buffer_Write(Buf, *Len);
+  }
+
+  if (USBD_CDC_SetRxBuffer(&hUsbDeviceFS, UserRxBufferFS) != USBD_OK)
+  {
+    return (USBD_FAIL);
+  }
+
+  return (USBD_CDC_ReceivePacket(&hUsbDeviceFS) == USBD_OK) ?
+         USBD_OK : USBD_FAIL;
   /* USER CODE END 6 */
 }
 
@@ -282,11 +314,31 @@ uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
   uint8_t result = USBD_OK;
   /* USER CODE BEGIN 7 */
-  USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceFS.pClassData;
-  if (hcdc->TxState != 0){
+  USBD_CDC_HandleTypeDef *hcdc;
+
+  if ((Buf == NULL) || (Len == 0U) ||
+      (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED))
+  {
+    return USBD_FAIL;
+  }
+
+  hcdc = (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassData;
+  if (hcdc == NULL)
+  {
+    return USBD_FAIL;
+  }
+
+  if (hcdc->TxState != 0U)
+  {
     return USBD_BUSY;
   }
-  USBD_CDC_SetTxBuffer(&hUsbDeviceFS, Buf, Len);
+
+  result = USBD_CDC_SetTxBuffer(&hUsbDeviceFS, Buf, Len);
+  if (result != USBD_OK)
+  {
+    return result;
+  }
+
   result = USBD_CDC_TransmitPacket(&hUsbDeviceFS);
   /* USER CODE END 7 */
   return result;
@@ -317,7 +369,151 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
 
+static void RX_Buffer_Reset(void)
+{
+    uint32_t primask = __get_PRIMASK();
+
+    __disable_irq();
+    rx_head = 0U;
+    rx_tail = 0U;
+    rx_overflow_latched = 0U;
+    rx_lost_bytes = 0U;
+    rx_overflow_events = 0U;
+
+    if (primask == 0U)
+    {
+        __enable_irq();
+    }
+}
+
+static void RX_Buffer_Write(uint8_t *data, uint32_t len)
+{
+    uint32_t i;
+
+    if ((data == NULL) || (len == 0U))
+    {
+        return;
+    }
+
+    for (i = 0U; i < len; i++)
+    {
+        uint16_t next;
+
+        /* Stop accepting bytes until main context flushes after first loss. */
+        if (rx_overflow_latched != 0U)
+        {
+            rx_lost_bytes++;
+            continue;
+        }
+
+        next = (uint16_t)((rx_head + 1U) & RX_BUFFER_MASK);
+        if (next == rx_tail)
+        {
+            rx_overflow_events++;
+            rx_lost_bytes++;
+            rx_overflow_latched = 1U;
+            continue;
+        }
+
+        rx_buffer[rx_head] = data[i];
+        rx_head = next;
+    }
+}
+
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
+
+
+uint16_t CDC_Read(uint8_t *data, uint16_t max_len)
+{
+    uint16_t count = 0U;
+    uint16_t head;
+
+    if ((data == NULL) || (max_len == 0U))
+    {
+        return 0U;
+    }
+
+    /* Snapshot the producer index; unread bytes added later stay for next call. */
+    head = rx_head;
+
+    while ((rx_tail != head) && (count < max_len))
+    {
+        data[count] = rx_buffer[rx_tail];
+        rx_tail = (rx_tail + 1U) & RX_BUFFER_MASK;
+        count++;
+    }
+
+    return count;
+}
+
+uint8_t CDC_ReadByte(uint8_t *data)
+{
+    return (CDC_Read(data, 1U) == 1U) ? 1U : 0U;
+}
+
+uint8_t CDC_TxReady(void)
+{
+    USBD_CDC_HandleTypeDef *hcdc;
+
+    if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED)
+    {
+        return 0U;
+    }
+
+    hcdc = (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassData;
+    if (hcdc == NULL)
+    {
+        return 0U;
+    }
+
+    return (hcdc->TxState == 0U) ? 1U : 0U;
+}
+
+/*
+ * Atomically flush an ambiguous RX stream after byte loss and acknowledge
+ * the overflow event. Bytes received after return belong to a new stream.
+ */
+uint8_t CDC_TakeRxOverflow(void)
+{
+    uint32_t primask = __get_PRIMASK();
+    uint8_t overflow;
+
+    __disable_irq();
+    overflow = rx_overflow_latched;
+    if (overflow != 0U)
+    {
+        rx_head = 0U;
+        rx_tail = 0U;
+        rx_overflow_latched = 0U;
+    }
+
+    if (primask == 0U)
+    {
+        __enable_irq();
+    }
+
+    return overflow;
+}
+
+void CDC_GetRxStats(CDC_RxStats_t *stats)
+{
+    uint32_t primask;
+
+    if (stats == NULL)
+    {
+        return;
+    }
+
+    primask = __get_PRIMASK();
+    __disable_irq();
+    stats->rx_lost_bytes = rx_lost_bytes;
+    stats->rx_overflow_events = rx_overflow_events;
+
+    if (primask == 0U)
+    {
+        __enable_irq();
+    }
+}
 
 /**
   * @}

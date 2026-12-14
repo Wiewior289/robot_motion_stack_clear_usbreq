@@ -76,7 +76,7 @@ static void write_header(uint8_t *out,
 static uint8_t valid_motion_command(const RobotControlMotionCommand *c)
 {
     if (c->command_code == ROBOT_CONTROL_COMMAND_SET_MOTION)
-        return 1U;
+        return (c->valid_for_ms != 0U) ? 1U : 0U;
     if (c->command_code == ROBOT_CONTROL_COMMAND_STOP)
     {
         return ((c->valid_for_ms == 0U) &&

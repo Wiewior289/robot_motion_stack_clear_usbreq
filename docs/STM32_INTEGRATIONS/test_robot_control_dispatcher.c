@@ -40,6 +40,23 @@ static size_t encode_command(uint8_t *out, uint32_t message_id,
     return length;
 }
 
+static size_t encode_drive_preset(uint8_t *out, uint32_t message_id,
+                                  uint32_t command_id, uint8_t preset_id,
+                                  uint16_t valid_for_ms)
+{
+    RobotControlDrivePreset preset;
+    size_t length = 0U;
+    (void)memset(&preset, 0, sizeof(preset));
+    preset.message_id = message_id;
+    preset.command_id = command_id;
+    preset.preset_id = preset_id;
+    preset.valid_for_ms = valid_for_ms;
+    assert(RobotControlLinkV1_EncodeDrivePreset(
+        &preset, out, ROBOT_MOTION_MAX_MESSAGE_SIZE, &length) ==
+        ROBOT_MOTION_STATUS_OK);
+    return length;
+}
+
 static RobotControlMotionStatus dispatch(
     RobotControlDispatcher *dispatcher,
     uint32_t session_id,
@@ -207,6 +224,33 @@ static void test_command_queue_priority_latest_wins_and_lease(void)
         &dispatcher, &queued) == 0U);
 }
 
+static void test_drive_preset_enters_bounded_motion_slot(void)
+{
+    RobotControlDispatcher dispatcher;
+    RobotControlQueuedCommand queued;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+    RobotControlMotionStatus status;
+
+    RobotControlDispatcher_Init(&dispatcher);
+    RobotControlDispatcher_SetMotionControllerReady(&dispatcher, 1U);
+
+    length = encode_drive_preset(payload, 1U, 1U,
+                                 ROBOT_CONTROL_DRIVE_PRESET_FORWARD, 400U);
+    status = dispatch(&dispatcher, 0xD1U, 100U, payload, length, 2U);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    assert(dispatcher.command_lease_active == 1U);
+    assert(dispatcher.command_lease_duration_us == 400000U);
+
+    assert(RobotControlDispatcher_TakeNextCommand(
+        &dispatcher, &queued) == 1U);
+    assert(queued.command.command_code ==
+           ROBOT_CONTROL_INTERNAL_PRESET_FORWARD);
+    assert(queued.command.valid_for_ms == 400U);
+    assert(queued.command.linear_velocity_mm_s == 0);
+    assert(queued.command.angular_velocity_mrad_s == 0);
+}
+
 static void test_stop_idempotency_and_controller_gate(void)
 {
     RobotControlDispatcher dispatcher;
@@ -266,6 +310,7 @@ int main(void)
 {
     test_heartbeat_watchdog_and_session_reset();
     test_command_queue_priority_latest_wins_and_lease();
+    test_drive_preset_enters_bounded_motion_slot();
     test_stop_idempotency_and_controller_gate();
     puts("ROBOT CONTROL dispatcher tests: PASS");
     return 0;

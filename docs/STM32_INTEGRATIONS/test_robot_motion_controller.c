@@ -84,6 +84,23 @@ static size_t make_command(uint8_t *payload, uint32_t message_id,
     return length;
 }
 
+static size_t make_drive_preset(uint8_t *payload, uint32_t message_id,
+                                uint32_t command_id, uint8_t preset_id,
+                                uint16_t valid_for_ms)
+{
+    RobotControlDrivePreset preset;
+    size_t length = 0U;
+    memset(&preset, 0, sizeof(preset));
+    preset.message_id = message_id;
+    preset.command_id = command_id;
+    preset.preset_id = preset_id;
+    preset.valid_for_ms = valid_for_ms;
+    assert(RobotControlLinkV1_EncodeDrivePreset(
+        &preset, payload, ROBOT_MOTION_MAX_MESSAGE_SIZE, &length) ==
+        ROBOT_MOTION_STATUS_OK);
+    return length;
+}
+
 static void feed(RobotControlDispatcher *dispatcher, uint32_t session,
                  uint32_t now, const uint8_t *payload, size_t length)
 {
@@ -103,7 +120,7 @@ static void setup(RobotMotionController *controller,
                   FakePlatform *fake)
 {
     RobotMotionControllerConfig config = {
-        500000U, 500000U, 1000U, 500, 1500
+        500000U, 500000U, 1000U, 500, 1500, 250, 200, 800
     };
     memset(fake, 0, sizeof(*fake));
     fake->feedback.feedback_valid = 1U;
@@ -197,6 +214,73 @@ static void test_fault_latches_and_blocks_rearm(void)
     assert(RobotMotionController_Arm(&controller, 3000U) == 0U);
 }
 
+static void test_drive_presets_resolve_from_stm32_profile(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_drive_preset(payload, 2U, 1U,
+                               ROBOT_CONTROL_DRIVE_PRESET_FORWARD, 500U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.applied_linear == 250);
+    assert(fake.applied_angular == 0);
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_drive_preset(payload, 2U, 1U,
+                               ROBOT_CONTROL_DRIVE_PRESET_BACKWARD, 500U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.applied_linear == -200);
+    assert(fake.applied_angular == 0);
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_drive_preset(payload, 2U, 1U,
+                               ROBOT_CONTROL_DRIVE_PRESET_TURN_LEFT, 500U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.applied_linear == 0);
+    assert(fake.applied_angular == 800);
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_drive_preset(payload, 2U, 1U,
+                               ROBOT_CONTROL_DRIVE_PRESET_TURN_RIGHT, 500U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.applied_linear == 0);
+    assert(fake.applied_angular == -800);
+}
+
+static void test_uncommissioned_profile_blocks_arm(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    RobotMotionControllerConfig config = {
+        500000U, 500000U, 1000U, 500, 1500, 0, 200, 800
+    };
+
+    memset(&fake, 0, sizeof(fake));
+    fake.feedback.feedback_valid = 1U;
+    fake.feedback.platform_ready = 1U;
+    fake.feedback.interlocks_ok = 1U;
+    fake.feedback.stopped = 1U;
+    RobotControlDispatcher_Init(&dispatcher);
+    assert(RobotMotionController_Init(
+        &controller, &dispatcher, &fake_ops, &fake, &config) == 1U);
+    {
+        uint8_t heartbeat[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+        size_t length = make_heartbeat(heartbeat, 1U, 1U);
+        feed(&dispatcher, 0x1234U, 1000U, heartbeat, length);
+    }
+    assert(RobotMotionController_Arm(&controller, 1000U) == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+}
+
 static void test_platform_failure_latches_fault(void)
 {
     RobotMotionController controller;
@@ -222,6 +306,8 @@ int main(void)
     test_set_motion_and_command_lease();
     test_link_watchdog_enters_safe_standby();
     test_fault_latches_and_blocks_rearm();
+    test_drive_presets_resolve_from_stm32_profile();
+    test_uncommissioned_profile_blocks_arm();
     test_platform_failure_latches_fault();
     puts("ROBOT MOTION controller tests: PASS");
     return 0;

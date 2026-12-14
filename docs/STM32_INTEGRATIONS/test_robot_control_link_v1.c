@@ -127,6 +127,35 @@ static void test_heartbeat_golden(void)
     assert(decoded.android_state == 2U && decoded.flags == 0xA5U);
 }
 
+static void test_drive_preset_golden(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x14,0x00,0x00,0x08,0x00,0x00,0x00,0x44,0x33,0x22,0x11,
+        0x88,0x77,0x66,0x55,0x01,0x00,0xF4,0x01
+    };
+    RobotControlDrivePreset preset;
+    RobotControlDrivePreset decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&preset, 0, sizeof(preset));
+    preset.message_id = 0x11223344U;
+    preset.command_id = 0x55667788U;
+    preset.preset_id = ROBOT_CONTROL_DRIVE_PRESET_FORWARD;
+    preset.valid_for_ms = 500U;
+
+    assert(RobotControlLinkV1_EncodeDrivePreset(
+        &preset, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(out_length == sizeof(golden));
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodeDrivePreset(
+        golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.message_id == preset.message_id);
+    assert(decoded.command_id == preset.command_id);
+    assert(decoded.preset_id == ROBOT_CONTROL_DRIVE_PRESET_FORWARD);
+    assert(decoded.valid_for_ms == 500U);
+}
+
 static void test_rejects_invalid_semantics_and_reserved_fields(void)
 {
     RobotControlMotionCommand command;
@@ -173,6 +202,7 @@ int main(void)
     test_motion_command_stop_golden();
     test_motion_status_golden();
     test_heartbeat_golden();
+    test_drive_preset_golden();
     test_rejects_invalid_semantics_and_reserved_fields();
     puts("ROBOT CONTROL LINK V1 C codec tests passed");
     return 0;

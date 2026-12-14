@@ -7,6 +7,7 @@
 #include "usbd_cdc_if.h"
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
+#include "robot_wheel_encoder.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
 #include "lcd2004_driver.h"
@@ -100,6 +101,7 @@ static CzarParser czar_parser;
 static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 
 static RobotMotionBench motion_bench;
+static RobotWheelEncoder wheel_encoder;
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
 static uint32_t czar_pending_rx_us = 0U;
@@ -718,6 +720,13 @@ void RobotFirmwareApp_Init(void)
   {
     Error_Handler();
   }
+
+  /* TIM5 CH1/CH2 are single-channel wheel pulse inputs; direction is inferred. */
+  if (RobotWheelEncoder_Init(&wheel_encoder, &htim5) == 0U)
+  {
+    Error_Handler();
+  }
+
   RobotMotionLed_Init();
 
   /* LCD is an observer only. An unverified PCF8574 mapping keeps it disabled. */

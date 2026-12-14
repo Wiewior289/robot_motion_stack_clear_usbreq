@@ -1,0 +1,32 @@
+# STM32 wheel encoder input-capture layer
+
+Status: TIM5 input capture is started from the application and pulse snapshots/math are available. No closed-loop motor speed controller is enabled by this change.
+
+## Hardware mapping
+
+- Left pulse input: PA0 / TIM5_CH1
+- Right pulse input: PA1 / TIM5_CH2
+- CubeMX config: TIM5 32-bit free-running, PSC=83, falling edge, APB1 timer clock 84 MHz. Nominal counter tick = 1 MHz.
+- Current generated TIM5 MSP code enables the TIM5 IRQ and configures PA0/PA1 AF2.
+
+The new RobotWheelEncoder_Init() starts both channels with HAL_TIM_IC_Start_IT(). The callback increments per-wheel pulse counters and captures the period between falling edges. TIM2 provides the last-edge timestamp in the application microsecond clock domain.
+
+## Direction limitation
+
+Each optical encoder is single-channel. The capture layer measures pulse count and period only. Signed speed is calculated using the commanded H-bridge direction; it is an inferred sign, not an independent direction measurement. Do not treat this as quadrature feedback or as proof against a wheel being back-driven.
+
+## Calibration math
+
+RobotWheelEncoderMath converts counts to distance and pulse deltas to integer mm/s. It requires calibrated counts/revolution and rolling circumference. The hardware note's 720 selected edges/revolution and 61 mm wheel diameter yield nominal 191.64 mm circumference and about 3.757 counts/mm. This is a geometric starting estimate only.
+
+At that nominal scale, 751 counts is near 200 mm. It must not be used as a commissioned stopping/recovery target until measured on the assembled robot under load.
+
+An in-place 45-degree turn still requires measured track width and effective rolling circumference. No turn target is derived here.
+
+## Safety and integration
+
+The encoder module does not start PWM or command the L298N. Starting TIM5 capture is input-only. The motion controller remains uninstantiated in the application and dispatcher readiness remains false. No traction command can energize the H-bridge through this change.
+
+The capture ISR does minimal work: read CCR, increment 32-bit pulse count, update period and timestamp. Consumers use a short interrupt-masked snapshot. The application starts TIM2 before enabling captures.
+
+Host tests for the pure conversion math are in docs/STM32_INTEGRATIONS/test_robot_wheel_encoder_math.c. The HAL capture ISR itself requires STM32CubeIDE build and hardware verification.

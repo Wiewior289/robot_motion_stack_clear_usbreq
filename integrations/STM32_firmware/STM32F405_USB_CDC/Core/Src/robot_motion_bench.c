@@ -441,7 +441,8 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
      */
     if ((bench->request_payload_len >= 2U) &&
         ((bench->request_payload[1] == ROBOT_CONTROL_TYPE_HEARTBEAT) ||
-         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_MOTION_COMMAND)))
+         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_MOTION_COMMAND) ||
+         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_DRIVE_PRESET)))
     {
         uint8_t handled = 0U;
         size_t control_length = 0U;

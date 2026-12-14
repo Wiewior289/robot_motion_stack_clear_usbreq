@@ -65,7 +65,11 @@
   */
 
 /* USER CODE BEGIN EXPORTED_TYPES */
-
+typedef struct
+{
+  uint32_t rx_lost_bytes;
+  uint32_t rx_overflow_events;
+} CDC_RxStats_t;
 /* USER CODE END EXPORTED_TYPES */
 
 /**
@@ -107,11 +111,16 @@ extern USBD_CDC_ItfTypeDef USBD_Interface_fops_FS;
   */
 
 uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len);
+uint16_t CDC_Read(uint8_t *data, uint16_t max_len);
+uint8_t CDC_TxReady(void);
+uint8_t CDC_TakeRxOverflow(void);
+void CDC_GetRxStats(CDC_RxStats_t *stats);
 
 /* USER CODE BEGIN EXPORTED_FUNCTIONS */
 
 /* USER CODE END EXPORTED_FUNCTIONS */
 
+uint8_t CDC_ReadByte(uint8_t *data);
 /**
   * @}
   */

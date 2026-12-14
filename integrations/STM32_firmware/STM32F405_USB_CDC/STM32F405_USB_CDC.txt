@@ -1,6 +1,6 @@
 Configuration	STM32F405_USB_CDC
 STM32CubeMX 	6.19.0
-Date	12/13/2026
+Date	12/14/2026
 MCU	STM32F405RGTx
 
 
@@ -14,6 +14,7 @@ RCC	Crystal/Ceramic Resonator	RCC_OSC32_IN	PC14-OSC32_IN
 RCC	Crystal/Ceramic Resonator	RCC_OSC32_OUT	PC15-OSC32_OUT
 SYS	SysTick	SYS_VS_Systick	VP_SYS_VS_Systick
 TIM1	PWM Generation CH1	TIM1_CH1	PA8
+TIM2	Internal Clock	TIM2_VS_ClockSourceINT	VP_TIM2_VS_ClockSourceINT
 TIM3	PWM Generation CH2	TIM3_CH2	PA7
 TIM5	Input Capture direct mode	TIM5_CH1	PA0-WKUP
 TIM5	Input Capture direct mode	TIM5_CH2	PA1
@@ -52,6 +53,7 @@ RCC	Crystal/Ceramic Resonator	RCC_OSC32_IN	PC14-OSC32_IN
 RCC	Crystal/Ceramic Resonator	RCC_OSC32_OUT	PC15-OSC32_OUT
 SYS	SysTick	SYS_VS_Systick	VP_SYS_VS_Systick
 TIM1	PWM Generation CH1	TIM1_CH1	PA8
+TIM2	Internal Clock	TIM2_VS_ClockSourceINT	VP_TIM2_VS_ClockSourceINT
 TIM3	PWM Generation CH2	TIM3_CH2	PA7
 TIM5	Input Capture direct mode	TIM5_CH1	PA0-WKUP
 TIM5	Input Capture direct mode	TIM5_CH2	PA1
@@ -96,8 +98,8 @@ Firmware Package Name and Version : STM32Cube FW_F4 V1.28.3
 Code Generation Settings : 
 STM32Cube MCU packages and embedded software packs : Copy only the necessary library files
 Generate peripheral initialization as a pair of '.c/.h' files per peripheral : Yes
-Backup previously generated files when re-generating : No
-Delete previously generated files when not re-generated : Yes
+Backup previously generated files when re-generating : Yes
+Delete previously generated files when not re-generated : No
 Set all free pins as analog (to optimize the power consumption) : No
 
 

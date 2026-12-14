@@ -741,3 +741,28 @@ The STM32 control application path is separated from IMU batch analysis in `robo
 
 These APIs establish routing, bounded handoff and timing state only. The next integration step is a real Motion Controller that consumes `RobotControlDispatcher_TakeNextCommand()`, owns the motion state machine, applies local interlocks and performs the stop sequence. Until that exists, ACCEPTED cannot be returned by the running firmware and no physical motor output is enabled by this module.
 
+
+
+## 6A. DRIVE_PRESET (additive message type)
+
+**MESSAGE_TYPE: 0x14**  
+**Direction: Android → STM32**
+
+This message requests one locally configured direction preset. It does not carry PWM, wheel duty, linear speed or angular speed. The motion profile is owned by STM32.
+
+Body, 8 bytes:
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | u32 | COMMAND_ID |
+| 4 | 1 | u8 | PRESET_ID |
+| 5 | 1 | u8 | RESERVED, must be zero |
+| 6 | 2 | u16 | VALID_FOR_MS |
+
+PRESET_ID: 1 FORWARD, 2 BACKWARD, 3 TURN_LEFT, 4 TURN_RIGHT.
+
+VALID_FOR_MS must be nonzero. The dispatcher maps the decoded preset into the existing bounded P1 motion-command slot. Session-scoped COMMAND_ID freshness/replay protection and lease behavior remain in force. STOP remains P0 and preempts pending motion work. HEARTBEAT does not extend this lease.
+
+STM32 resolves the preset through its local configuration. FORWARD is positive linear velocity in mm/s, BACKWARD negative linear velocity, TURN_LEFT positive angular velocity in mrad/s and TURN_RIGHT negative angular velocity. These values are platform configuration, not protocol constants. Explicit ARM must fail if any preset is zero or exceeds the controller maximum.
+
+The existing 16-byte MOTION_COMMAND body and its golden vectors are unchanged.

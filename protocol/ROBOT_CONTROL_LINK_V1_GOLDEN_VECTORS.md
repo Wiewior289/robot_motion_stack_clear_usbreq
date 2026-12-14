@@ -64,4 +64,19 @@ All multibyte values are little-endian. The common application header is 12 byte
 44 33 22 11 02 A5 00 00
 ```
 
+
+## DRIVE_PRESET / FORWARD
+
+- MESSAGE_ID: 0x11223344
+- COMMAND_ID: 0x55667788
+- PRESET_ID: FORWARD (0x01)
+- RESERVED: zero
+- VALID_FOR_MS: 500
+- Total length: 20 bytes
+
+```
+01 14 00 00 08 00 00 00 44 33 22 11
+88 77 66 55 01 00 F4 01
+```
+
 These fixtures are literal references. Do not regenerate them from the codecs under test.

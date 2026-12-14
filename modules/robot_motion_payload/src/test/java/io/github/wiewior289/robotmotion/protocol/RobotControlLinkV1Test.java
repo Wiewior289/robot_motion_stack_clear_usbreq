@@ -62,6 +62,39 @@ public class RobotControlLinkV1Test {
     }
 
     @Test
+    public void drivePresetGoldenVectorIsByteExact() {
+        byte[] golden = hex(
+                "01 14 00 00 08 00 00 00 44 33 22 11 " +
+                "88 77 66 55 01 00 F4 01");
+        RobotControlLinkV1.DrivePreset preset =
+                new RobotControlLinkV1.DrivePreset(
+                        0x11223344, 0x55667788,
+                        RobotControlLinkV1.DRIVE_PRESET_FORWARD, 500);
+
+        assertArrayEquals(golden, RobotControlLinkV1.encodeDrivePreset(preset));
+        RobotControlLinkV1.DrivePreset decoded =
+                RobotControlLinkV1.decodeDrivePreset(golden);
+        assertEquals(0x11223344, decoded.messageId);
+        assertEquals(0x55667788, decoded.commandId);
+        assertEquals(RobotControlLinkV1.DRIVE_PRESET_FORWARD, decoded.presetId);
+        assertEquals(500, decoded.validForMs);
+    }
+
+    @Test
+    public void drivePresetRejectsInvalidIdLeaseAndReservedField() {
+        expectInvalid(() -> RobotControlLinkV1.encodeDrivePreset(
+                new RobotControlLinkV1.DrivePreset(1, 0, 1, 100)));
+        expectInvalid(() -> RobotControlLinkV1.encodeDrivePreset(
+                new RobotControlLinkV1.DrivePreset(1, 1, 0, 100)));
+        expectInvalid(() -> RobotControlLinkV1.encodeDrivePreset(
+                new RobotControlLinkV1.DrivePreset(1, 1, 1, 0)));
+        byte[] malformed = hex(
+                "01 14 00 00 08 00 00 00 44 33 22 11 " +
+                "88 77 66 55 01 01 F4 01");
+        expectInvalid(() -> RobotControlLinkV1.decodeDrivePreset(malformed));
+    }
+
+    @Test
     public void motionStatusGoldenVectorIsByteExact() {
         byte[] golden = hex(
                 "01 03 00 00 14 00 00 00 DD CC BB AA " +

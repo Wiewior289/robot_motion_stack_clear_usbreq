@@ -10,6 +10,7 @@ public final class RobotControlLinkV1 {
     public static final int TYPE_MOTION_STATUS = 0x03;
     public static final int TYPE_HEARTBEAT = 0x10;
     public static final int TYPE_MOTION_COMMAND = 0x11;
+    public static final int TYPE_DRIVE_PRESET = 0x14;
 
     public static final int COMMAND_SET_MOTION = 0x01;
     public static final int COMMAND_STOP = 0x02;
@@ -33,6 +34,12 @@ public final class RobotControlLinkV1 {
     private static final int MOTION_COMMAND_BODY_SIZE = 16;
     private static final int MOTION_STATUS_BODY_SIZE = 20;
     private static final int HEARTBEAT_BODY_SIZE = 8;
+    private static final int DRIVE_PRESET_BODY_SIZE = 8;
+
+    public static final int DRIVE_PRESET_FORWARD = 0x01;
+    public static final int DRIVE_PRESET_BACKWARD = 0x02;
+    public static final int DRIVE_PRESET_TURN_LEFT = 0x03;
+    public static final int DRIVE_PRESET_TURN_RIGHT = 0x04;
 
     private RobotControlLinkV1() { }
 
@@ -94,6 +101,61 @@ public final class RobotControlLinkV1 {
             this.heartbeatCounter = heartbeatCounter;
             this.androidState = androidState;
             this.flags = flags;
+        }
+    }
+
+    public static final class DrivePreset {
+        public final int messageId;
+        public final int commandId;
+        public final int presetId;
+        public final int validForMs;
+
+        public DrivePreset(int messageId, int commandId, int presetId, int validForMs) {
+            this.messageId = messageId;
+            this.commandId = commandId;
+            this.presetId = presetId;
+            this.validForMs = validForMs;
+        }
+    }
+
+    public static byte[] encodeDrivePreset(DrivePreset preset) {
+        if (preset == null) throw new IllegalArgumentException("preset == null");
+        validateDrivePreset(preset);
+        byte[] out = new byte[HEADER_SIZE + DRIVE_PRESET_BODY_SIZE];
+        writeHeader(out, TYPE_DRIVE_PRESET, DRIVE_PRESET_BODY_SIZE, preset.messageId);
+        int p = HEADER_SIZE;
+        putU32(out, p, preset.commandId); p += 4;
+        putU8(out, p, preset.presetId); p += 1;
+        putU8(out, p, 0); p += 1;
+        putU16(out, p, preset.validForMs);
+        return out;
+    }
+
+    public static DrivePreset decodeDrivePreset(byte[] payload) {
+        requireHeader(payload, TYPE_DRIVE_PRESET, DRIVE_PRESET_BODY_SIZE);
+        int p = HEADER_SIZE;
+        if (readU8(payload, p + 5) != 0) {
+            throw new IllegalArgumentException("DRIVE_PRESET RESERVED must be zero");
+        }
+        DrivePreset preset = new DrivePreset(
+                readU32(payload, 8), readU32(payload, p),
+                readU8(payload, p + 4), readU16(payload, p + 6));
+        validateDrivePreset(preset);
+        return preset;
+    }
+
+    private static void validateDrivePreset(DrivePreset preset) {
+        checkU8(preset.presetId, "PRESET_ID");
+        checkU16(preset.validForMs, "VALID_FOR_MS");
+        if (preset.commandId == 0) {
+            throw new IllegalArgumentException("COMMAND_ID must be nonzero");
+        }
+        if (preset.presetId < DRIVE_PRESET_FORWARD ||
+                preset.presetId > DRIVE_PRESET_TURN_RIGHT) {
+            throw new IllegalArgumentException("Unsupported PRESET_ID");
+        }
+        if (preset.validForMs == 0) {
+            throw new IllegalArgumentException("DRIVE_PRESET requires nonzero VALID_FOR_MS");
         }
     }
 
@@ -197,7 +259,12 @@ public final class RobotControlLinkV1 {
         checkU8(c.commandCode, "COMMAND_CODE");
         checkU8(c.commandFlags, "COMMAND_FLAGS");
         checkU16(c.validForMs, "VALID_FOR_MS");
-        if (c.commandCode == COMMAND_SET_MOTION) return;
+        if (c.commandCode == COMMAND_SET_MOTION) {
+            if (c.validForMs == 0) {
+                throw new IllegalArgumentException("SET_MOTION requires nonzero VALID_FOR_MS");
+            }
+            return;
+        }
         if (c.commandCode == COMMAND_STOP) {
             if (c.validForMs != 0 || c.linearVelocityMmS != 0
                     || c.angularVelocityMradS != 0) {

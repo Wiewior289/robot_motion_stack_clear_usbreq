@@ -102,6 +102,17 @@ uint8_t RobotMotionController_Arm(
         (controller->stop_request_active != 0U))
         return 0U;
 
+    if ((controller->config.preset_forward_velocity_mm_s <= 0) ||
+        (controller->config.preset_reverse_velocity_mm_s <= 0) ||
+        (controller->config.preset_turn_rate_mrad_s <= 0) ||
+        (controller->config.preset_forward_velocity_mm_s >
+             controller->config.max_abs_linear_velocity_mm_s) ||
+        (controller->config.preset_reverse_velocity_mm_s >
+             controller->config.max_abs_linear_velocity_mm_s) ||
+        (controller->config.preset_turn_rate_mrad_s >
+             controller->config.max_abs_angular_velocity_mrad_s))
+        return 0U;
+
     if (platform_read(controller) == 0U ||
         controller->feedback.platform_ready == 0U ||
         controller->feedback.interlocks_ok == 0U ||
@@ -141,10 +152,48 @@ void RobotMotionController_Disarm(
     }
 }
 
+static uint8_t resolve_command_velocity(
+    const RobotMotionController *controller,
+    const RobotControlMotionCommand *command,
+    int32_t *out_linear,
+    int32_t *out_angular)
+{
+    if ((controller == NULL) || (command == NULL) ||
+        (out_linear == NULL) || (out_angular == NULL))
+        return 0U;
+
+    *out_linear = 0;
+    *out_angular = 0;
+
+    switch (command->command_code)
+    {
+        case ROBOT_CONTROL_COMMAND_SET_MOTION:
+            *out_linear = command->linear_velocity_mm_s;
+            *out_angular = command->angular_velocity_mrad_s;
+            return 1U;
+        case ROBOT_CONTROL_INTERNAL_PRESET_FORWARD:
+            *out_linear = controller->config.preset_forward_velocity_mm_s;
+            return (*out_linear > 0) ? 1U : 0U;
+        case ROBOT_CONTROL_INTERNAL_PRESET_BACKWARD:
+            *out_linear = -controller->config.preset_reverse_velocity_mm_s;
+            return (*out_linear < 0) ? 1U : 0U;
+        case ROBOT_CONTROL_INTERNAL_PRESET_TURN_LEFT:
+            *out_angular = controller->config.preset_turn_rate_mrad_s;
+            return (*out_angular > 0) ? 1U : 0U;
+        case ROBOT_CONTROL_INTERNAL_PRESET_TURN_RIGHT:
+            *out_angular = -controller->config.preset_turn_rate_mrad_s;
+            return (*out_angular < 0) ? 1U : 0U;
+        default:
+            return 0U;
+    }
+}
+
 static void process_command(RobotMotionController *controller,
                             uint32_t now_us)
 {
     RobotControlQueuedCommand queued;
+    int32_t target_linear_velocity;
+    int32_t target_angular_velocity;
 
     if (RobotControlDispatcher_TakeNextCommand(
             controller->dispatcher, &queued) == 0U)
@@ -158,8 +207,13 @@ static void process_command(RobotMotionController *controller,
         return;
     }
 
-    if (queued.command.command_code != ROBOT_CONTROL_COMMAND_SET_MOTION)
+    if (resolve_command_velocity(controller, &queued.command,
+                                 &target_linear_velocity,
+                                 &target_angular_velocity) == 0U)
+    {
+        enter_fault(controller, 0x04000000UL);
         return;
+    }
 
     if ((controller->armed == 0U) ||
         ((controller->state != ROBOT_MOTION_CONTROLLER_READY) &&
@@ -175,9 +229,11 @@ static void process_command(RobotMotionController *controller,
 
     if ((queued.command.valid_for_ms == 0U) ||
         (queued.command.valid_for_ms > controller->config.max_command_valid_for_ms) ||
-        (abs_within_limit(queued.command.linear_velocity_mm_s,
+        (queued.command.valid_for_ms == 0U) ||
+        (queued.command.valid_for_ms > controller->config.max_command_valid_for_ms) ||
+        (abs_within_limit(target_linear_velocity,
                           controller->config.max_abs_linear_velocity_mm_s) == 0U) ||
-        (abs_within_limit(queued.command.angular_velocity_mrad_s,
+        (abs_within_limit(target_angular_velocity,
                           controller->config.max_abs_angular_velocity_mrad_s) == 0U))
     {
         controller->active_command_id = queued.command.command_id;
@@ -195,8 +251,8 @@ static void process_command(RobotMotionController *controller,
 
     if (controller->platform->apply_body_velocity(
             controller->platform_context,
-            queued.command.linear_velocity_mm_s,
-            queued.command.angular_velocity_mrad_s) != ROBOT_MOTION_PLATFORM_OK)
+            target_linear_velocity,
+            target_angular_velocity) != ROBOT_MOTION_PLATFORM_OK)
     {
         enter_fault(controller, 0x20000000UL);
         return;

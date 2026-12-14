@@ -8,6 +8,12 @@ static uint8_t command_is_newer(uint32_t candidate, uint32_t previous)
     return ((delta != 0U) && (delta < 0x80000000UL)) ? 1U : 0U;
 }
 
+static uint8_t command_is_motion_preset(uint8_t command_code)
+{
+    return ((command_code >= ROBOT_CONTROL_INTERNAL_PRESET_FORWARD) &&
+            (command_code <= ROBOT_CONTROL_INTERNAL_PRESET_TURN_RIGHT)) ? 1U : 0U;
+}
+
 static uint8_t command_equal(const RobotControlMotionCommand *a,
                              const RobotControlMotionCommand *b)
 {
@@ -180,7 +186,8 @@ RobotMotionStatus RobotControlDispatcher_Process(
         return ROBOT_MOTION_STATUS_OK;
 
     if ((payload[1] != ROBOT_CONTROL_TYPE_HEARTBEAT) &&
-        (payload[1] != ROBOT_CONTROL_TYPE_MOTION_COMMAND))
+        (payload[1] != ROBOT_CONTROL_TYPE_MOTION_COMMAND) &&
+        (payload[1] != ROBOT_CONTROL_TYPE_DRIVE_PRESET))
         return ROBOT_MOTION_STATUS_OK;
 
     *handled = 1U;
@@ -223,10 +230,44 @@ RobotMotionStatus RobotControlDispatcher_Process(
         RobotControlMotionCommand command;
         uint8_t command_result = ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE;
 
-        decode_status = RobotControlLinkV1_DecodeMotionCommand(
-            payload, payload_len, &command);
-        if (decode_status != ROBOT_MOTION_STATUS_OK)
-            return decode_status;
+        if (payload[1] == ROBOT_CONTROL_TYPE_DRIVE_PRESET)
+        {
+            RobotControlDrivePreset preset;
+
+            decode_status = RobotControlLinkV1_DecodeDrivePreset(
+                payload, payload_len, &preset);
+            if (decode_status != ROBOT_MOTION_STATUS_OK)
+                return decode_status;
+
+            (void)memset(&command, 0, sizeof(command));
+            command.message_id = preset.message_id;
+            command.command_id = preset.command_id;
+            command.valid_for_ms = preset.valid_for_ms;
+            switch (preset.preset_id)
+            {
+                case ROBOT_CONTROL_DRIVE_PRESET_FORWARD:
+                    command.command_code = ROBOT_CONTROL_INTERNAL_PRESET_FORWARD;
+                    break;
+                case ROBOT_CONTROL_DRIVE_PRESET_BACKWARD:
+                    command.command_code = ROBOT_CONTROL_INTERNAL_PRESET_BACKWARD;
+                    break;
+                case ROBOT_CONTROL_DRIVE_PRESET_TURN_LEFT:
+                    command.command_code = ROBOT_CONTROL_INTERNAL_PRESET_TURN_LEFT;
+                    break;
+                case ROBOT_CONTROL_DRIVE_PRESET_TURN_RIGHT:
+                    command.command_code = ROBOT_CONTROL_INTERNAL_PRESET_TURN_RIGHT;
+                    break;
+                default:
+                    return ROBOT_MOTION_STATUS_BAD_RECORD;
+            }
+        }
+        else
+        {
+            decode_status = RobotControlLinkV1_DecodeMotionCommand(
+                payload, payload_len, &command);
+            if (decode_status != ROBOT_MOTION_STATUS_OK)
+                return decode_status;
+        }
         if (command.command_id == 0U)
             return ROBOT_MOTION_STATUS_BAD_RECORD;
 
@@ -270,7 +311,8 @@ RobotMotionStatus RobotControlDispatcher_Process(
                              sizeof(dispatcher->set_motion_slot));
                 command_result = ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED;
             }
-            else if (command.command_code == ROBOT_CONTROL_COMMAND_SET_MOTION)
+            else if ((command.command_code == ROBOT_CONTROL_COMMAND_SET_MOTION) ||
+                     (command_is_motion_preset(command.command_code) != 0U))
             {
                 if (dispatcher->stop_slot.valid == 0U)
                 {

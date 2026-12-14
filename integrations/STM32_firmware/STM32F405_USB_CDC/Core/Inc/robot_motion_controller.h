@@ -73,6 +73,9 @@ typedef struct
     uint16_t max_command_valid_for_ms;
     int32_t max_abs_linear_velocity_mm_s;
     int32_t max_abs_angular_velocity_mrad_s;
+    int32_t preset_forward_velocity_mm_s;
+    int32_t preset_reverse_velocity_mm_s;
+    int32_t preset_turn_rate_mrad_s;
 } RobotMotionControllerConfig;
 
 typedef struct

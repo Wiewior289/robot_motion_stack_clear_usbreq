@@ -12,13 +12,26 @@ extern "C" {
 #define ROBOT_CONTROL_TYPE_MOTION_STATUS  0x03U
 #define ROBOT_CONTROL_TYPE_HEARTBEAT      0x10U
 #define ROBOT_CONTROL_TYPE_MOTION_COMMAND 0x11U
+#define ROBOT_CONTROL_TYPE_DRIVE_PRESET   0x14U
 
 #define ROBOT_CONTROL_MOTION_COMMAND_BODY_SIZE 16U
 #define ROBOT_CONTROL_MOTION_STATUS_BODY_SIZE  20U
 #define ROBOT_CONTROL_HEARTBEAT_BODY_SIZE       8U
+#define ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE      8U
 
 #define ROBOT_CONTROL_COMMAND_SET_MOTION 0x01U
 #define ROBOT_CONTROL_COMMAND_STOP       0x02U
+
+#define ROBOT_CONTROL_DRIVE_PRESET_FORWARD    0x01U
+#define ROBOT_CONTROL_DRIVE_PRESET_BACKWARD   0x02U
+#define ROBOT_CONTROL_DRIVE_PRESET_TURN_LEFT  0x03U
+#define ROBOT_CONTROL_DRIVE_PRESET_TURN_RIGHT 0x04U
+
+/* Internal dispatcher values. They are never serialized as MOTION_COMMAND. */
+#define ROBOT_CONTROL_INTERNAL_PRESET_FORWARD    0x81U
+#define ROBOT_CONTROL_INTERNAL_PRESET_BACKWARD   0x82U
+#define ROBOT_CONTROL_INTERNAL_PRESET_TURN_LEFT  0x83U
+#define ROBOT_CONTROL_INTERNAL_PRESET_TURN_RIGHT 0x84U
 
 #define ROBOT_CONTROL_COMMAND_RESULT_NONE                 0x00U
 #define ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED             0x01U
@@ -66,6 +79,15 @@ typedef struct
     uint16_t reserved;
 } RobotControlHeartbeat;
 
+typedef struct
+{
+    uint32_t message_id;
+    uint32_t command_id;
+    uint8_t preset_id;
+    uint8_t reserved;
+    uint16_t valid_for_ms;
+} RobotControlDrivePreset;
+
 RobotMotionStatus RobotControlLinkV1_EncodeMotionCommand(
     const RobotControlMotionCommand *command,
     uint8_t *out_data, size_t out_capacity, size_t *out_length);
@@ -83,6 +105,12 @@ RobotMotionStatus RobotControlLinkV1_EncodeHeartbeat(
     uint8_t *out_data, size_t out_capacity, size_t *out_length);
 RobotMotionStatus RobotControlLinkV1_DecodeHeartbeat(
     const uint8_t *data, size_t length, RobotControlHeartbeat *out_heartbeat);
+
+RobotMotionStatus RobotControlLinkV1_EncodeDrivePreset(
+    const RobotControlDrivePreset *preset,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length);
+RobotMotionStatus RobotControlLinkV1_DecodeDrivePreset(
+    const uint8_t *data, size_t length, RobotControlDrivePreset *out_preset);
 
 #ifdef __cplusplus
 }

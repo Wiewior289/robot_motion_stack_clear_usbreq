@@ -271,3 +271,68 @@ RobotMotionStatus RobotControlLinkV1_DecodeHeartbeat(
     return (out->reserved == 0U) ?
            ROBOT_MOTION_STATUS_OK : ROBOT_MOTION_STATUS_BAD_RECORD;
 }
+
+
+static uint8_t valid_drive_preset(const RobotControlDrivePreset *preset)
+{
+    return ((preset != NULL) &&
+            (preset->command_id != 0U) &&
+            (preset->preset_id >= ROBOT_CONTROL_DRIVE_PRESET_FORWARD) &&
+            (preset->preset_id <= ROBOT_CONTROL_DRIVE_PRESET_TURN_RIGHT) &&
+            (preset->reserved == 0U) &&
+            (preset->valid_for_ms != 0U)) ? 1U : 0U;
+}
+
+RobotMotionStatus RobotControlLinkV1_EncodeDrivePreset(
+    const RobotControlDrivePreset *preset,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length)
+{
+    uint8_t *body;
+
+    if ((preset == NULL) || (out_data == NULL) || (out_length == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    *out_length = 0U;
+    if (valid_drive_preset(preset) == 0U)
+        return ROBOT_MOTION_STATUS_BAD_RESULT;
+    if (out_capacity < (ROBOT_MOTION_HEADER_SIZE +
+                        ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE))
+        return ROBOT_MOTION_STATUS_BAD_LENGTH;
+
+    (void)memset(out_data, 0, ROBOT_MOTION_HEADER_SIZE +
+                            ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE);
+    write_header(out_data, ROBOT_CONTROL_TYPE_DRIVE_PRESET,
+                 ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE, preset->message_id);
+    body = out_data + ROBOT_MOTION_HEADER_SIZE;
+    write_u32_le(body, preset->command_id);
+    body[4] = preset->preset_id;
+    body[5] = 0U;
+    write_u16_le(body + 6U, preset->valid_for_ms);
+    *out_length = ROBOT_MOTION_HEADER_SIZE +
+                  ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE;
+    return ROBOT_MOTION_STATUS_OK;
+}
+
+RobotMotionStatus RobotControlLinkV1_DecodeDrivePreset(
+    const uint8_t *data, size_t length, RobotControlDrivePreset *out_preset)
+{
+    RobotMotionStatus status;
+    const uint8_t *body;
+
+    if ((data == NULL) || (out_preset == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    (void)memset(out_preset, 0, sizeof(*out_preset));
+    status = validate_header(data, length,
+                             ROBOT_CONTROL_TYPE_DRIVE_PRESET,
+                             ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE,
+                             &out_preset->message_id);
+    if (status != ROBOT_MOTION_STATUS_OK)
+        return status;
+
+    body = data + ROBOT_MOTION_HEADER_SIZE;
+    out_preset->command_id = read_u32_le(body);
+    out_preset->preset_id = body[4];
+    out_preset->reserved = body[5];
+    out_preset->valid_for_ms = read_u16_le(body + 6U);
+    return (valid_drive_preset(out_preset) != 0U) ?
+           ROBOT_MOTION_STATUS_OK : ROBOT_MOTION_STATUS_BAD_RECORD;
+}

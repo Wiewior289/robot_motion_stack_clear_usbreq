@@ -96,7 +96,7 @@ These fixtures are literal references. Do not regenerate them from the codecs un
 88 77 66 55 04 01 E8 03
 ```
 
-## PERIPHERAL_STATUS / VACUUM ON accepted, output unknown
+## PERIPHERAL_STATUS / VACUUM ON rejected because channel is unavailable
 
 - MESSAGE_ID: 0x55667788
 - IN_REPLY_TO_MESSAGE_ID: 0x11223344

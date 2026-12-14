@@ -95,6 +95,50 @@ public class RobotControlLinkV1Test {
     }
 
     @Test
+    public void peripheralCommandAndStatusGoldenVectorsAreByteExact() {
+        byte[] commandGolden = hex(
+                "01 12 00 00 08 00 00 00 44 33 22 11 " +
+                "88 77 66 55 04 01 E8 03");
+        RobotControlLinkV1.PeripheralCommand command =
+                new RobotControlLinkV1.PeripheralCommand(
+                        0x11223344, 0x55667788,
+                        RobotControlLinkV1.ACTUATOR_VACUUM,
+                        RobotControlLinkV1.ACTUATOR_ON, 1000);
+        assertArrayEquals(commandGolden,
+                RobotControlLinkV1.encodePeripheralCommand(command));
+        assertEquals(1000,
+                RobotControlLinkV1.decodePeripheralCommand(commandGolden).validForMs);
+
+        byte[] statusGolden = hex(
+                "01 13 00 00 10 00 00 00 88 77 66 55 " +
+                "44 33 22 11 88 77 66 55 04 01 FF 02 00 00 00 00");
+        RobotControlLinkV1.PeripheralStatus status =
+                new RobotControlLinkV1.PeripheralStatus(
+                        0x55667788, 0x11223344, 0x55667788,
+                        RobotControlLinkV1.ACTUATOR_VACUUM,
+                        RobotControlLinkV1.ACTUATOR_ON,
+                        RobotControlLinkV1.ACTUATOR_UNKNOWN,
+                        RobotControlLinkV1.PERIPHERAL_RESULT_REJECTED_BAD_STATE,
+                        0);
+        assertArrayEquals(statusGolden,
+                RobotControlLinkV1.encodePeripheralStatus(status));
+        assertEquals(RobotControlLinkV1.ACTUATOR_UNKNOWN,
+                RobotControlLinkV1.decodePeripheralStatus(statusGolden).outputState);
+    }
+
+    @Test
+    public void peripheralCommandRejectsBadLease() {
+        expectInvalid(() -> RobotControlLinkV1.encodePeripheralCommand(
+                new RobotControlLinkV1.PeripheralCommand(
+                        1, 1, RobotControlLinkV1.ACTUATOR_VACUUM,
+                        RobotControlLinkV1.ACTUATOR_ON, 0)));
+        expectInvalid(() -> RobotControlLinkV1.encodePeripheralCommand(
+                new RobotControlLinkV1.PeripheralCommand(
+                        1, 1, RobotControlLinkV1.ACTUATOR_VACUUM,
+                        RobotControlLinkV1.ACTUATOR_OFF, 100)));
+    }
+
+    @Test
     public void motionStatusGoldenVectorIsByteExact() {
         byte[] golden = hex(
                 "01 03 00 00 14 00 00 00 DD CC BB AA " +

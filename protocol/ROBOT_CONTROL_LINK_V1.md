@@ -766,3 +766,47 @@ VALID_FOR_MS must be nonzero. The dispatcher maps the decoded preset into the ex
 STM32 resolves the preset through its local configuration. FORWARD is positive linear velocity in mm/s, BACKWARD negative linear velocity, TURN_LEFT positive angular velocity in mrad/s and TURN_RIGHT negative angular velocity. These values are platform configuration, not protocol constants. Explicit ARM must fail if any preset is zero or exceeds the controller maximum.
 
 The existing 16-byte MOTION_COMMAND body and its golden vectors are unchanged.
+
+
+## 6B. PERIPHERAL_COMMAND
+
+**MESSAGE_TYPE: 0x12**  
+**Direction: Android → STM32**
+
+This is an idempotent SET_STATE request. It is not a TOGGLE command.
+
+Body, 8 bytes:
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | u32 | COMMAND_ID |
+| 4 | 1 | u8 | ACTUATOR_ID |
+| 5 | 1 | u8 | REQUESTED_STATE |
+| 6 | 2 | u16 | VALID_FOR_MS |
+
+ACTUATOR_ID: 1 MAIN_BRUSH, 2 SIDE_BRUSH_LEFT, 3 SIDE_BRUSH_RIGHT, 4 VACUUM.
+
+REQUESTED_STATE: 0 OFF, 1 ON. OFF requires VALID_FOR_MS=0. ON requires a nonzero bounded lease. COMMAND_ID is monotonic per actuator within the CZAR session. A duplicate COMMAND_ID must not refresh the lease.
+
+ON is accepted only when the link watchdog is alive, the requested channel is physically available and its interlocks pass. OFF is always the preferred local action. Link loss or lease expiry forces an active output OFF.
+
+## 6C. PERIPHERAL_STATUS
+
+**MESSAGE_TYPE: 0x13**  
+**Direction: STM32 → Android**
+
+Body, 16 bytes:
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | u32 | IN_REPLY_TO_MESSAGE_ID |
+| 4 | 4 | u32 | COMMAND_ID |
+| 8 | 1 | u8 | ACTUATOR_ID |
+| 9 | 1 | u8 | REQUESTED_STATE |
+| 10 | 1 | u8 | OUTPUT_STATE |
+| 11 | 1 | u8 | RESULT |
+| 12 | 4 | u32 | FAULT_FLAGS |
+
+OUTPUT_STATE: 0 OFF, 1 ON, 0xFF UNKNOWN/unavailable. OUTPUT_STATE is the adapter's output state/readback, not proof that a motor or fan is physically rotating.
+
+RESULT: 1 ACCEPTED, 2 REJECTED_BAD_STATE, 3 REJECTED_RANGE, 4 REJECTED_EXPIRED, 5 REJECTED_INTERLOCK, 6 FAILED.

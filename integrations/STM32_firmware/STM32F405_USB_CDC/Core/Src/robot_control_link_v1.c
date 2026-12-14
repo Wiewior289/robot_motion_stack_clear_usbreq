@@ -336,3 +336,155 @@ RobotMotionStatus RobotControlLinkV1_DecodeDrivePreset(
     return (valid_drive_preset(out_preset) != 0U) ?
            ROBOT_MOTION_STATUS_OK : ROBOT_MOTION_STATUS_BAD_RECORD;
 }
+
+
+static uint8_t valid_actuator_id(uint8_t actuator_id)
+{
+    return ((actuator_id >= ROBOT_CONTROL_ACTUATOR_MAIN_BRUSH) &&
+            (actuator_id <= ROBOT_CONTROL_ACTUATOR_VACUUM)) ? 1U : 0U;
+}
+
+static uint8_t valid_peripheral_command(
+    const RobotControlPeripheralCommand *command)
+{
+    if ((command == NULL) || (command->command_id == 0U) ||
+        (valid_actuator_id(command->actuator_id) == 0U) ||
+        (command->requested_state > ROBOT_CONTROL_ACTUATOR_ON))
+        return 0U;
+
+    if (command->requested_state == ROBOT_CONTROL_ACTUATOR_OFF)
+        return (command->valid_for_ms == 0U) ? 1U : 0U;
+
+    return (command->valid_for_ms != 0U) ? 1U : 0U;
+}
+
+static uint8_t valid_peripheral_status(
+    const RobotControlPeripheralStatus *status)
+{
+    if ((status == NULL) || (status->command_id == 0U) ||
+        (valid_actuator_id(status->actuator_id) == 0U) ||
+        (status->requested_state > ROBOT_CONTROL_ACTUATOR_ON) ||
+        ((status->output_state != ROBOT_CONTROL_ACTUATOR_OFF) &&
+         (status->output_state != ROBOT_CONTROL_ACTUATOR_ON) &&
+         (status->output_state != ROBOT_CONTROL_ACTUATOR_UNKNOWN)) ||
+        (status->result < ROBOT_CONTROL_PERIPHERAL_RESULT_ACCEPTED) ||
+        (status->result > ROBOT_CONTROL_PERIPHERAL_RESULT_FAILED))
+        return 0U;
+    return 1U;
+}
+
+RobotMotionStatus RobotControlLinkV1_EncodePeripheralCommand(
+    const RobotControlPeripheralCommand *command,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length)
+{
+    uint8_t *body;
+
+    if ((command == NULL) || (out_data == NULL) || (out_length == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    *out_length = 0U;
+    if (valid_peripheral_command(command) == 0U)
+        return ROBOT_MOTION_STATUS_BAD_RESULT;
+    if (out_capacity < (ROBOT_MOTION_HEADER_SIZE +
+                        ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE))
+        return ROBOT_MOTION_STATUS_BAD_LENGTH;
+
+    (void)memset(out_data, 0, ROBOT_MOTION_HEADER_SIZE +
+                            ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE);
+    write_header(out_data, ROBOT_CONTROL_TYPE_PERIPHERAL_COMMAND,
+                 ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE, command->message_id);
+    body = out_data + ROBOT_MOTION_HEADER_SIZE;
+    write_u32_le(body, command->command_id);
+    body[4] = command->actuator_id;
+    body[5] = command->requested_state;
+    write_u16_le(body + 6U, command->valid_for_ms);
+    *out_length = ROBOT_MOTION_HEADER_SIZE +
+                  ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE;
+    return ROBOT_MOTION_STATUS_OK;
+}
+
+RobotMotionStatus RobotControlLinkV1_DecodePeripheralCommand(
+    const uint8_t *data, size_t length,
+    RobotControlPeripheralCommand *out_command)
+{
+    RobotMotionStatus status;
+    const uint8_t *body;
+
+    if ((data == NULL) || (out_command == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    (void)memset(out_command, 0, sizeof(*out_command));
+    status = validate_header(data, length,
+                             ROBOT_CONTROL_TYPE_PERIPHERAL_COMMAND,
+                             ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE,
+                             &out_command->message_id);
+    if (status != ROBOT_MOTION_STATUS_OK)
+        return status;
+
+    body = data + ROBOT_MOTION_HEADER_SIZE;
+    out_command->command_id = read_u32_le(body);
+    out_command->actuator_id = body[4];
+    out_command->requested_state = body[5];
+    out_command->valid_for_ms = read_u16_le(body + 6U);
+    return (valid_peripheral_command(out_command) != 0U) ?
+           ROBOT_MOTION_STATUS_OK : ROBOT_MOTION_STATUS_BAD_RECORD;
+}
+
+RobotMotionStatus RobotControlLinkV1_EncodePeripheralStatus(
+    const RobotControlPeripheralStatus *status,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length)
+{
+    uint8_t *body;
+
+    if ((status == NULL) || (out_data == NULL) || (out_length == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    *out_length = 0U;
+    if (valid_peripheral_status(status) == 0U)
+        return ROBOT_MOTION_STATUS_BAD_RESULT;
+    if (out_capacity < (ROBOT_MOTION_HEADER_SIZE +
+                        ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE))
+        return ROBOT_MOTION_STATUS_BAD_LENGTH;
+
+    (void)memset(out_data, 0, ROBOT_MOTION_HEADER_SIZE +
+                            ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE);
+    write_header(out_data, ROBOT_CONTROL_TYPE_PERIPHERAL_STATUS,
+                 ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE, status->message_id);
+    body = out_data + ROBOT_MOTION_HEADER_SIZE;
+    write_u32_le(body, status->in_reply_to_message_id);
+    write_u32_le(body + 4U, status->command_id);
+    body[8] = status->actuator_id;
+    body[9] = status->requested_state;
+    body[10] = status->output_state;
+    body[11] = status->result;
+    write_u32_le(body + 12U, status->fault_flags);
+    *out_length = ROBOT_MOTION_HEADER_SIZE +
+                  ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE;
+    return ROBOT_MOTION_STATUS_OK;
+}
+
+RobotMotionStatus RobotControlLinkV1_DecodePeripheralStatus(
+    const uint8_t *data, size_t length,
+    RobotControlPeripheralStatus *out_status)
+{
+    RobotMotionStatus status;
+    const uint8_t *body;
+
+    if ((data == NULL) || (out_status == NULL))
+        return ROBOT_MOTION_STATUS_BAD_ARGUMENT;
+    (void)memset(out_status, 0, sizeof(*out_status));
+    status = validate_header(data, length,
+                             ROBOT_CONTROL_TYPE_PERIPHERAL_STATUS,
+                             ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE,
+                             &out_status->message_id);
+    if (status != ROBOT_MOTION_STATUS_OK)
+        return status;
+
+    body = data + ROBOT_MOTION_HEADER_SIZE;
+    out_status->in_reply_to_message_id = read_u32_le(body);
+    out_status->command_id = read_u32_le(body + 4U);
+    out_status->actuator_id = body[8];
+    out_status->requested_state = body[9];
+    out_status->output_state = body[10];
+    out_status->result = body[11];
+    out_status->fault_flags = read_u32_le(body + 12U);
+    return (valid_peripheral_status(out_status) != 0U) ?
+           ROBOT_MOTION_STATUS_OK : ROBOT_MOTION_STATUS_BAD_RECORD;
+}

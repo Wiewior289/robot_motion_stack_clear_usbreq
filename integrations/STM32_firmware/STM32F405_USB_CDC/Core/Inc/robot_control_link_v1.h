@@ -12,12 +12,16 @@ extern "C" {
 #define ROBOT_CONTROL_TYPE_MOTION_STATUS  0x03U
 #define ROBOT_CONTROL_TYPE_HEARTBEAT      0x10U
 #define ROBOT_CONTROL_TYPE_MOTION_COMMAND 0x11U
-#define ROBOT_CONTROL_TYPE_DRIVE_PRESET   0x14U
+#define ROBOT_CONTROL_TYPE_DRIVE_PRESET      0x14U
+#define ROBOT_CONTROL_TYPE_PERIPHERAL_COMMAND 0x12U
+#define ROBOT_CONTROL_TYPE_PERIPHERAL_STATUS  0x13U
 
 #define ROBOT_CONTROL_MOTION_COMMAND_BODY_SIZE 16U
 #define ROBOT_CONTROL_MOTION_STATUS_BODY_SIZE  20U
 #define ROBOT_CONTROL_HEARTBEAT_BODY_SIZE       8U
 #define ROBOT_CONTROL_DRIVE_PRESET_BODY_SIZE      8U
+#define ROBOT_CONTROL_PERIPHERAL_COMMAND_BODY_SIZE 8U
+#define ROBOT_CONTROL_PERIPHERAL_STATUS_BODY_SIZE 16U
 
 #define ROBOT_CONTROL_COMMAND_SET_MOTION 0x01U
 #define ROBOT_CONTROL_COMMAND_STOP       0x02U
@@ -32,6 +36,23 @@ extern "C" {
 #define ROBOT_CONTROL_INTERNAL_PRESET_BACKWARD   0x82U
 #define ROBOT_CONTROL_INTERNAL_PRESET_TURN_LEFT  0x83U
 #define ROBOT_CONTROL_INTERNAL_PRESET_TURN_RIGHT 0x84U
+
+#define ROBOT_CONTROL_ACTUATOR_MAIN_BRUSH       0x01U
+#define ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_LEFT  0x02U
+#define ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_RIGHT 0x03U
+#define ROBOT_CONTROL_ACTUATOR_VACUUM           0x04U
+
+#define ROBOT_CONTROL_ACTUATOR_OFF 0x00U
+#define ROBOT_CONTROL_ACTUATOR_ON  0x01U
+#define ROBOT_CONTROL_ACTUATOR_UNKNOWN 0xFFU
+
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_NONE               0x00U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_ACCEPTED           0x01U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_BAD_STATE 0x02U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_RANGE     0x03U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_EXPIRED   0x04U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_INTERLOCK 0x05U
+#define ROBOT_CONTROL_PERIPHERAL_RESULT_FAILED             0x06U
 
 #define ROBOT_CONTROL_COMMAND_RESULT_NONE                 0x00U
 #define ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED             0x01U
@@ -88,6 +109,27 @@ typedef struct
     uint16_t valid_for_ms;
 } RobotControlDrivePreset;
 
+typedef struct
+{
+    uint32_t message_id;
+    uint32_t command_id;
+    uint8_t actuator_id;
+    uint8_t requested_state;
+    uint16_t valid_for_ms;
+} RobotControlPeripheralCommand;
+
+typedef struct
+{
+    uint32_t message_id;
+    uint32_t in_reply_to_message_id;
+    uint32_t command_id;
+    uint8_t actuator_id;
+    uint8_t requested_state;
+    uint8_t output_state;
+    uint8_t result;
+    uint32_t fault_flags;
+} RobotControlPeripheralStatus;
+
 RobotMotionStatus RobotControlLinkV1_EncodeMotionCommand(
     const RobotControlMotionCommand *command,
     uint8_t *out_data, size_t out_capacity, size_t *out_length);
@@ -111,6 +153,19 @@ RobotMotionStatus RobotControlLinkV1_EncodeDrivePreset(
     uint8_t *out_data, size_t out_capacity, size_t *out_length);
 RobotMotionStatus RobotControlLinkV1_DecodeDrivePreset(
     const uint8_t *data, size_t length, RobotControlDrivePreset *out_preset);
+
+RobotMotionStatus RobotControlLinkV1_EncodePeripheralCommand(
+    const RobotControlPeripheralCommand *command,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length);
+RobotMotionStatus RobotControlLinkV1_DecodePeripheralCommand(
+    const uint8_t *data, size_t length,
+    RobotControlPeripheralCommand *out_command);
+RobotMotionStatus RobotControlLinkV1_EncodePeripheralStatus(
+    const RobotControlPeripheralStatus *status,
+    uint8_t *out_data, size_t out_capacity, size_t *out_length);
+RobotMotionStatus RobotControlLinkV1_DecodePeripheralStatus(
+    const uint8_t *data, size_t length,
+    RobotControlPeripheralStatus *out_status);
 
 #ifdef __cplusplus
 }

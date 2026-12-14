@@ -11,6 +11,8 @@ public final class RobotControlLinkV1 {
     public static final int TYPE_HEARTBEAT = 0x10;
     public static final int TYPE_MOTION_COMMAND = 0x11;
     public static final int TYPE_DRIVE_PRESET = 0x14;
+    public static final int TYPE_PERIPHERAL_COMMAND = 0x12;
+    public static final int TYPE_PERIPHERAL_STATUS = 0x13;
 
     public static final int COMMAND_SET_MOTION = 0x01;
     public static final int COMMAND_STOP = 0x02;
@@ -35,11 +37,28 @@ public final class RobotControlLinkV1 {
     private static final int MOTION_STATUS_BODY_SIZE = 20;
     private static final int HEARTBEAT_BODY_SIZE = 8;
     private static final int DRIVE_PRESET_BODY_SIZE = 8;
+    private static final int PERIPHERAL_COMMAND_BODY_SIZE = 8;
+    private static final int PERIPHERAL_STATUS_BODY_SIZE = 16;
 
     public static final int DRIVE_PRESET_FORWARD = 0x01;
     public static final int DRIVE_PRESET_BACKWARD = 0x02;
     public static final int DRIVE_PRESET_TURN_LEFT = 0x03;
     public static final int DRIVE_PRESET_TURN_RIGHT = 0x04;
+
+    public static final int ACTUATOR_MAIN_BRUSH = 0x01;
+    public static final int ACTUATOR_SIDE_BRUSH_LEFT = 0x02;
+    public static final int ACTUATOR_SIDE_BRUSH_RIGHT = 0x03;
+    public static final int ACTUATOR_VACUUM = 0x04;
+    public static final int ACTUATOR_OFF = 0x00;
+    public static final int ACTUATOR_ON = 0x01;
+    public static final int ACTUATOR_UNKNOWN = 0xFF;
+
+    public static final int PERIPHERAL_RESULT_ACCEPTED = 0x01;
+    public static final int PERIPHERAL_RESULT_REJECTED_BAD_STATE = 0x02;
+    public static final int PERIPHERAL_RESULT_REJECTED_RANGE = 0x03;
+    public static final int PERIPHERAL_RESULT_REJECTED_EXPIRED = 0x04;
+    public static final int PERIPHERAL_RESULT_REJECTED_INTERLOCK = 0x05;
+    public static final int PERIPHERAL_RESULT_FAILED = 0x06;
 
     private RobotControlLinkV1() { }
 
@@ -156,6 +175,138 @@ public final class RobotControlLinkV1 {
         }
         if (preset.validForMs == 0) {
             throw new IllegalArgumentException("DRIVE_PRESET requires nonzero VALID_FOR_MS");
+        }
+    }
+
+    public static final class PeripheralCommand {
+        public final int messageId;
+        public final int commandId;
+        public final int actuatorId;
+        public final int requestedState;
+        public final int validForMs;
+
+        public PeripheralCommand(int messageId, int commandId, int actuatorId,
+                                 int requestedState, int validForMs) {
+            this.messageId = messageId;
+            this.commandId = commandId;
+            this.actuatorId = actuatorId;
+            this.requestedState = requestedState;
+            this.validForMs = validForMs;
+        }
+    }
+
+    public static final class PeripheralStatus {
+        public final int messageId;
+        public final int inReplyToMessageId;
+        public final int commandId;
+        public final int actuatorId;
+        public final int requestedState;
+        public final int outputState;
+        public final int result;
+        public final int faultFlags;
+
+        public PeripheralStatus(int messageId, int inReplyToMessageId,
+                                int commandId, int actuatorId,
+                                int requestedState, int outputState,
+                                int result, int faultFlags) {
+            this.messageId = messageId;
+            this.inReplyToMessageId = inReplyToMessageId;
+            this.commandId = commandId;
+            this.actuatorId = actuatorId;
+            this.requestedState = requestedState;
+            this.outputState = outputState;
+            this.result = result;
+            this.faultFlags = faultFlags;
+        }
+    }
+
+    public static byte[] encodePeripheralCommand(PeripheralCommand command) {
+        if (command == null) throw new IllegalArgumentException("command == null");
+        validatePeripheralCommand(command);
+        byte[] out = new byte[HEADER_SIZE + PERIPHERAL_COMMAND_BODY_SIZE];
+        writeHeader(out, TYPE_PERIPHERAL_COMMAND,
+                PERIPHERAL_COMMAND_BODY_SIZE, command.messageId);
+        int p = HEADER_SIZE;
+        putU32(out, p, command.commandId); p += 4;
+        putU8(out, p, command.actuatorId); p += 1;
+        putU8(out, p, command.requestedState); p += 1;
+        putU16(out, p, command.validForMs);
+        return out;
+    }
+
+    public static PeripheralCommand decodePeripheralCommand(byte[] payload) {
+        requireHeader(payload, TYPE_PERIPHERAL_COMMAND, PERIPHERAL_COMMAND_BODY_SIZE);
+        int p = HEADER_SIZE;
+        PeripheralCommand command = new PeripheralCommand(
+                readU32(payload, 8), readU32(payload, p),
+                readU8(payload, p + 4), readU8(payload, p + 5),
+                readU16(payload, p + 6));
+        validatePeripheralCommand(command);
+        return command;
+    }
+
+    public static byte[] encodePeripheralStatus(PeripheralStatus status) {
+        if (status == null) throw new IllegalArgumentException("status == null");
+        validatePeripheralStatus(status);
+        byte[] out = new byte[HEADER_SIZE + PERIPHERAL_STATUS_BODY_SIZE];
+        writeHeader(out, TYPE_PERIPHERAL_STATUS,
+                PERIPHERAL_STATUS_BODY_SIZE, status.messageId);
+        int p = HEADER_SIZE;
+        putU32(out, p, status.inReplyToMessageId); p += 4;
+        putU32(out, p, status.commandId); p += 4;
+        putU8(out, p, status.actuatorId); p += 1;
+        putU8(out, p, status.requestedState); p += 1;
+        putU8(out, p, status.outputState); p += 1;
+        putU8(out, p, status.result); p += 1;
+        putU32(out, p, status.faultFlags);
+        return out;
+    }
+
+    public static PeripheralStatus decodePeripheralStatus(byte[] payload) {
+        requireHeader(payload, TYPE_PERIPHERAL_STATUS, PERIPHERAL_STATUS_BODY_SIZE);
+        int p = HEADER_SIZE;
+        PeripheralStatus status = new PeripheralStatus(
+                readU32(payload, 8), readU32(payload, p), readU32(payload, p + 4),
+                readU8(payload, p + 8), readU8(payload, p + 9),
+                readU8(payload, p + 10), readU8(payload, p + 11),
+                readU32(payload, p + 12));
+        validatePeripheralStatus(status);
+        return status;
+    }
+
+    private static void validatePeripheralCommand(PeripheralCommand command) {
+        checkU8(command.actuatorId, "ACTUATOR_ID");
+        checkU8(command.requestedState, "REQUESTED_STATE");
+        checkU16(command.validForMs, "VALID_FOR_MS");
+        if (command.commandId == 0 ||
+                command.actuatorId < ACTUATOR_MAIN_BRUSH ||
+                command.actuatorId > ACTUATOR_VACUUM ||
+                command.requestedState > ACTUATOR_ON) {
+            throw new IllegalArgumentException("Invalid PERIPHERAL_COMMAND fields");
+        }
+        if (command.requestedState == ACTUATOR_OFF && command.validForMs != 0) {
+            throw new IllegalArgumentException("OFF requires VALID_FOR_MS=0");
+        }
+        if (command.requestedState == ACTUATOR_ON && command.validForMs == 0) {
+            throw new IllegalArgumentException("ON requires nonzero VALID_FOR_MS");
+        }
+    }
+
+    private static void validatePeripheralStatus(PeripheralStatus status) {
+        checkU8(status.actuatorId, "ACTUATOR_ID");
+        checkU8(status.requestedState, "REQUESTED_STATE");
+        checkU8(status.outputState, "OUTPUT_STATE");
+        checkU8(status.result, "RESULT");
+        if (status.commandId == 0 ||
+                status.actuatorId < ACTUATOR_MAIN_BRUSH ||
+                status.actuatorId > ACTUATOR_VACUUM ||
+                status.requestedState > ACTUATOR_ON ||
+                (status.outputState != ACTUATOR_OFF &&
+                 status.outputState != ACTUATOR_ON &&
+                 status.outputState != ACTUATOR_UNKNOWN) ||
+                status.result < PERIPHERAL_RESULT_ACCEPTED ||
+                status.result > PERIPHERAL_RESULT_FAILED) {
+            throw new IllegalArgumentException("Invalid PERIPHERAL_STATUS fields");
         }
     }
 

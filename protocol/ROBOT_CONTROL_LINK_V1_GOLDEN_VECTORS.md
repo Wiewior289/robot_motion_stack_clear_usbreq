@@ -80,3 +80,35 @@ All multibyte values are little-endian. The common application header is 12 byte
 ```
 
 These fixtures are literal references. Do not regenerate them from the codecs under test.
+
+
+## PERIPHERAL_COMMAND / VACUUM ON
+
+- MESSAGE_ID: 0x11223344
+- COMMAND_ID: 0x55667788
+- ACTUATOR_ID: VACUUM (0x04)
+- REQUESTED_STATE: ON (0x01)
+- VALID_FOR_MS: 1000
+- Total length: 20 bytes
+
+```
+01 12 00 00 08 00 00 00 44 33 22 11
+88 77 66 55 04 01 E8 03
+```
+
+## PERIPHERAL_STATUS / VACUUM ON accepted, output unknown
+
+- MESSAGE_ID: 0x55667788
+- IN_REPLY_TO_MESSAGE_ID: 0x11223344
+- COMMAND_ID: 0x55667788
+- ACTUATOR_ID: VACUUM
+- REQUESTED_STATE: ON
+- OUTPUT_STATE: UNKNOWN (0xFF)
+- RESULT: REJECTED_BAD_STATE
+- FAULT_FLAGS: zero
+- Total length: 28 bytes
+
+```
+01 13 00 00 10 00 00 00 88 77 66 55
+44 33 22 11 88 77 66 55 04 01 FF 02 00 00 00 00
+```

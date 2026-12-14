@@ -14,10 +14,14 @@ A modular Android + STM32 motion-control workspace. The repository keeps indepen
 
 The existing USB and STM32 implementations are preserved as integrations. The IMU capture
 profile is limited to uncalibrated accelerometer/gyroscope channels and the game rotation
-vector. CZAR V1 remains the frozen transport envelope; ROBOT MOTION payload V1 now defines
-the independent application messages carried inside it. The payload contract is frozen. Its pure-Java codec and independent C codec are implemented;
-end-to-end transport/application integration remains pending. No motor-control safety logic
-is claimed to be implemented.
+vector. CZAR V1 remains the frozen transport envelope; ROBOT MOTION payload V1 defines the
+independent application messages carried inside it. Its pure-Java codec and independent C
+codec are implemented. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path has been built,
+flashed and verified on the physical board (2026-12-14); see
+`docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
+pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
+exists, but the motion controller, platform adapter, motor actuation and local motor-safety
+behavior are not yet integrated or commissioned.
 
 ## Android build
 

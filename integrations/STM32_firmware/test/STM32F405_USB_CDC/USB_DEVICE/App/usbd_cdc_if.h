@@ -113,7 +113,11 @@ extern USBD_CDC_ItfTypeDef USBD_Interface_fops_FS;
 uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len);
 
 /* USER CODE BEGIN EXPORTED_FUNCTIONS */
-
+uint16_t CDC_Read(uint8_t *data, uint16_t max_len);
+uint8_t CDC_ReadByte(uint8_t *data);
+uint8_t CDC_TxReady(void);
+uint8_t CDC_TakeRxOverflow(void);
+void CDC_GetRxStats(CDC_RxStats_t *stats);
 /* USER CODE END EXPORTED_FUNCTIONS */
 
 /**

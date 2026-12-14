@@ -34,6 +34,9 @@ typedef struct
     uint8_t heartbeat_seen;
 
     uint8_t motion_controller_ready;
+    uint8_t motion_state;
+    uint32_t active_command_id;
+    uint32_t motion_fault_flags;
     RobotControlQueuedCommand stop_slot;
     RobotControlQueuedCommand set_motion_slot;
 
@@ -52,6 +55,11 @@ void RobotControlDispatcher_ResetSession(RobotControlDispatcher *dispatcher,
                                          uint32_t session_id);
 void RobotControlDispatcher_SetMotionControllerReady(
     RobotControlDispatcher *dispatcher, uint8_t ready);
+void RobotControlDispatcher_SetMotionStatus(
+    RobotControlDispatcher *dispatcher,
+    uint8_t motion_state,
+    uint32_t active_command_id,
+    uint32_t fault_flags);
 
 /*
  * Returns 1 when the configured timeout has elapsed or no valid heartbeat

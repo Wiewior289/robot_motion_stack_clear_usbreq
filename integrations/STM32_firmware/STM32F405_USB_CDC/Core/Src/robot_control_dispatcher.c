@@ -70,6 +70,20 @@ void RobotControlDispatcher_ResetSession(RobotControlDispatcher *dispatcher,
     dispatcher->motion_controller_ready = controller_ready;
 }
 
+void RobotControlDispatcher_SetMotionStatus(
+    RobotControlDispatcher *dispatcher,
+    uint8_t motion_state,
+    uint32_t active_command_id,
+    uint32_t fault_flags)
+{
+    if (dispatcher == NULL)
+        return;
+
+    dispatcher->motion_state = motion_state;
+    dispatcher->active_command_id = active_command_id;
+    dispatcher->motion_fault_flags = fault_flags;
+}
+
 void RobotControlDispatcher_SetMotionControllerReady(
     RobotControlDispatcher *dispatcher, uint8_t ready)
 {
@@ -140,7 +154,8 @@ uint8_t RobotControlDispatcher_TakeNextCommand(
     return 0U;
 }
 
-static RobotMotionStatus encode_status(uint32_t response_message_id,
+static RobotMotionStatus encode_status(const RobotControlDispatcher *dispatcher,
+                                       uint32_t response_message_id,
                                        uint32_t request_message_id,
                                        uint32_t command_id,
                                        uint8_t command_result,
@@ -155,7 +170,13 @@ static RobotMotionStatus encode_status(uint32_t response_message_id,
     status.in_reply_to_message_id = request_message_id;
     status.command_id = command_id;
     status.command_result = command_result;
-    status.motion_state = ROBOT_CONTROL_STATE_SAFE_STANDBY;
+    status.motion_state = (dispatcher != NULL) ?
+        dispatcher->motion_state : ROBOT_CONTROL_STATE_SAFE_STANDBY;
+    if (dispatcher != NULL)
+    {
+        status.active_command_id = dispatcher->active_command_id;
+        status.fault_flags = dispatcher->motion_fault_flags;
+    }
 
     return RobotControlLinkV1_EncodeMotionStatus(
         &status, out_payload, out_capacity, out_length);
@@ -221,7 +242,7 @@ RobotMotionStatus RobotControlDispatcher_Process(
             dispatcher->heartbeat_seen = 1U;
         }
 
-        return encode_status(response_message_id, heartbeat.message_id, 0U,
+        return encode_status(dispatcher, response_message_id, heartbeat.message_id, 0U,
                              ROBOT_CONTROL_COMMAND_RESULT_NONE,
                              out_payload, out_capacity, out_length);
     }
@@ -284,7 +305,7 @@ RobotMotionStatus RobotControlDispatcher_Process(
                     command_result = ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE;
                 }
 
-                return encode_status(response_message_id, command.message_id,
+                return encode_status(dispatcher, response_message_id, command.message_id,
                                      command.command_id, command_result,
                                      out_payload, out_capacity, out_length);
             }
@@ -292,7 +313,7 @@ RobotMotionStatus RobotControlDispatcher_Process(
             if (command_is_newer(command.command_id,
                                  dispatcher->last_command_id) == 0U)
             {
-                return encode_status(response_message_id, command.message_id,
+                return encode_status(dispatcher, response_message_id, command.message_id,
                                      command.command_id,
                                      ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE,
                                      out_payload, out_capacity, out_length);
@@ -334,7 +355,7 @@ RobotMotionStatus RobotControlDispatcher_Process(
         dispatcher->last_command_result = command_result;
         dispatcher->last_command_valid = 1U;
 
-        return encode_status(response_message_id, command.message_id,
+        return encode_status(dispatcher, response_message_id, command.message_id,
                              command.command_id, command_result,
                              out_payload, out_capacity, out_length);
     }

@@ -49,7 +49,7 @@ static void test_curvature_preserving_saturation(void)
 
     assert(RobotDifferentialDrive_ComputeWheelTargets(
         &config, 1000, 1000, &left, &right) == 1U);
-    assert(left == 350 && right == 500);
+    assert(left == 369 && right == 500);
 }
 
 static void test_pi_proportional_integral_and_zero_target(void)

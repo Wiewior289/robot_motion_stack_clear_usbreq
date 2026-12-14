@@ -281,6 +281,28 @@ static void test_uncommissioned_profile_blocks_arm(void)
     assert(dispatcher.motion_controller_ready == 0U);
 }
 
+static void test_zeroed_profile_initializes_but_cannot_arm(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    RobotMotionControllerConfig config = {
+        0U, 0U, 0U, 0, 0, 0, 0, 0
+    };
+
+    memset(&fake, 0, sizeof(fake));
+    fake.feedback.feedback_valid = 1U;
+    fake.feedback.platform_ready = 0U;
+    fake.feedback.interlocks_ok = 0U;
+    fake.feedback.stopped = 1U;
+    RobotControlDispatcher_Init(&dispatcher);
+    assert(RobotMotionController_Init(
+        &controller, &dispatcher, &fake_ops, &fake, &config) == 1U);
+    assert(RobotMotionController_Arm(&controller, 1000U) == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+    assert(dispatcher.motion_state == ROBOT_CONTROL_STATE_SAFE_STANDBY);
+}
+
 static void test_platform_failure_latches_fault(void)
 {
     RobotMotionController controller;
@@ -308,6 +330,7 @@ int main(void)
     test_fault_latches_and_blocks_rearm();
     test_drive_presets_resolve_from_stm32_profile();
     test_uncommissioned_profile_blocks_arm();
+    test_zeroed_profile_initializes_but_cannot_arm();
     test_platform_failure_latches_fault();
     puts("ROBOT MOTION controller tests: PASS");
     return 0;

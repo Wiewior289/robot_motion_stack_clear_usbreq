@@ -251,6 +251,24 @@ static void test_drive_preset_enters_bounded_motion_slot(void)
     assert(queued.command.angular_velocity_mrad_s == 0);
 }
 
+static void test_motion_status_snapshot(void)
+{
+    RobotControlDispatcher dispatcher;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+    RobotControlMotionStatus status;
+
+    RobotControlDispatcher_Init(&dispatcher);
+    RobotControlDispatcher_SetMotionStatus(
+        &dispatcher, ROBOT_CONTROL_STATE_STOPPING, 0x12345678U, 0x00000020U);
+
+    length = encode_heartbeat(payload, 1U, 1U);
+    status = dispatch(&dispatcher, 0xABU, 100U, payload, length, 2U);
+    assert(status.motion_state == ROBOT_CONTROL_STATE_STOPPING);
+    assert(status.active_command_id == 0x12345678U);
+    assert(status.fault_flags == 0x00000020U);
+}
+
 static void test_stop_idempotency_and_controller_gate(void)
 {
     RobotControlDispatcher dispatcher;
@@ -311,6 +329,7 @@ int main(void)
     test_heartbeat_watchdog_and_session_reset();
     test_command_queue_priority_latest_wins_and_lease();
     test_drive_preset_enters_bounded_motion_slot();
+    test_motion_status_snapshot();
     test_stop_idempotency_and_controller_gate();
     puts("ROBOT CONTROL dispatcher tests: PASS");
     return 0;

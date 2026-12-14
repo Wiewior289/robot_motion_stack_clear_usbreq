@@ -61,6 +61,9 @@ static uint8_t begin_stop(RobotMotionController *controller,
     controller->state_after_stop = final_state;
     controller->stop_request_active = 1U;
     controller->state = ROBOT_MOTION_CONTROLLER_STOPPING;
+    RobotControlDispatcher_SetMotionStatus(
+        controller->dispatcher, (uint8_t)controller->state,
+        controller->active_command_id, controller->fault_flags);
     return 1U;
 }
 
@@ -75,11 +78,8 @@ uint8_t RobotMotionController_Init(
         (config == NULL) || (platform->read_feedback == NULL) ||
         (platform->apply_body_velocity == NULL) ||
         (platform->request_stop == NULL) ||
-        (config->link_watchdog_timeout_us == 0U) ||
-        (config->stop_timeout_us == 0U) ||
-        (config->max_command_valid_for_ms == 0U) ||
-        (config->max_abs_linear_velocity_mm_s <= 0) ||
-        (config->max_abs_angular_velocity_mrad_s <= 0))
+        (config->max_abs_linear_velocity_mm_s < 0) ||
+        (config->max_abs_angular_velocity_mrad_s < 0))
         return 0U;
 
     (void)memset(controller, 0, sizeof(*controller));
@@ -91,6 +91,8 @@ uint8_t RobotMotionController_Init(
     controller->state_after_stop = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
     controller->initialized = 1U;
     RobotControlDispatcher_SetMotionControllerReady(dispatcher, 0U);
+    RobotControlDispatcher_SetMotionStatus(
+        dispatcher, ROBOT_CONTROL_STATE_SAFE_STANDBY, 0U, 0U);
     return 1U;
 }
 
@@ -102,7 +104,12 @@ uint8_t RobotMotionController_Arm(
         (controller->stop_request_active != 0U))
         return 0U;
 
-    if ((controller->config.preset_forward_velocity_mm_s <= 0) ||
+    if ((controller->config.link_watchdog_timeout_us == 0U) ||
+        (controller->config.stop_timeout_us == 0U) ||
+        (controller->config.max_command_valid_for_ms == 0U) ||
+        (controller->config.max_abs_linear_velocity_mm_s <= 0) ||
+        (controller->config.max_abs_angular_velocity_mrad_s <= 0) ||
+        (controller->config.preset_forward_velocity_mm_s <= 0) ||
         (controller->config.preset_reverse_velocity_mm_s <= 0) ||
         (controller->config.preset_turn_rate_mrad_s <= 0) ||
         (controller->config.preset_forward_velocity_mm_s >
@@ -129,6 +136,9 @@ uint8_t RobotMotionController_Arm(
     controller->state = ROBOT_MOTION_CONTROLLER_READY;
     controller->stop_reason = ROBOT_MOTION_STOP_NONE;
     RobotControlDispatcher_SetMotionControllerReady(controller->dispatcher, 1U);
+    RobotControlDispatcher_SetMotionStatus(
+        controller->dispatcher, (uint8_t)controller->state,
+        controller->active_command_id, controller->fault_flags);
     return 1U;
 }
 
@@ -150,6 +160,10 @@ void RobotMotionController_Disarm(
     {
         controller->state = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
     }
+
+    RobotControlDispatcher_SetMotionStatus(
+        controller->dispatcher, (uint8_t)controller->state,
+        controller->active_command_id, controller->fault_flags);
 }
 
 static uint8_t resolve_command_velocity(
@@ -259,6 +273,9 @@ static void process_command(RobotMotionController *controller,
     controller->active_command_id = queued.command.command_id;
     controller->state = ROBOT_MOTION_CONTROLLER_MOVING;
     controller->stop_reason = ROBOT_MOTION_STOP_NONE;
+    RobotControlDispatcher_SetMotionStatus(
+        controller->dispatcher, (uint8_t)controller->state,
+        controller->active_command_id, controller->fault_flags);
 }
 
 void RobotMotionController_Step(
@@ -296,6 +313,9 @@ void RobotMotionController_Step(
                 RobotControlDispatcher_SetMotionControllerReady(
                     controller->dispatcher, 0U);
             }
+            RobotControlDispatcher_SetMotionStatus(
+                controller->dispatcher, (uint8_t)controller->state,
+                controller->active_command_id, controller->fault_flags);
             return;
         }
 

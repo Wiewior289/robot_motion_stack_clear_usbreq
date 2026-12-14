@@ -22,7 +22,7 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-
+#include "stm32f4xx_hal.h"
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -418,6 +418,100 @@ static void RX_Buffer_Write(uint8_t *data, uint32_t len)
         rx_head = next;
     }
 }
+
+
+uint16_t CDC_Read(uint8_t *data, uint16_t max_len)
+{
+    uint16_t count = 0U;
+    uint16_t head;
+
+    if ((data == NULL) || (max_len == 0U))
+    {
+        return 0U;
+    }
+
+    /* Snapshot the producer index; unread bytes added later stay for next call. */
+    head = rx_head;
+
+    while ((rx_tail != head) && (count < max_len))
+    {
+        data[count] = rx_buffer[rx_tail];
+        rx_tail = (rx_tail + 1U) & RX_BUFFER_MASK;
+        count++;
+    }
+
+    return count;
+}
+
+uint8_t CDC_ReadByte(uint8_t *data)
+{
+    return (CDC_Read(data, 1U) == 1U) ? 1U : 0U;
+}
+
+uint8_t CDC_TxReady(void)
+{
+    USBD_CDC_HandleTypeDef *hcdc;
+
+    if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED)
+    {
+        return 0U;
+    }
+
+    hcdc = (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassData;
+    if (hcdc == NULL)
+    {
+        return 0U;
+    }
+
+    return (hcdc->TxState == 0U) ? 1U : 0U;
+}
+
+/*
+ * Atomically flush an ambiguous RX stream after byte loss and acknowledge
+ * the overflow event. Bytes received after return belong to a new stream.
+ */
+uint8_t CDC_TakeRxOverflow(void)
+{
+    uint32_t primask = __get_PRIMASK();
+    uint8_t overflow;
+
+    __disable_irq();
+    overflow = rx_overflow_latched;
+    if (overflow != 0U)
+    {
+        rx_head = 0U;
+        rx_tail = 0U;
+        rx_overflow_latched = 0U;
+    }
+
+    if (primask == 0U)
+    {
+        __enable_irq();
+    }
+
+    return overflow;
+}
+
+void CDC_GetRxStats(CDC_RxStats_t *stats)
+{
+    uint32_t primask;
+
+    if (stats == NULL)
+    {
+        return;
+    }
+
+    primask = __get_PRIMASK();
+    __disable_irq();
+    stats->rx_lost_bytes = rx_lost_bytes;
+    stats->rx_overflow_events = rx_overflow_events;
+
+    if (primask == 0U)
+    {
+        __enable_irq();
+    }
+}
+
 
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 

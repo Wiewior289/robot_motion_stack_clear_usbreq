@@ -1,0 +1,567 @@
+#include "robot_motion_bench.h"
+#include "robot_motion_result_v2.h"
+#include "robot_control_dispatcher.h"
+
+#include <string.h>
+
+
+static uint8_t event_led_action_v1(uint16_t event_type)
+{
+    if (event_type == ROBOT_MOTION_EVENT_IMPACT) return ROBOT_MOTION_LED_SINGLE_PULSE;
+    if (event_type == ROBOT_MOTION_EVENT_LIFT_Z) return ROBOT_MOTION_LED_DOUBLE_PULSE;
+    return ROBOT_MOTION_LED_NONE;
+}
+
+static uint8_t event_led_action_v2(uint16_t event_type, uint8_t axis_id)
+{
+    uint8_t axis = (axis_id > ROBOT_MOTION_V2_AXIS_Z) ?
+                   (uint8_t)(axis_id - 3U) : axis_id;
+    if (event_type == ROBOT_MOTION_V2_EVENT_IMPACT) return ROBOT_MOTION_V2_LED_SINGLE;
+    if ((event_type == ROBOT_MOTION_V2_EVENT_AXIS_DEVIATION) ||
+        (event_type == ROBOT_MOTION_V2_EVENT_TILT))
+    {
+        if (axis == ROBOT_MOTION_V2_AXIS_X) return ROBOT_MOTION_V2_LED_SINGLE;
+        if (axis == ROBOT_MOTION_V2_AXIS_Y) return ROBOT_MOTION_V2_LED_DOUBLE;
+        if (axis == ROBOT_MOTION_V2_AXIS_Z) return ROBOT_MOTION_V2_LED_TRIPLE;
+    }
+    return ROBOT_MOTION_V2_LED_NONE;
+}
+
+static uint8_t is_accelerometer(uint16_t sensor_id)
+{
+    return ((sensor_id == ROBOT_MOTION_SENSOR_ACCELEROMETER_UNCALIBRATED) ||
+            (sensor_id == ROBOT_MOTION_SENSOR_ACCELEROMETER)) ? 1U : 0U;
+}
+
+static uint8_t detect_batch(RobotMotionBench *bench,
+                            const RobotMotionImuBatch *batch,
+                            uint32_t duration_us,
+                            RobotMotionResult *result)
+{
+    uint16_t i;
+    uint8_t event_found = 0U;
+    const RobotMotionImuRecord *trigger = NULL;
+
+    (void)memset(result, 0, sizeof(*result));
+    result->in_reply_to_message_id = batch->message_id;
+    result->detector_id = ROBOT_MOTION_DETECTOR_BENCH_THRESHOLD_V1;
+    result->event_type = ROBOT_MOTION_EVENT_NONE;
+    result->analysis_duration_us = duration_us;
+    result->records_received = batch->record_count;
+
+    for (i = 0U; i < batch->record_count; i++)
+    {
+        const RobotMotionImuRecord *record = &batch->records[i];
+        float x;
+        float y;
+        float z;
+        float magnitude_squared;
+        int8_t direction = 0;
+
+        if ((is_accelerometer(record->sensor_id) == 0U) ||
+            (record->has_nonfinite_value != 0U) ||
+            (record->value_count < 3U))
+        {
+            result->records_rejected++;
+            continue;
+        }
+
+        x = record->values[0];
+        y = record->values[1];
+        z = record->values[2];
+        magnitude_squared = (x * x) + (y * y) + (z * z);
+        result->records_used++;
+
+        if ((magnitude_squared >=
+             (ROBOT_MOTION_BENCH_IMPACT_MAGNITUDE_MPS2 *
+              ROBOT_MOTION_BENCH_IMPACT_MAGNITUDE_MPS2)) &&
+            (bench->impact_latched == 0U) &&
+            (record->event_timestamp_ns != 0U))
+        {
+            result->event_type = ROBOT_MOTION_EVENT_IMPACT;
+            trigger = record;
+            event_found = 1U;
+        }
+
+        if (magnitude_squared <=
+            (ROBOT_MOTION_BENCH_IMPACT_REARM_MPS2 *
+             ROBOT_MOTION_BENCH_IMPACT_REARM_MPS2))
+        {
+            bench->impact_latched = 0U;
+        }
+        else if (event_found != 0U)
+        {
+            bench->impact_latched = 1U;
+        }
+
+        if (z >= ROBOT_MOTION_BENCH_LIFT_Z_THRESHOLD_MPS2)
+            direction = 1;
+        else if (z <= -ROBOT_MOTION_BENCH_LIFT_Z_THRESHOLD_MPS2)
+            direction = -1;
+
+        if (direction == 0)
+        {
+            if (z < ROBOT_MOTION_BENCH_LIFT_Z_REARM_MPS2 &&
+                z > -ROBOT_MOTION_BENCH_LIFT_Z_REARM_MPS2)
+            {
+                bench->lift_since_ns = 0U;
+                bench->lift_direction = 0;
+                bench->lift_latched = 0U;
+            }
+        }
+        else if (bench->lift_latched == 0U)
+        {
+            if ((bench->lift_direction != direction) ||
+                (bench->lift_since_ns == 0U))
+            {
+                bench->lift_direction = direction;
+                bench->lift_since_ns = record->event_timestamp_ns;
+            }
+            else if ((event_found == 0U) &&
+                     (record->event_timestamp_ns >= bench->lift_since_ns) &&
+                     ((record->event_timestamp_ns - bench->lift_since_ns) >=
+                      ROBOT_MOTION_BENCH_LIFT_PERSISTENCE_NS) &&
+                     (record->event_timestamp_ns != 0U))
+            {
+                result->event_type = ROBOT_MOTION_EVENT_LIFT_Z;
+                trigger = record;
+                event_found = 1U;
+                bench->lift_latched = 1U;
+            }
+        }
+    }
+
+    result->records_rejected = (uint16_t)(result->records_received -
+                                          result->records_used);
+    result->result_flags = ROBOT_MOTION_RESULT_FLAG_DECISION_VALID;
+
+    if (event_found != 0U)
+    {
+        if (trigger != NULL)
+        {
+            result->event_id = bench->next_event_id;
+            bench->next_event_id++;
+            if (bench->next_event_id == 0U)
+                bench->next_event_id = 1U;
+            result->trigger_sensor_id = trigger->sensor_id;
+            result->trigger_sample_sequence = trigger->sample_sequence;
+            result->trigger_event_timestamp_ns = trigger->event_timestamp_ns;
+            bench->detector_events++;
+        }
+        else
+        {
+            result->event_type = ROBOT_MOTION_EVENT_NONE;
+        }
+    }
+
+    return 1U;
+}
+
+void RobotMotionBench_Init(RobotMotionBench *bench)
+{
+    if (bench == NULL)
+        return;
+    (void)memset(bench, 0, sizeof(*bench));
+    bench->next_message_id = 1U;
+    bench->next_event_id = 1U;
+    RobotMotionConfig_Defaults(&bench->config);
+    RobotMotionDetectorV2_Init(&bench->adaptive_detector);
+    RobotControlDispatcher_Init(&bench->control_dispatcher);
+}
+
+uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
+                                const CzarRequest *request,
+                                uint32_t rx_timestamp_us)
+{
+    if ((bench == NULL) || (request == NULL))
+        return 0U;
+    if (bench->occupied != 0U)
+    {
+        bench->rejected_busy_requests++;
+        return 0U;
+    }
+
+    /*
+     * A new CZAR session denotes a new USB application connection. Temporary
+     * tuning parameters must not leak into the next test session.
+     */
+    if ((bench->config_session_id != 0U) &&
+        (bench->config_session_id != request->session_id))
+    {
+        RobotMotionConfig_Defaults(&bench->config);
+        RobotControlDispatcher_ResetSession(&bench->control_dispatcher,
+                                            request->session_id);
+        bench->config_updates = 0U;
+        bench->config_rejections = 0U;
+        bench->config_active = 0U;
+        bench->v2_batches_since_diagnostic = 0U;
+        RobotMotionDetectorV2_Reset(&bench->adaptive_detector);
+        bench->impact_latched = 0U;
+        bench->lift_latched = 0U;
+        bench->lift_since_ns = 0U;
+        bench->lift_direction = 0;
+    }
+    bench->config_session_id = request->session_id;
+    if ((request->payload_len > CZAR_MAX_PAYLOAD_SIZE) ||
+        ((request->status == CZAR_STATUS_OK) &&
+         ((request->payload == NULL) || (request->payload_len == 0U))))
+        return 0U;
+
+    bench->request = *request;
+    bench->request.payload = NULL;
+    bench->request_payload_len = 0U;
+    if ((request->status == CZAR_STATUS_OK) && (request->payload_len > 0U))
+    {
+        (void)memcpy(bench->request_payload, request->payload, request->payload_len);
+        bench->request.payload = bench->request_payload;
+        bench->request_payload_len = request->payload_len;
+    }
+    bench->rx_timestamp_us = rx_timestamp_us;
+    bench->response_payload_len = 0U;
+    bench->occupied = 1U;
+    bench->processed = 0U;
+    bench->accepted_requests++;
+    return 1U;
+}
+
+uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
+                                 RobotMotionBenchClockFn clock_fn,
+                                 RobotMotionBenchLedFn led_fn,
+                                 void *context,
+                                 RobotMotionBenchTraceFn trace_fn,
+                                 void *trace_context)
+{
+    RobotMotionStatus decode_status;
+    uint32_t detector_start;
+    uint32_t detector_end;
+    uint32_t response_message_id;
+    size_t encoded_length = 0U;
+
+    if ((bench == NULL) || (bench->occupied == 0U) ||
+        (bench->processed != 0U) || (clock_fn == NULL))
+        return 0U;
+
+    bench->last_detector_batch_message_id = 0U;
+    bench->last_detector_trigger_sample_sequence = 0U;
+    bench->last_detector_trigger_sensor_id = 0U;
+
+    bench->last_detector_batch_message_id = 0U;
+    bench->last_detector_trigger_sample_sequence = 0U;
+    bench->last_detector_trigger_sensor_id = 0U;
+
+    if (bench->request.status != CZAR_STATUS_OK)
+    {
+        bench->response_payload_len = 0U;
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if ((bench->request_payload_len >= 2U) &&
+        (bench->request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
+        (bench->request_payload[1] == ROBOT_MOTION_TYPE_CONFIG_COMMAND))
+    {
+        RobotMotionConfigMessage command;
+        size_t config_length = 0U;
+        decode_status = RobotMotionConfig_DecodeCommand(bench->request_payload,
+                                                         bench->request_payload_len,
+                                                         &command);
+        if (decode_status != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+            bench->processed = 1U;
+            return 1U;
+        }
+        if (command.status == ROBOT_MOTION_CONFIG_STATUS_OK)
+        {
+            if (command.command == ROBOT_MOTION_CONFIG_CMD_SET)
+            {
+                command.config.config_id = bench->config.config_id + 1U;
+                if (command.config.config_id == 0U) command.config.config_id = 1U;
+                bench->config = command.config;
+                bench->config_active = 1U;
+                bench->v2_batches_since_diagnostic = 0U;
+                RobotMotionDetectorV2_Reset(&bench->adaptive_detector);
+                bench->config_updates++;
+            }
+            else if (command.command != ROBOT_MOTION_CONFIG_CMD_GET)
+            {
+                command.status = ROBOT_MOTION_CONFIG_STATUS_BAD_COMMAND;
+            }
+        }
+        if (command.status != ROBOT_MOTION_CONFIG_STATUS_OK)
+            bench->config_rejections++;
+
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U) bench->next_message_id = 1U;
+        if (RobotMotionConfig_EncodeResponse(response_message_id,
+                                             command.command,
+                                             command.status,
+                                             (command.status == ROBOT_MOTION_CONFIG_STATUS_OK) ?
+                                                 &bench->config : NULL,
+                                             bench->response_payload,
+                                             sizeof(bench->response_payload),
+                                             &config_length) != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->response_payload_len = 0U;
+            bench->application_decode_errors++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)config_length;
+        }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    /*
+     * The application dispatcher owns HEARTBEAT and MOTION_COMMAND routing.
+     * It records heartbeat reception time and queues commands only when a
+     * Motion Controller has explicitly declared itself ready. In this bench
+     * build readiness remains false, so commands are safely rejected.
+     */
+    if ((bench->request_payload_len >= 2U) &&
+        ((bench->request_payload[1] == ROBOT_CONTROL_TYPE_HEARTBEAT) ||
+         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_MOTION_COMMAND)))
+    {
+        uint8_t handled = 0U;
+        size_t control_length = 0U;
+
+        decode_status = RobotControlDispatcher_Process(
+            &bench->control_dispatcher,
+            bench->request.session_id,
+            bench->rx_timestamp_us,
+            bench->request_payload,
+            bench->request_payload_len,
+            bench->next_message_id,
+            bench->response_payload,
+            sizeof(bench->response_payload),
+            &control_length,
+            &handled);
+
+        if (handled != 0U)
+        {
+            if (decode_status != ROBOT_MOTION_STATUS_OK)
+            {
+                bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+                bench->application_decode_errors++;
+                bench->response_payload_len = 0U;
+            }
+            else
+            {
+                bench->request.status = CZAR_STATUS_OK;
+                bench->response_payload_len = (uint16_t)control_length;
+                bench->next_message_id++;
+                if (bench->next_message_id == 0U)
+                    bench->next_message_id = 1U;
+            }
+            bench->processed = 1U;
+            return 1U;
+        }
+    }
+
+    decode_status = RobotMotion_DecodeImuBatch(bench->request_payload,
+                                                bench->request_payload_len,
+                                                &bench->decoded_batch);
+    if (decode_status == ROBOT_MOTION_STATUS_UNSUPPORTED_TYPE)
+    {
+        bench->request.status = CZAR_STATUS_UNSUPPORTED_TYPE;
+        bench->unsupported_application_types++;
+        bench->response_payload_len = 0U;
+        bench->processed = 1U;
+        return 1U;
+    }
+    if (decode_status != ROBOT_MOTION_STATUS_OK)
+    {
+        bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+        bench->application_decode_errors++;
+        bench->response_payload_len = 0U;
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    detector_start = clock_fn(context);
+    if (bench->config_active != 0U)
+    {
+        RobotMotionDetectorV2Result adaptive_result;
+        RobotMotionResultV2 motion_result_v2;
+        RobotMotionDetectorV2Diagnostic diagnostic;
+        uint8_t led_action;
+        uint8_t send_diagnostic;
+
+        bench->last_detector_batch_message_id = bench->decoded_batch.message_id;
+        bench->last_detector_trigger_sample_sequence = 0U;
+        bench->last_detector_trigger_sensor_id = 0U;
+        RobotMotionDetectorV2_ProcessBatchWithTrace(&bench->adaptive_detector,
+                                           &bench->config,
+                                           &bench->decoded_batch,
+                                           &adaptive_result,
+                                           trace_fn,
+                                           trace_context);
+        if (bench->adaptive_detector.event_pending != 0U)
+        {
+            bench->last_detector_trigger_sample_sequence =
+                bench->adaptive_detector.pending_trigger_sample_sequence;
+            bench->last_detector_trigger_sensor_id =
+                bench->adaptive_detector.pending_trigger_sensor_id;
+        }
+        else
+        {
+            bench->last_detector_trigger_sample_sequence =
+                adaptive_result.trigger_sample_sequence;
+            bench->last_detector_trigger_sensor_id =
+                adaptive_result.trigger_sensor_id;
+        }
+        (void)memset(&motion_result_v2, 0, sizeof(motion_result_v2));
+        motion_result_v2.in_reply_to_message_id = bench->decoded_batch.message_id;
+        motion_result_v2.detector_id = ROBOT_MOTION_DETECTOR_ADAPTIVE_V2;
+        motion_result_v2.event_type = adaptive_result.event_type;
+        motion_result_v2.axis_id = adaptive_result.axis_id;
+        motion_result_v2.config_id = bench->config.config_id;
+        motion_result_v2.trigger_sensor_id = adaptive_result.trigger_sensor_id;
+        motion_result_v2.trigger_sample_sequence = adaptive_result.trigger_sample_sequence;
+        motion_result_v2.trigger_event_timestamp_ns = adaptive_result.trigger_event_timestamp_ns;
+        motion_result_v2.records_received = bench->decoded_batch.record_count;
+        motion_result_v2.records_used = adaptive_result.records_used;
+        motion_result_v2.records_rejected = adaptive_result.records_rejected;
+        motion_result_v2.result_flags = ROBOT_MOTION_RESULT_FLAG_DECISION_VALID;
+        if (motion_result_v2.event_type != ROBOT_MOTION_V2_EVENT_NONE)
+        {
+            motion_result_v2.event_id = bench->next_event_id++;
+            if (bench->next_event_id == 0U) bench->next_event_id = 1U;
+            bench->detector_events++;
+        }
+        led_action = event_led_action_v2(motion_result_v2.event_type,
+                                         motion_result_v2.axis_id);
+        if ((led_action != ROBOT_MOTION_V2_LED_NONE) &&
+            (led_fn != NULL) && (led_fn(context, led_action) != 0U))
+        {
+            motion_result_v2.led_action = led_action;
+            motion_result_v2.result_flags |= ROBOT_MOTION_RESULT_FLAG_LED_SCHEDULED;
+        }
+        detector_end = clock_fn(context);
+        motion_result_v2.analysis_duration_us = detector_end - detector_start;
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U) bench->next_message_id = 1U;
+        if (bench->v2_batches_since_diagnostic < 255U)
+            bench->v2_batches_since_diagnostic++;
+        send_diagnostic = (motion_result_v2.event_type != ROBOT_MOTION_V2_EVENT_NONE) ||
+                          (bench->v2_batches_since_diagnostic >=
+                           ROBOT_MOTION_BENCH_DIAGNOSTIC_INTERVAL_BATCHES);
+        if (send_diagnostic != 0U)
+        {
+            RobotMotionDetectorV2_GetDiagnostic(&bench->adaptive_detector,
+                                                bench->decoded_batch.last_event_timestamp_ns,
+                                                &diagnostic);
+            if (RobotMotionV2_EncodeDiagnosticResult(response_message_id,
+                                                      &motion_result_v2,
+                                                      &diagnostic,
+                                                      bench->response_payload,
+                                                      sizeof(bench->response_payload),
+                                                      &encoded_length) == ROBOT_MOTION_STATUS_OK)
+                bench->v2_batches_since_diagnostic = 0U;
+            else if (RobotMotionV2_EncodeResult(response_message_id, &motion_result_v2,
+                                               bench->response_payload,
+                                               sizeof(bench->response_payload),
+                                               &encoded_length) != ROBOT_MOTION_STATUS_OK)
+                encoded_length = 0U;
+        }
+        else if (RobotMotionV2_EncodeResult(response_message_id, &motion_result_v2,
+                                            bench->response_payload,
+                                            sizeof(bench->response_payload),
+                                            &encoded_length) != ROBOT_MOTION_STATUS_OK)
+            encoded_length = 0U;
+        if (encoded_length == 0U)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->response_payload_len = 0U;
+            bench->application_decode_errors++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)encoded_length;
+        }
+    }
+    else
+    {
+        RobotMotionResult motion_result;
+        uint8_t led_action;
+        (void)detect_batch(bench, &bench->decoded_batch, 0U, &motion_result);
+        detector_end = clock_fn(context);
+        motion_result.analysis_duration_us = detector_end - detector_start;
+        led_action = event_led_action_v1(motion_result.event_type);
+        if ((led_action != ROBOT_MOTION_LED_NONE) &&
+            (led_fn != NULL) && (led_fn(context, led_action) != 0U))
+        {
+            motion_result.led_action = led_action;
+            motion_result.result_flags |= ROBOT_MOTION_RESULT_FLAG_LED_SCHEDULED;
+        }
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U) bench->next_message_id = 1U;
+        if (RobotMotion_EncodeMotionResult(response_message_id,
+                                           &motion_result,
+                                           bench->response_payload,
+                                           sizeof(bench->response_payload),
+                                           &encoded_length) != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->response_payload_len = 0U;
+            bench->application_decode_errors++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)encoded_length;
+        }
+    }
+
+    bench->processed = 1U;
+    return 1U;
+}
+
+uint8_t RobotMotionBench_Process(RobotMotionBench *bench,
+                                 RobotMotionBenchClockFn clock_fn,
+                                 RobotMotionBenchLedFn led_fn,
+                                 void *context)
+{
+    return RobotMotionBench_ProcessWithTrace(bench, clock_fn, led_fn,
+                                             context, NULL, NULL);
+}
+
+uint8_t RobotMotionBench_IsProcessed(const RobotMotionBench *bench)
+{
+    return ((bench != NULL) && (bench->occupied != 0U) &&
+            (bench->processed != 0U)) ? 1U : 0U;
+}
+
+uint8_t RobotMotionBench_GetResponse(const RobotMotionBench *bench,
+                                     const CzarRequest **out_request,
+                                     const uint8_t **out_payload,
+                                     uint16_t *out_payload_len)
+{
+    if ((bench == NULL) || (bench->occupied == 0U) ||
+        (bench->processed == 0U) || (out_request == NULL) ||
+        (out_payload == NULL) || (out_payload_len == NULL))
+        return 0U;
+
+    *out_request = &bench->request;
+    *out_payload = (bench->response_payload_len > 0U) ?
+                   bench->response_payload : NULL;
+    *out_payload_len = bench->response_payload_len;
+    return 1U;
+}
+
+void RobotMotionBench_Complete(RobotMotionBench *bench)
+{
+    if (bench == NULL)
+        return;
+    bench->occupied = 0U;
+    bench->processed = 0U;
+    bench->request.payload = NULL;
+    bench->request_payload_len = 0U;
+    bench->response_payload_len = 0U;
+}

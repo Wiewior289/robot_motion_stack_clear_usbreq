@@ -229,8 +229,6 @@ static void process_command(RobotMotionController *controller,
 
     if ((queued.command.valid_for_ms == 0U) ||
         (queued.command.valid_for_ms > controller->config.max_command_valid_for_ms) ||
-        (queued.command.valid_for_ms == 0U) ||
-        (queued.command.valid_for_ms > controller->config.max_command_valid_for_ms) ||
         (abs_within_limit(target_linear_velocity,
                           controller->config.max_abs_linear_velocity_mm_s) == 0U) ||
         (abs_within_limit(target_angular_velocity,

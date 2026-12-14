@@ -118,12 +118,11 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
     pwm = wheel_pwm(drive, wheel);
     previous = wheel_command(drive, wheel);
 
-    /* Remove drive before changing bridge polarity. */
-    if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
-        ROBOT_STM32_PWM_OUTPUT_OK)
-        return ROBOT_L298N_PWM_ERROR;
-
-    if (command_permille == 0) {
+    if (command_permille == 0)
+    {
+        if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+            ROBOT_STM32_PWM_OUTPUT_OK)
+            return ROBOT_L298N_PWM_ERROR;
         write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
         *previous = 0;
         return ROBOT_L298N_OK;
@@ -133,16 +132,42 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
     if (wheel_invert(drive, wheel) != 0U)
         reverse = (uint8_t)!reverse;
 
-    if (reverse != 0U)
-        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
-    else
-        write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
+    /*
+     * A direct nonzero sign change is forbidden. The platform adapter must
+     * request coast, wait for its commissioned zero-speed/deadtime condition,
+     * and then submit the new direction as a separate call.
+     */
+    if (*previous != 0)
+    {
+        uint8_t previous_reverse = (*previous < 0) ? 1U : 0U;
+        if (wheel_invert(drive, wheel) != 0U)
+            previous_reverse = (uint8_t)!previous_reverse;
+
+        if (previous_reverse != reverse)
+        {
+            if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+                ROBOT_STM32_PWM_OUTPUT_OK)
+                return ROBOT_L298N_PWM_ERROR;
+            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
+            *previous = 0;
+            return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
+        }
+    }
 
     magnitude = (command_permille < 0) ?
                 -(int32_t)command_permille : (int32_t)command_permille;
 
+    if (*previous == 0)
+    {
+        if (reverse != 0U)
+            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
+        else
+            write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
+    }
+
     if (RobotStm32PwmOutput_SetDutyPermille(
             pwm, (uint16_t)magnitude) != ROBOT_STM32_PWM_OUTPUT_OK) {
+        (void)RobotStm32PwmOutput_SetDutyPermille(pwm, 0U);
         write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
         *previous = 0;
         return ROBOT_L298N_PWM_ERROR;

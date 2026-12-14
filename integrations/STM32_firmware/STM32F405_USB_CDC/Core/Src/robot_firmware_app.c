@@ -767,6 +767,4 @@ void RobotFirmwareApp_Service(void)
     LCD_ObserveSources();
     LCDRenderer_Service(HAL_GetTick());
     LCD2004_Service();
-  }
-  
 }

@@ -447,6 +447,51 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     g_live_snapshot_clock = 0U;
 }
 
+
+static void test_no_edge_history_never_authorizes_reversal(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_live_snapshot_clock = 0U;
+    g_snapshot.capture_active = 1U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+
+    adapter.control.target_valid = 1U;
+    adapter.control.control_valid = 1U;
+    adapter.control.updated_at_us = 1000U;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 200;
+    g_tim2_instance.CNT = 1000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
+    assert(drive.left_command_permille == 200);
+
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = -200;
+    g_tim2_instance.CNT = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+
+    /* Deadtime alone cannot authorize reverse when the encoder has no edge history. */
+    g_tim2_instance.CNT = 52000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(adapter.stop_qualifier[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STOP_UNKNOWN);
+}
+
 static void test_l298n_output_failure_latches_fault_and_stops(void)
 {
     RobotWheelEncoder encoder;
@@ -721,6 +766,7 @@ int main(void)
     test_snapshot_failure_invalidates_published_feedback();
     test_differential_targets_and_pi_are_feedback_gated();
     test_l298n_binding_and_nonblocking_reversal();
+    test_no_edge_history_never_authorizes_reversal();
     test_l298n_output_failure_latches_fault_and_stops();
     test_coast_failure_latches_fault_and_requests_stop();
     test_pwm_start_failure_latches_adapter_output_fault();

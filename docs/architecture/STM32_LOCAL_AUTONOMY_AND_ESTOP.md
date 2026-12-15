@@ -90,13 +90,13 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - LOW: relay de-energized / actuator power permission removed.
 - HIGH: request relay energization only after local ARM and all safety interlocks are valid.
 - Reset/startup: PC1 is driven LOW before runtime services.
-- PC1 drives an external coil driver, never the coil directly; provide a hardware pull-down and coil suppression.
-- Physical button: normally-closed contact in series with relay coil supply, independent of MCU firmware.
-- Power contact: normally-open contact interrupts the actuator power feed. Verify placement against the N-MOSFET module topology and affected load paths.
+- PC1 `ESTOP_RELAY_EN` commands MOSFET-module CH4; CH4 switches the relay coil. PC1 never drives the coil directly. Provide a hardware pull-down and coil suppression.
+- Physical button: normally-closed contact in series with relay-coil supply, independent of MCU firmware.
+- Power contact: normally-open relay contact interrupts the battery feed to MAINBOARD. STM32 remains USB-powered independently. Verify the contact is in series with the intended battery feed.
 - Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.
 - No automatic re-arm after E-STOP, MCU reset, watchdog or link loss.
 
-This is a functional emergency power-permit design proposal, not a certified safety circuit. Relay DC contact rating must exceed measured motor startup/stall current and be suitable for DC interruption. A welded contact is not detected by current GPIO state.
+The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not recorded. The AC marking does not establish a 10 A DC rating. Verify the manufacturer's DC rating at the actual battery voltage and measured motor inrush/stall current. This is a functional emergency power-permit architecture, not a certified safety circuit. A welded contact is not detected by the current GPIO state.
 
 ## 8. Hardware mapping
 
@@ -115,7 +115,7 @@ This is a functional emergency power-permit design proposal, not a certified saf
 | PA11 / PA12 | USB FS CDC |
 | TIM2 | 1 MHz 32-bit monotonic timebase |
 
-MOSFET CH4 is spare. It is not a battery disconnect. The N-MOSFET module is not an H-bridge. Confirm its actual switching topology before choosing relay contact insertion point.
+ MOSFET CH4 switches the 5 V AC/DC relay coil circuit; it is not itself the battery disconnect. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB while MAINBOARD battery power is disconnected. Confirm actual MOSFET switching topology and contact wiring before battery-power commissioning.
 
 ## 9. INA226 addresses and policy
 
@@ -123,7 +123,7 @@ I2C2 is PB10/PB11 and currently configured at 100 kHz. The hardware contract rec
 - A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
 - A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
 
-Planned assignment: INA226 #1 main-brush shunt at `0x41`; INA226 #2 reserve at `0x44`. Confirm actual board straps and I2C scan before freezing this mapping in code. The second device remains unassigned as a measurement channel.
+Accepted logical assignment: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current; INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Verify the physical module straps and I2C scan before committing firmware address constants.
 
 R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is supervisory and must include validity, age, filtering, startup blanking, persistence and latched overload policy. Keep independent branch protection.
 
@@ -132,9 +132,9 @@ R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is superv
 ### Stage 0 — Contract and hardware reconciliation
 - Make this document and hardware contract agree with CubeMX and firmware.
 - Remove obsolete Core/Inc/Backup and Core/Src/Backup test snapshots.
-- Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 spare.
-- Assign PC1 to relay permit and document the independent NC E-STOP coil circuit.
-- Record INA226 strap/address mapping as planned; verify physically before code constants are frozen.
+- Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 relay-coil switch.
+- Freeze PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 -> relay coil; relay NO contact disconnects battery feed to MAINBOARD; physical NC E-STOP contact interrupts coil supply independently.
+- Record INA226 `0x41` = main brush and `0x44` = vacuum; verify physical straps and I2C scan before firmware constants are committed.
 - Preserve USB, I2C2, TIM2 and encoder allocations.
 
 Exit: one canonical map, no contradictory active pin map, relay remains default OFF.
@@ -167,8 +167,7 @@ Exit: link loss stops locally; no stale command restart; STOP is proven by feedb
 
 ### Stage 4 — Peripherals and INA226
 - Implement CH1/CH2/CH3 physical backend.
-- Implement INA226 #1 acquisition and overload latch.
-- Keep INA226 #2 reserved until a measurement path is assigned.
+- Implement INA226 acquisition at `0x41` for main-brush current and `0x44` for vacuum-motor current, with independent validity/age and overload policies.
 - Test readback and independent branch protection.
 
 Exit: enabled outputs have truthful readback, current/thermal limits and local lease behavior.
@@ -198,3 +197,20 @@ Exit: measured freshness under full IMU/control load; camera/Android loss is saf
 The current commit adds PC1 to CubeMX pin configuration and GPIO initialization and introduces `robot_estop_relay.c/.h`. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware has not yet connected a physical local ARM source, complete platform adapter, contact feedback or runtime permit request. Therefore the relay remains OFF in the current running application.
 
 No physical relay, contact, motor or INA226 address test is claimed by this document.
+
+
+## 12. Accepted hardware decisions (2026-12-15)
+
+| Resource | Accepted function |
+|---|---|
+| PC1 `ESTOP_RELAY_EN` | Command input to MOSFET-module CH4 |
+| MOSFET CH4 | Switches the 5 V AC/DC Omron relay coil circuit |
+| Relay NO power contact | Disconnects battery feed to MAINBOARD when coil is de-energized |
+| Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
+| STM32 supply | Android USB, independent of MAINBOARD battery feed |
+| INA226 `0x41` | Main-brush current |
+| INA226 `0x44` | Vacuum-motor current |
+
+The available Omron relay is reported as a 5 V AC/DC coil, 250 V AC / 10 A contact device. Exact part number and DC switching rating are not recorded. Do not infer a 10 A DC rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
+
+The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation, STOP/fault/watchdog handling, CH4 output control or relay-contact feedback. No physical E-STOP test is claimed.

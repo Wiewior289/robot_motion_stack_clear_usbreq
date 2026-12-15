@@ -34,6 +34,9 @@ typedef struct
     uint8_t armed;
 } RobotWheelStopQualifier;
 
+uint8_t RobotWheelStopQualifier_ValidateConfig(
+    const RobotWheelStopQualifierConfig *config);
+
 /*
  * Starts a new quiet qualification window from an atomic encoder snapshot.
  * Requires at least one previously observed pulse; no-edge-at-start is UNKNOWN.

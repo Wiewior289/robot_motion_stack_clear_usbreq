@@ -1,6 +1,6 @@
 # Module contract: robot_motion_payload
 
-Status: V1 payload codecs plus ROBOT CONTROL LINK V1 control-message codecs; scheduling and hardware integration pending.
+Status: V1 core payload codecs plus ROBOT CONTROL LINK V1 control-message codecs. PLATFORM TELEMETRY V1 wire contract and literal vectors are defined; telemetry codecs and runtime integration are pending.
 
 ## Responsibility
 
@@ -10,7 +10,8 @@ It owns:
 - common 12-byte application header encoding/decoding;
 - IMU_BATCH V1 record and body encoding/decoding;
 - MOTION_RESULT V1 body encoding/decoding;
-- MOTION_COMMAND, MOTION_STATUS and HEARTBEAT V1 encoding/decoding;
+- MOTION_COMMAND, MOTION_STATUS, HEARTBEAT, DRIVE_PRESET, PERIPHERAL_COMMAND and PERIPHERAL_STATUS V1 encoding/decoding;
+- future PLATFORM_TELEMETRY_REQUEST / PLATFORM_TELEMETRY codecs, once implemented and tested;
 - bounded P0/P1/P2 priority arbitration core for control and telemetry work (without USB ownership);
 - application field validation and byte-exact compatibility with shared golden vectors.
 
@@ -36,10 +37,12 @@ filter values, fuse sensors or change units.
 Normative specifications:
 - protocol/ROBOT_MOTION_PAYLOAD_V1.md
 - protocol/ROBOT_CONTROL_LINK_V1.md
+- protocol/PLATFORM_TELEMETRY_V1.md
 
 Normative literal fixtures:
 - protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md
 - protocol/ROBOT_CONTROL_LINK_V1_GOLDEN_VECTORS.md
+- protocol/PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md
 
 The golden vectors are independent of this implementation. Do not generate or update the
 reference bytes from the codec under test.

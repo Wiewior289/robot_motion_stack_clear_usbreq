@@ -1,8 +1,8 @@
 # Android USB CDC queueing and latency notes
 
-Status: source audit of sync/imu-event-window-classifier. Values below describe the current implementation, not immutable protocol requirements.
+Status: HISTORICAL / SUPERSEDED for transport implementation. This note records measurements and queue behavior from the earlier bulkTransfer implementation. The active USB Probe now uses UsbRequest; do not use the timeout or worker descriptions below as current runtime facts.
 
-## Current implementation
+## Historical bulkTransfer implementation (not current)
 
 In integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java:
 
@@ -66,7 +66,7 @@ Interpretation:
 - RTT rises while queue age rises: transport/STM32 response time may be contributing;
 - queue drops > 0: the bounded queue overflowed; sample history is discontinuous.
 
-## Current sensor profile and transport boundary
+## Historical sensor profile and transport boundary
 
 The USB streaming app registers only:
 - uncalibrated accelerometer, requested period 10 ms;
@@ -75,7 +75,7 @@ The USB streaming app registers only:
 
 The Android SensorManager request periods are not guaranteed output rates. Use each sample's SensorEvent timestamp to measure actual per-sensor cadence.
 
-The transport currently supports one outstanding request. Increasing the queue capacity does not improve service rate; it only allows more stale data to accumulate before overflow. Increasing the batch size may improve transaction amortization but increases event age and must respect the 2048-byte CZAR payload limit. Changing to multiple outstanding requests requires an explicit STM32 response-scheduling design and is not a local Android-only tweak.
+The earlier transport supported one outstanding request. The active transport still uses one outstanding CZAR transaction, but USB endpoint requests are now owned through UsbRequest and a shared completion dispatcher; see the USB Probe README and ROBOT CONTROL LINK V1 contract. Increasing the queue capacity does not improve service rate; it only allows more stale data to accumulate before overflow. Increasing the batch size may improve transaction amortization but increases event age and must respect the 2048-byte CZAR payload limit. Changing to multiple outstanding requests requires an explicit STM32 response-scheduling design and is not a local Android-only tweak.
 
 ## Documentation/source discrepancy
 

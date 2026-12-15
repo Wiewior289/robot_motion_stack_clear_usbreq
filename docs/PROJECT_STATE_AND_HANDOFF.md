@@ -1000,3 +1000,14 @@ single traction-output owner; hold startup duty on commanded wheels until all ac
 READY; latch one traction fault and coast both wheels on any acquisition timeout; seed PI for
 bumpless handoff; add adapter-level host tests for pair coordination and fault behavior. Runtime
 and hardware commissioning remain separate gates.
+
+
+## 12. Decision update — active-wheel control and complete-pair odometry (2026-12-15)
+
+DECIDED: zero-target wheels are commanded PWM=0/COAST and excluded from startup acquisition and PI feedback gating. Their missing encoder edges are permitted for the traction-control gate only; estimator status remains NO_EDGE/NO_PERIOD/STALE and is never fabricated as zero speed. A zero target plus PWM=0 is not proof of physical stop. Continued encoder edges remain evidence of motion and cannot satisfy STOP or reversal quiet qualification.
+
+DECIDED: the traction-control gate requires valid, fresh, direction-qualified feedback from every wheel with a nonzero target. Mixed-sign targets (for example left +250 mm/s, right -50 mm/s) make both wheels active. Equal magnitude/opposite sign is an in-place turn; both encoders are mandatory.
+
+DECIDED: odometry has a stricter completeness rule than traction control. Differential body velocity requires a valid pair of wheel estimates. If one wheel estimate is unavailable, odometry is invalid/unavailable; never synthesize zero for the missing wheel. Maintain separate per-wheel estimate status, active-wheel control validity and complete-pair odometry validity.
+
+IMPLEMENTATION STATUS: this decision is normative in docs/STM32_WHEEL_STARTUP_ACQUISITION.md. The current adapter source still has one aggregate feedback_valid gate and has not yet implemented the separate active-wheel control gate, complete-pair odometry projection, coordinated startup acquisition and bumpless PI handoff. These are explicit implementation gaps, not completed features. The adapter remains outside active firmware runtime; readiness, interlocks and physical stopped-state remain fail-closed. No motor runtime enablement is authorized by this decision.

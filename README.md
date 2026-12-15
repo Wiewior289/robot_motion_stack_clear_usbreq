@@ -91,3 +91,6 @@ The adapter now binds the portable reversal sequencer to the L298N driver with e
 zero-duty start and non-blocking coast/deadtime/apply actions; startup behavior,
 motion-controller integration and physical stop qualification remain incomplete; no physical stopped-state claim follows from missing encoder pulses.
 
+
+
+The 2026-12-15 wheel-control decision distinguishes active-wheel traction feedback from complete-pair odometry: zero-target wheels are coasted and excluded from PI feedback gating, while odometry remains invalid unless both wheel estimates are valid. Mixed-sign nonzero targets require both encoders. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md and docs/PROJECT_STATE_AND_HANDOFF.md. This contract is DECIDED; the adapter implementation and continuous service integration remain pending and no motion runtime is enabled.

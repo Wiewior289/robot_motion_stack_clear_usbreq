@@ -271,3 +271,10 @@ input from an atomic encoder snapshot, supply commissioned scaling/freshness val
 H-bridge direction validity across the measured pulse interval, and integrate the estimator with
 the PI/L298N sequence. It must not infer physical stopped state from no-edge/stale feedback.
 
+
+
+## 2026-12-15 adapter control/odometry validity decision
+
+The motion adapter must expose three distinct layers: per-wheel estimator status, active-wheel traction-control validity, and complete-pair odometry validity. A zero-target wheel is PWM=0/COAST and excluded from PI feedback gating; no encoder edge on that inactive wheel is permitted for traction control but is not a zero-speed measurement or physical STOP. Odometry requires both wheel estimates and becomes unavailable when either is invalid. Every nonzero target, including mixed-sign commands and in-place turns, requires valid feedback from that wheel. The shared startup-to-PI handoff gate includes all nonzero-target wheels. Post-handoff loss on any active wheel latches a common traction fault and coasts both wheels. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md.
+
+Implementation status at this snapshot: DECIDED contract, adapter source not yet reconciled; do not treat this paragraph as runtime capability. Firmware runtime, readiness, interlocks and physical stopped-state remain disabled/fail-closed.

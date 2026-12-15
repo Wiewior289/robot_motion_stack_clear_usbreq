@@ -239,12 +239,21 @@ static void test_snapshot_failure_invalidates_published_feedback(void)
         &adapter, &encoder, &config) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         &adapter) == 1U);
+    adapter.control.target_valid = 1U;
+    adapter.control.control_valid = 1U;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 100;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 100;
+    adapter.pi_clock_valid = 1U;
     g_snapshot_available = 0U;
     g_snapshot.snapshot_timestamp_us = 2000U;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         &adapter) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
         &adapter, &feedback) == 0U);
+    assert(adapter.control.control_valid == 0U);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 0);
+    assert(adapter.pi_clock_valid == 0U);
     g_snapshot_available = 1U;
 }
 
@@ -464,6 +473,50 @@ static void test_pwm_start_failure_latches_adapter_output_fault(void)
     g_fail_start_zero = 0U;
 }
 
+
+static void test_stale_pi_duty_expires_to_l298n_coast(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(
+        &adapter) == 1U);
+
+    adapter.control.target_valid = 1U;
+    adapter.control.control_valid = 1U;
+    adapter.control.updated_at_us = 1000U;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 100;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 100;
+
+    g_tim2_instance.CNT = 1000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 1U);
+    assert(drive.left_command_permille == 100);
+    assert(drive.right_command_permille == 100);
+
+    /* The PI result is older than max_update_interval_us: both wheels coast. */
+    g_tim2_instance.CNT = 101001U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == 0);
+    assert(adapter.direction[ROBOT_WHEEL_ENCODER_RIGHT].applied_direction == 0);
+}
+
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
@@ -497,6 +550,7 @@ int main(void)
     test_l298n_binding_and_nonblocking_reversal();
     test_l298n_output_failure_latches_fault_and_stops();
     test_pwm_start_failure_latches_adapter_output_fault();
+    test_stale_pi_duty_expires_to_l298n_coast();
     test_invalid_configuration_and_arguments();
     puts("ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS");
     return 0;

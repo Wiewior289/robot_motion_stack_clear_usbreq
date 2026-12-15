@@ -2,7 +2,7 @@
 
 Status: **first on-target firmware baseline verified** (2026-12-14).
 Target: WeAct STM32F4 64-pin core board, STM32F405RGT6, LQFP64.
-Branch: `feature/stm32-test-platform-adapter-v1`.
+Baseline branch: `feature/stm32-test-platform-adapter-v1`. Current contract updates are maintained on `work/repository-contract-audit-2026-12-15`.
 
 This document records the current repository/CubeMX configuration and the first successful physical test. It is not an approval to energize actuators. Pin allocation in the generated project is distinguished from the final commissioned electrical mapping.
 
@@ -73,6 +73,7 @@ The following table is a transcription of the current `.ioc`, generated GPIO/tim
 | PB14 | TRACTION_IN3 | GPIO output PP | Traction driver input 3 |
 | PB15 | TRACTION_IN4 | GPIO output PP | Traction driver input 4 |
 | PC0 | SIDE_BRUSHES_EN | GPIO output PP | Shared side-brush enable label; no independent left/right output in current GPIO map |
+| PC1 | ESTOP_RELAY_EN | GPIO output PP | MOSFET CH4 relay-coil switch command; default LOW |
 | PC2 | MAIN_BRUSH_EN | GPIO output PP | Main-brush enable label |
 | PA8 | TIM1_CH1 | AF PWM | PWM channel configured, initial compare 0 |
 | PA7 | TIM3_CH2 | AF PWM | PWM channel configured, initial compare 0 |
@@ -115,7 +116,7 @@ That proposal is **not the current .ioc mapping**:
 - PC1, PA9, PA6, PB6 and TIM4 are not allocated as those functions in the current project.
 - Current PWM outputs are PA8/TIM1_CH1, PA7/TIM3_CH2 and PC6/TIM8_CH1.
 - Current input captures are PA0/TIM5_CH1 and PA1/TIM5_CH2.
-- The current GPIO map exposes one shared `SIDE_BRUSHES_EN` output, not separate left/right outputs.
+- The current GPIO map exposes one shared `SIDE_BRUSHES_EN` output, not separate left/right outputs. PC1 is allocated to `ESTOP_RELAY_EN`, not a side-brush output.
 
 The hardware contract `ROBOT_TEST_PLATFORM_HARDWARE.md` intentionally states that the final traction/peripheral pin assignment is not frozen. Therefore this document records current firmware facts, but does not silently promote the old proposal or current timer allocations into a final wiring contract.
 
@@ -165,8 +166,8 @@ The first physical target is the differential-drive vacuum-robot chassis, not th
 - 48:1 gear ratio;
 - wheel diameter 61 mm;
 - nominal 720 selected-edge counts per wheel revolution, approximately 3.757 counts/mm before calibration;
-- four MOSFET channels reserved for main brush, left side brush, right side brush and vacuum;
-- up to two INA226 current monitors, with the documented allocation to main brush and optional vacuum.
+- four MOSFET channels allocated to main brush (CH1), shared side-brush pair (CH2), vacuum (CH3) and E-STOP relay-coil switch (CH4);
+- INA226 `0x41` assigned to main-brush current and INA226 `0x44` assigned to vacuum-motor current.
 
 These are hardware-contract facts/estimates, not proof that the present pin assignments or adapter are commissioned. The mower BLDC/ESC and blade actuator are a separate future adapter and must not be mixed into this vacuum-platform mapping.
 
@@ -211,6 +212,26 @@ The current selected allocation is maintained in `docs/architecture/NOTATKA_STM3
 | PA11/PA12 | USB FS CDC |
 | TIM2 | 1 MHz 32-bit monotonic clock |
 
-INA226 #1 is assigned to the main-brush current path; INA226 #2 remains unassigned as a measurement channel. The hardware contract records strap variants A1=GND/A0=VS -> 7-bit 0x41 and A1=VS/A0=GND -> 7-bit 0x44. Planned device assignment is #1=0x41 and #2=0x44, conditional on physical strap verification and I2C scan.
+INA226 `0x41` (A1=GND, A0=VS) is assigned to main-brush current; INA226 `0x44` (A1=VS, A0=GND) is assigned to vacuum-motor current. Verify physical straps and I2C scan before committing firmware address constants.
 
-The firmware now includes PC1 GPIO initialization and a dedicated relay-permit module. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware still has no local ARM source, complete platform adapter, relay-contact feedback or runtime permit request, so the relay remains de-energized. The physical E-STOP contact must interrupt relay coil power independently of firmware.
+The firmware now includes PC1 GPIO initialization and a dedicated relay-permit module. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware still has no local ARM source, complete platform adapter, relay-contact feedback or runtime permit request, so the relay remains de-energized. The physical normally-closed E-STOP contact must interrupt relay-coil power independently of firmware. Accepted path: PC1 `ESTOP_RELAY_EN` -> MOSFET module CH4 -> 5 V AC/DC Omron relay coil. The relay's normally-open power contact is in series with the battery feed to MAINBOARD. STM32 remains powered from Android USB while MAINBOARD battery power is disconnected. The available relay is reported as 250 V AC / 10 A; exact part number and DC interruption rating are not recorded. Verify the manufacturer's DC rating at actual battery voltage and measured motor inrush/stall current.
+
+
+## 11. Accepted production allocation update (2026-12-15)
+
+| Resource | Accepted function |
+|---|---|
+| PC0 -> MOSFET CH2 | Both side-brush motors in parallel, one logical actuator |
+| PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 | Relay-coil switch command |
+| PC2 -> MOSFET CH1 | Main brush |
+| PC6 / TIM8_CH1 -> MOSFET CH3 | Vacuum PWM |
+| INA226 `0x41` | Main-brush current |
+| INA226 `0x44` | Vacuum-motor current |
+
+Traction mapping remains PA8/TIM1_CH1 = L298N ENA, PA7/TIM3_CH2 = L298N ENB, PB12-PB15 = L298N IN1-IN4. Encoder mapping remains PA0/TIM5_CH1 = left and PA1/TIM5_CH2 = right. I2C2 remains PB10/PB11, USB FS remains PA11/PA12, and TIM2 remains the 1 MHz 32-bit monotonic timebase.
+
+E-STOP path: PC1 -> MOSFET CH4 -> relay coil; relay NO contact in series with battery feed to MAINBOARD; STM32 supply remains independent from Android USB. A physical NC E-STOP contact interrupts coil supply independently of firmware. No automatic re-arm. Relay contact feedback is not implemented.
+
+The available Omron relay is reported as 5 V AC/DC coil, 250 V AC / 10 A contacts. Exact part number and DC rating are unknown. Do not infer DC interruption capability from the AC marking.
+
+This accepted map is a production logical allocation decision, not a claim that assembled wiring, relay DC interruption, contact feedback or motor outputs have been physically commissioned.

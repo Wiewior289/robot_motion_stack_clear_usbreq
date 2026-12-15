@@ -677,3 +677,59 @@ or firmware runtime path was changed. No physical test or commissioning was perf
    PI/startup parameters; leave adapter readiness false while required values are absent.
 5. Produce one coherent feedback snapshot with validity, interlocks, faults and a defensible
    stopped-state threshold before integrating `RobotMotionController`.
+
+
+## 23. Stage 1 slice: vacuum-platform encoder feedback adapter (2026-12-15)
+
+### Repository implementation
+
+Added:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_stm32_vacuum_platform_adapter.h`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c`
+- `docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c`
+- `tests/stm32_host_stubs/stm32f4xx_hal.h`
+
+The adapter binds an already initialized `RobotWheelEncoder` capture owner and requires
+caller-supplied estimator configuration for both wheels. Each update obtains exactly one
+`RobotWheelEncoder_GetSnapshot()` result, projects the left and right channels independently,
+uses the matching direction tracker, and invokes the existing age-qualified estimator.
+
+The published feedback contains both wheel estimates, the sample timestamp, a per-wheel
+validity mask, `snapshot_valid` and aggregate `feedback_valid`. The latter is true only when
+both wheel estimates are `VALID`. A successful snapshot read is not conflated with valid wheel
+feedback. A failed snapshot read clears the published snapshot so an old valid pair cannot be
+reused as current data.
+
+### Host verification
+
+The adapter host test uses a mock implementation of the encoder snapshot provider and a minimal
+HAL type stub. It covers separate left/right projections and signs, independent invalidation
+when only one wheel crosses a direction epoch, stale/no-edge states, and snapshot-read failure.
+The local host compile used C99 with `-Wall -Wextra -Werror -pedantic`; the equivalent
+adapter/estimator/tracker integration scenarios passed. The repository workflow now contains
+the same compile/run test command before the STM32 cross-build and includes both test and stub
+paths in push and pull-request filters.
+
+This host test does not execute the real TIM5 ISR or prove the interrupt-masked snapshot on
+hardware. It validates the adapter logic against a deterministic snapshot provider.
+
+### Explicit implementation boundary
+
+This adapter slice is not yet a complete `RobotMotionPlatformOps` implementation. It does not
+generate differential wheel targets, run PI, bind/start PWM, sequence L298N outputs, infer
+physical stopped state, or run from `RobotFirmwareApp_Service()`. It does not change any motor
+output behavior. Estimator scaling and freshness values are supplied by the caller; test fixture
+values are not production configuration.
+
+### Remaining Stage 1 work
+
+1. Add differential target generation using the existing `RobotDifferentialDrive` primitive.
+2. Define a safe startup/open-loop acquisition phase so invalid encoder feedback is never
+   silently treated as measured zero by PI.
+3. Add PI updates with bounded cadence and explicit invalid-feedback behavior.
+4. Bind L298N and implement per-wheel non-blocking coast, quiet qualification, deadtime and
+   direction application.
+5. Define commissioned stop threshold/quiet duration and produce the final
+   `RobotMotionPlatformFeedback` validity, readiness, interlock, fault and stopped semantics.
+6. Only after those are tested, connect the adapter to `RobotMotionController`; keep firmware
+   outputs disabled until the separate commissioning stage.

@@ -20,7 +20,6 @@ typedef struct
 {
     uint32_t coast_started_us;
     int8_t applied_direction;
-    int8_t last_applied_direction;
     uint8_t coast_timestamp_valid;
     uint8_t ever_applied;
 } RobotWheelOutputSequencer;
@@ -30,8 +29,10 @@ void RobotWheelOutputSequencer_Init(RobotWheelOutputSequencer *sequencer);
 
 /*
  * Plan one bounded output action. The function never waits or touches hardware.
- * A nonzero sign reversal first returns COAST; APPLY is returned only after
- * ConfirmCoast(), caller-supplied deadtime, and external quiet qualification.
+ * Any nonzero request after a previously energized wheel is COASTed remains
+ * WAIT until ConfirmCoast(), caller-supplied deadtime and external quiet
+ * qualification are all satisfied. Same-direction duty changes while still
+ * energized APPLY immediately; a confirmed COAST always rearms the wait.
  */
 RobotWheelOutputAction RobotWheelOutputSequencer_Step(
     const RobotWheelOutputSequencer *sequencer,

@@ -69,13 +69,20 @@ uses its own sender-side MESSAGE_ID and carries the request MESSAGE_ID in its bo
 |---:|---|---|---|
 | 0x01 | IMU_BATCH | Android -> STM32 | Defined below |
 | 0x02 | MOTION_RESULT | STM32 -> Android | Defined below |
-| 0x03 | MOTION_STATUS | STM32 -> Android | Reserved; body not defined in V1 |
-| 0x10 | HEARTBEAT | Android -> STM32 | Reserved; body not defined in V1 |
-| 0x11 | MOTION_COMMAND | Android -> STM32 | Reserved; body not defined in V1 |
-| 0x20 | VISION_EVENT | Android -> STM32 | Reserved; body not defined in V1 |
+| 0x03 | MOTION_STATUS | STM32 -> Android | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x10 | HEARTBEAT | Android -> STM32 | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x11 | MOTION_COMMAND | Android -> STM32 | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x12 | PERIPHERAL_COMMAND | Android -> STM32 | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x13 | PERIPHERAL_STATUS | STM32 -> Android | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x14 | DRIVE_PRESET | Android -> STM32 | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
+| 0x15 | PLATFORM_TELEMETRY_REQUEST | Android -> STM32 | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
+| 0x16 | PLATFORM_TELEMETRY | STM32 -> Android | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
+| 0x20 | VISION_EVENT | Android -> STM32 | Reserved proposal; no complete body contract or codec |
 
-Reserved message types must not be used until their body layout and semantics are separately
-specified. Adding a message type does not change the common header.
+Message bodies for 0x03, 0x10–0x16 are specified by the companion control-link / telemetry
+contracts. VISION_EVENT (0x20) remains reserved and must not be transmitted until its body
+layout, semantics, codecs and golden vectors are complete. Adding a message type does not
+change the common header.
 
 ## 5. IMU_BATCH (MESSAGE_TYPE = 0x01)
 

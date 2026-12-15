@@ -208,6 +208,10 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
         &adapter, &encoder, &config) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
         &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 100U) == 1U);
+    adapter.control.target_valid = 1U;
+    adapter.control.control_valid = 1U;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 100;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 100;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         &adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
@@ -218,6 +222,9 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
            ROBOT_WHEEL_SPEED_STALE);
     assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_SPEED_NO_EDGE);
+    assert(adapter.control.control_valid == 0U);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 0);
 }
 
 static void test_snapshot_failure_invalidates_published_feedback(void)

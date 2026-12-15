@@ -1,9 +1,6 @@
 # STM32 control stack architecture and integration order
 
-Status: target architecture and implementation audit for branch `feature/stm32-test-platform-adapter-v1`.
-This document records the intended control decomposition and the repository state observed at commit
-`0702f5699359c916b2967f796bb40f423c195717`. It is an implementation plan, not a claim that the
-physical robot is commissioned.
+Status: target architecture and staged implementation plan. The original source audit was captured at commit `0702f5699359c916b2967f796bb40f423c195717`; use the current [Project State and Handoff](../PROJECT_STATE_AND_HANDOFF.md) for branch/HEAD, newer decisions and current implementation status. This document is a plan, not a claim that the physical robot is commissioned.
 
 ## 1. Target architecture
 
@@ -29,8 +26,7 @@ ROBOT CONTROL DISPATCHER
     +---- PERIPHERAL CONTROLLER
     |         |
     |         +-- MAIN BRUSH
-    |         +-- SIDE LEFT
-    |         +-- SIDE RIGHT
+    |         +-- SIDE BRUSH PAIR (one logical actuator)
     |         +-- VACUUM
     |
     +---- EVENT PROCEDURE ENGINE

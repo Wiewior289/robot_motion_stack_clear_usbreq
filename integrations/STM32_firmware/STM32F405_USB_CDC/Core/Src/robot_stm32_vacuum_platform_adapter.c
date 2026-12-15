@@ -496,21 +496,34 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         }
         else if (action == ROBOT_WHEEL_OUTPUT_APPLY)
         {
+            int8_t direction = (command < 0) ? -1 : 1;
+
+            /*
+             * Direction is established at zero duty first. Record the new
+             * direction epoch before any nonzero PWM can be applied.
+             */
+            status = RobotL298nDrive_PrepareDirection(
+                adapter->drive, drive_wheel, direction);
+            now_us = adapter_now_us();
+            if ((status != ROBOT_L298N_OK) ||
+                (RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+                     adapter, (RobotWheelEncoderId)wheel,
+                     direction, now_us) == 0U))
+            {
+                adapter_latch_output_fault(adapter);
+                return 0U;
+            }
+
             status = RobotL298nDrive_SetWheel(
                 adapter->drive, drive_wheel, command);
             now_us = adapter_now_us();
 
             if (status == ROBOT_L298N_OK)
             {
-                int8_t direction = (command < 0) ? -1 : 1;
-
                 (void)memset(&adapter->stop_qualifier[wheel], 0,
                              sizeof(adapter->stop_qualifier[wheel]));
-                if ((RobotWheelOutputSequencer_ConfirmApplied(
-                         &adapter->output_sequence[wheel], direction) == 0U) ||
-                    (RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
-                         adapter, (RobotWheelEncoderId)wheel,
-                         direction, now_us) == 0U))
+                if (RobotWheelOutputSequencer_ConfirmApplied(
+                        &adapter->output_sequence[wheel], direction) == 0U)
                 {
                     adapter_latch_output_fault(adapter);
                     return 0U;

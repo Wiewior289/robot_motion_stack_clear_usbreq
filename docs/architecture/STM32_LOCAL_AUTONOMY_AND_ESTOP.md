@@ -90,7 +90,7 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - LOW: relay de-energized / actuator power permission removed.
 - HIGH: request relay energization only after local ARM and all safety interlocks are valid.
 - Reset/startup: PC1 is driven LOW before runtime services.
-- PC1 `ESTOP_RELAY_EN` commands MOSFET-module CH4; CH4 switches the relay coil. PC1 never drives the coil directly. Provide a hardware pull-down and coil suppression.
+SUPERSEDED: PC1 `ESTOP_RELAY_EN` controls the dedicated transistor stage in the USB-side +5 V relay-control domain. MOSFET-module CH4 is not used for E-STOP. Provide a default-OFF bias and appropriate suppression.
 - Physical button: normally-closed contact in series with relay-coil supply, independent of MCU firmware.
 - Power contact: normally-open relay contact interrupts the battery feed to MAINBOARD. STM32 remains USB-powered independently. Verify the contact is in series with the intended battery feed.
 - Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.
@@ -115,7 +115,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 | PA11 / PA12 | USB FS CDC |
 | TIM2 | 1 MHz 32-bit monotonic timebase |
 
- MOSFET CH4 switches the 5 V AC/DC relay coil circuit; it is not itself the battery disconnect. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB while MAINBOARD battery power is disconnected. Confirm actual MOSFET switching topology and contact wiring before battery-power commissioning.
+ The dedicated external transistor stage switches the USB-side +5 V relay-control feed; MOSFET CH4 is not part of this path. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB while MAINBOARD battery power is disconnected. Confirm the transistor stage and contact wiring before battery-power commissioning.
 
 ## 9. INA226 addresses and policy
 
@@ -132,8 +132,8 @@ R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is superv
 ### Stage 0 — Contract and hardware reconciliation
 - Make this document and hardware contract agree with CubeMX and firmware.
 - Remove obsolete Core/Inc/Backup and Core/Src/Backup test snapshots.
-- Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 relay-coil switch.
-- Freeze PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 -> relay coil; relay NO contact disconnects battery feed to MAINBOARD; physical NC E-STOP contact interrupts coil supply independently.
+- Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum. CH4 is not allocated to E-STOP.
+- Freeze PC1 `ESTOP_RELAY_EN` -> dedicated transistor stage powered from STM32 USB-side +5 V -> relay module/control supply; relay NO contact disconnects battery feed to MAINBOARD; physical NC E-STOP contact interrupts relay energization independently.
 - Record INA226 `0x41` = main brush and `0x44` = vacuum; verify physical straps and I2C scan before firmware constants are committed.
 - Preserve USB, I2C2, TIM2 and encoder allocations.
 
@@ -203,8 +203,8 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 
 | Resource | Accepted function |
 |---|---|
-| PC1 `ESTOP_RELAY_EN` | Command input to MOSFET-module CH4 |
-| MOSFET CH4 | Switches the 5 V AC/DC Omron relay coil circuit |
+| PC1 `ESTOP_RELAY_EN` | 3.3 V command to dedicated transistor stage in USB-side +5 V relay-control path |
+| MOSFET CH4 | Not used for E-STOP; actuator MOSFET module is powered directly from 4S1P |
 | Relay NO power contact | Disconnects battery feed to MAINBOARD when coil is de-energized |
 | Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
 | STM32 supply | Android USB, independent of MAINBOARD battery feed |
@@ -213,7 +213,7 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 
 The available Omron relay is reported as a 5 V AC/DC coil, 250 V AC / 10 A contact device. Exact part number and DC switching rating are not recorded. Do not infer a 10 A DC rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
 
-The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation, STOP/fault/watchdog handling, CH4 output control or relay-contact feedback. No physical E-STOP test is claimed.
+The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation, STOP/fault/watchdog handling or the external transistor stage. The new VBUS observation is bus-voltage feedback, not mechanical relay-contact feedback. No physical E-STOP test is claimed.
 ## 13. Post-relay bus-voltage feedback and relay module update (2026-12-15)
 
 The intended INA226 wiring is distinct from mechanical relay-contact feedback:

@@ -56,7 +56,7 @@ The table describes the audited source tree. “Implemented” does not mean com
 | STM32 control dispatcher | Module and bench routing exist: heartbeat freshness, command freshness/replay protection, P0 STOP, P1 motion slot and lease/watchdog state | The running firmware does not mark the motion controller ready. A dispatcher API is not a motor executor. |
 | STM32 RobotMotionController | Portable state machine and platform-ops interface exist | It is not instantiated/stepped by the current firmware application. |
 | PWM and L298N low-level drivers | STM32 PWM primitive, signed-duty L298N driver and adapter output sequencers exist | Adapter output path is not instantiated in the active firmware application. Binding/configuring a timer is not permission to energize a motor. |
-| Wheel pulse capture and speed estimate | TIM5 CH1/CH2 capture and atomic left/right snapshot with TIM2 sample timestamp; age-qualified estimator and per-wheel direction epoch are consumed by the vacuum adapter; host tests exist. | Single-channel optical inputs infer direction from applied H-bridge state; no-edge/stale is not physical STOP. Adapter is not yet in the firmware runtime. |
+| Wheel pulse capture and speed estimate | TIM5 CH1/CH2 capture and atomic left/right snapshot with TIM2 sample timestamp; age-qualified estimator, per-wheel direction epoch and encoder-derived low-speed quiet qualifier are consumed by the vacuum adapter; host tests exist. | Single-channel optical inputs infer direction from applied H-bridge state; no-edge/stale is not physical STOP. Adapter is not yet in the firmware runtime. |
 | Differential kinematics and wheel PI | Adapter computes left/right targets, runs separate PI states on valid dual-wheel feedback, and applies signed duty through L298N sequencers | Startup acquisition, PI/geometry tuning and runtime integration remain incomplete; readiness/interlocks/stopped remain fail-closed. |
 | Peripheral command manager | Generic command/replay/lease/interlock/readback manager exists; the bench routes PERIPHERAL_COMMAND and emits PERIPHERAL_STATUS | The default bench backend reports channels unavailable. No physical peripheral output is enabled by that backend. |
 | INA226 | Hardware allocation is documented | No INA226 acquisition/driver path was found in the active STM32 firmware tree during this audit. |
@@ -825,8 +825,9 @@ Added:
 - `docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c`
 
 The portable per-wheel sequencer plans `COAST`, `WAIT`, `APPLY` and `HOLD` actions. A
-nonzero sign reversal first requires a confirmed coast; it then waits for the caller-supplied
-reversal deadtime before allowing the latest requested sign to be applied. First-ever
+nonzero sign reversal first requires a confirmed coast, then both caller-supplied reversal
+deadtime and an external encoder-derived quiet qualification before the latest requested sign
+can be applied. Section 31 records the quiet qualifier implementation. First-ever
 energization does not require reversal deadtime. Zero duty coasts an energized wheel and holds
 an already coasted wheel. All state transitions are explicit and non-blocking.
 
@@ -838,10 +839,11 @@ Hardware confirmation is intentionally separate from planning:
 
 The adapter now binds the sequencer to `RobotL298nDrive` through explicit attach/start/apply
 APIs. `StartDrive()` is separate from adapter initialization and starts both PWM channels at
-zero. `ApplyDriveOutput()` executes coast/deadtime/apply actions without blocking, confirms
-sequencer state only after the driver reports success, and latches output faults. The deadtime is
-not a physical stopped-state proof and no production value has been selected; it must be measured
-and commissioned for the actual motors/chassis before reversal is enabled.
+zero. `ApplyDriveOutput()` executes coast/quiet/deadtime/apply actions without blocking, confirms
+sequencer state only after the driver reports success, and latches output faults. The deadtime
+alone is not a physical stopped-state proof; encoder quiet is a parameterized speed bound under
+the assumption that pulse capture is healthy. Neither the speed threshold nor deadtime has been
+commissioned for the actual motors/chassis.
 
 ### Verification
 

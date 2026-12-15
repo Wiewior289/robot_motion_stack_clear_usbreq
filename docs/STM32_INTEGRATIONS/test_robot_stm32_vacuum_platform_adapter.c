@@ -455,6 +455,6 @@ int main(void)
     test_l298n_binding_and_nonblocking_reversal();
     test_l298n_output_failure_latches_fault_and_stops();
     test_invalid_configuration_and_arguments();
-    puts("ROBOT STM32 VACUUM ADAPTER ENCODER FEEDBACK tests: PASS");
+    puts("ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS");
     return 0;
 }

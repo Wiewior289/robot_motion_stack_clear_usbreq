@@ -814,16 +814,3 @@ target/PI host tests successfully and passed the STM32F405 compile/link step. Th
 LCD observer contract test then failed after the build, so artifact upload was skipped. This
 verifies the differential-target/PI code compiles for the STM32 target and its host test passes;
 it does not verify motor behavior or commissioning.
-
-## 27. Differential/PI adapter verification result (2026-12-15)
-
-GitHub Actions run `49601411660`:
-- wheel-speed estimator host test: PASS;
-- wheel direction tracker host test: PASS;
-- vacuum-platform adapter host test, including differential targets and feedback-gated PI: PASS;
-- STM32F405 compile/link: PASS;
-- static LCD observer contract tests: FAIL on the two previously identified stale assertions;
-- firmware artifact upload: skipped because the later static test failed.
-
-The adapter and firmware compile successfully. The remaining CI failure is isolated to the unrelated
-LCD static test; no LCD source or test was modified in this motion-control task.

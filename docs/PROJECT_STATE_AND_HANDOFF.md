@@ -642,9 +642,10 @@ TIM2 wrap; the comparison is conservative when uint32 ordering is ambiguous.
 
 ### Existing source contract confirmed
 
-- `RobotWheelEncoder_GetSnapshot()` already masks interrupts around the complete left+right
-  snapshot. Both wheels are copied under one critical section; no encoder snapshot rewrite was
-  needed for this slice.
+- `RobotWheelEncoder_GetSnapshot()` masks interrupts around the complete left+right
+  snapshot and now captures `snapshot_timestamp_us` from TIM2 inside that same critical section.
+  The adapter uses this timestamp for age qualification, avoiding a pre-snapshot caller timestamp
+  racing with a new capture ISR.
 - `RobotWheelSpeedEstimator_Estimate()` remains HAL-independent and receives each wheel's
   projected fields separately.
 - `RobotDifferentialDrive_UpdateWheelPI()` is the existing PI primitive; there is no separate

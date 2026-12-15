@@ -444,6 +444,7 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     assert(drive.right_command_permille == 0);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == 0);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_RIGHT].applied_direction == 0);
+    g_live_snapshot_clock = 0U;
 }
 
 static void test_l298n_output_failure_latches_fault_and_stops(void)

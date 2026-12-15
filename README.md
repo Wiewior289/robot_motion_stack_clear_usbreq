@@ -6,10 +6,10 @@ A modular Android + STM32 motion-control workspace. The repository keeps indepen
 
 Before continuing implementation, read [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md). It records the audited implementation boundaries, current contract discrepancies, hardware commissioning limits and staged dependency order. Update it at every implementation handoff; do not treat an unverified proposal as implemented behavior.
 
-- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: existing Android USB Host / CZAR V1 diagnostic application.
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: existing Android USB Host / CZAR V1 diagnostic application; the future manual motion console is a separate tab in this app and reuses its USB service/TX owner.
 - `integrations/STM32_firmware/STM32F405_USB_CDC`: STM32F405 USB CDC firmware and frozen CZAR V1 implementation.
 - `modules/android_imu_probe`: Android sensor acquisition, timestamp preservation, per-sensor ring buffers and rolling vector averages.
-- `modules/robot_motion_payload`: pure-Java ROBOT MOTION application payload V1 encoder/decoder and payload-only golden-vector tests.
+- `modules/robot_motion_payload`: pure-Java application payload and control-link codecs; platform telemetry codecs are not implemented yet.
 - `integrations/ANDROID_MOTION_PROBE/app`: standalone Android APK for uncalibrated accelerometer/gyroscope + game-rotation-vector capture and CSV export.
 - `protocol/`: canonical protocol contracts and golden vectors.
 - `info/`: raw hardware observations and sensor logs. These files are retained as evidence, not treated as protocol specifications.
@@ -67,7 +67,7 @@ Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or th
 7. Keep the Java and C codecs independent of USB/CZAR. Both must pass the same literal
    payload-only golden vectors.
 
-See [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
+See [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [control link V1](protocol/ROBOT_CONTROL_LINK_V1.md), [platform telemetry V1](protocol/PLATFORM_TELEMETRY_V1.md), [telemetry golden vectors](protocol/PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
 
 
 ## Hardware safety and local autonomy

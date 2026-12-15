@@ -26,9 +26,10 @@ flashed and verified on the physical board (2026-12-14); see
 pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
 exists. The vacuum-platform adapter now contains atomic encoder feedback projection, differential
 wheel targets, feedback-gated PI, non-blocking L298N coast/quiet/deadtime sequencing and a
-fail-closed `RobotMotionPlatformOps` bridge. It is not instantiated in the firmware runtime. Startup
-acquisition, local interlocks, physically qualified stopped-state feedback and commissioning
-remain incomplete; no motion is enabled by the current application.
+fail-closed `RobotMotionPlatformOps` bridge. It is not instantiated in the firmware runtime. A HAL-independent per-wheel startup-acquisition helper and its contract now exist; coordinated
+adapter startup-duty/bumpless-PI handoff is not yet integrated. Local interlocks, physically
+qualified stopped-state feedback and commissioning remain incomplete; no motion is enabled by
+the current application.
 
 ## Android build
 

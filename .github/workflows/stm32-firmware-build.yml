@@ -75,13 +75,13 @@ jobs:
             -o "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
           "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
 
-      - name: Static observer contract tests
-        run: python3 tests/test_lcd2004_static.py
-
       - name: Compile and link STM32F405 firmware
         env:
           BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
         run: bash tools/build_stm32f405.sh
+
+      - name: Static observer contract tests
+        run: python3 tests/test_lcd2004_static.py
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4

@@ -814,3 +814,36 @@ target/PI host tests successfully and passed the STM32F405 compile/link step. Th
 LCD observer contract test then failed after the build, so artifact upload was skipped. This
 verifies the differential-target/PI code compiles for the STM32 target and its host test passes;
 it does not verify motor behavior or commissioning.
+
+## 28. Stage 1 slice: non-blocking wheel-output reversal sequencer (2026-12-15)
+
+### Repository implementation
+
+Added:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_wheel_output_sequencer.h`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_output_sequencer.c`
+- `docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c`
+
+The portable per-wheel sequencer plans `COAST`, `WAIT`, `APPLY` and `HOLD` actions. A
+nonzero sign reversal first requires a confirmed coast; it then waits for the caller-supplied
+reversal deadtime before allowing the latest requested sign to be applied. First-ever
+energization does not require reversal deadtime. Zero duty coasts an energized wheel and holds
+an already coasted wheel. All state transitions are explicit and non-blocking.
+
+Hardware confirmation is intentionally separate from planning:
+- call `ConfirmCoast()` only after `RobotL298nDrive_Coast()` reports success;
+- call `ConfirmApplied()` only after `RobotL298nDrive_SetWheel()` reports success;
+- if the L298N driver unexpectedly reports `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`, record
+  the resulting coast and restart the deadtime.
+
+The sequencer is not yet wired to `RobotL298nDrive` by the STM32 adapter. Its deadtime is not a
+physical stopped-state proof and no production value has been selected. It must be measured and
+commissioned for the actual motors/chassis before reversal is enabled.
+
+### Verification
+
+The portable host test covers first energization, coast-before-reversal, exact deadtime boundary,
+latest requested direction during the wait, same-direction duty update, zero-duty coast/hold,
+uint32 timer wrap and invalid inputs. A C99 `-Wall -Wextra -Werror -pedantic` local compile/run
+passed using an equivalent harness; the repository workflow now includes the host test before
+the STM32 compile/link step. No L298N hardware operation or physical test is claimed.

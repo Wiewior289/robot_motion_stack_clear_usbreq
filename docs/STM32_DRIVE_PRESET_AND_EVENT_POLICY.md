@@ -108,7 +108,7 @@ An IMU peak is a candidate, not confirmation of a collision. A fault or STOP pre
 
 ## 8. Remaining implementation slices
 
-1. Keep ARM outside the Android protocol. V1 requires a deliberate local operator reset/re-arm action after the manual reset procedure; no Android command, HEARTBEAT, reconnect or event-latch clear may arm or resume motion. The exact local physical control and GPIO are not allocated yet. Direction presets must never implicitly arm the controller.
+1. Keep ARM outside the Android protocol. V1 requires a deliberate local operator reset/re-arm action after the manual reset procedure; no Android command, HEARTBEAT, reconnect or event-latch clear may arm or resume motion. The local control is the WeAct board's built-in USER KEY on PC13 (`LOCAL_ARM_BTN`, active HIGH, GPIO input with pull-down). The `.ioc` assignment exists; firmware debounce, edge qualification and ARM invocation remain to be implemented. Direction presets must never implicitly arm the controller.
 2. Extend the existing TIM5 input-capture interrupt path with pulse-count/period age validity and a wheel-speed estimator.
 3. Build the closed-loop differential-drive adapter on `RobotL298nDrive`, including speed control and direction reversal sequencing.
 4. Populate calibrated counts/mm, max speeds, turn rate and stop thresholds only after measurement.

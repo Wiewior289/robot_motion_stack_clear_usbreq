@@ -763,3 +763,41 @@ These assertions require their own contract reconciliation. They were not change
 the motion adapter work. The workflow was reordered so the STM32 compile/link step runs before
 the unrelated LCD observer contract test; a subsequent workflow run is needed to record the
 cross-build result. No successful ARM cross-build is claimed from run `49600034261`.
+
+## 25. Stage 1 slice: differential wheel targets and feedback-gated PI (2026-12-15)
+
+### Repository implementation
+
+Extended `robot_stm32_vacuum_platform_adapter` with:
+- caller-supplied `RobotDifferentialDriveConfig`;
+- `SetBodyVelocityTarget()`, using the existing differential kinematics primitive;
+- independent `RobotDifferentialDriveWheelState` for left and right PI;
+- `UpdateWheelControl()`, which only updates PI when both wheel estimates are valid and the
+  elapsed sample interval is nonzero and within `max_update_interval_us`;
+- `GetControlOutput()`, returning wheel targets, signed duty requests and a separate
+  `control_valid` qualifier.
+
+A target sign change resets that wheel's integral state. Invalid feedback resets both PI states,
+zeros both duty requests and invalidates the control output. The first valid feedback sample
+establishes the PI time origin and produces no duty request; a later valid sample is required
+before PI can run. The adapter still does not call L298N or start PWM.
+
+### Explicit startup limitation
+
+No open-loop startup/breakaway duty or startup timeout is selected. Therefore the current PI path
+deliberately does not initiate movement from an invalid/no-edge standstill estimate. This avoids
+silently treating missing encoder feedback as measured zero speed, but means a separate bounded
+startup acquisition policy is required before closed-loop motion can begin. Its values must be
+commissioned, not inferred from nominal motor data.
+
+### Verification status
+
+The adapter host test now covers differential wheel targets, PI output calculation with separate
+signed wheel measurements, first-sample time-origin behavior, and PI inhibition/reset when one
+wheel's direction epoch becomes ambiguous. The CI host-test compile command links
+`robot_differential_drive.c` with the adapter. The test fixture values (300 mm track width,
+500 mm/s wheel limit, proportional gain Q8=256 and zero integral gain) are test-only, not
+production tuning.
+
+No L298N/PWM operation, motion-controller callback, runtime scheduling, startup strategy,
+physical stopped-state proof or hardware commissioning is included in this slice.

@@ -6,6 +6,7 @@
 #include "robot_wheel_encoder.h"
 #include "robot_wheel_speed_estimator.h"
 #include "robot_wheel_direction_tracker.h"
+#include "robot_differential_drive.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,6 +19,7 @@ extern "C" {
 typedef struct
 {
     RobotWheelSpeedEstimatorConfig wheel[2];
+    RobotDifferentialDriveConfig differential_drive;
 } RobotStm32VacuumPlatformAdapterConfig;
 
 typedef struct
@@ -31,10 +33,25 @@ typedef struct
 
 typedef struct
 {
+    int32_t requested_linear_velocity_mm_s;
+    int32_t requested_angular_velocity_mrad_s;
+    int32_t target_wheel_speed_mm_s[2];
+    int16_t wheel_duty_permille[2];
+    uint32_t updated_at_us;
+    uint8_t target_valid;
+    uint8_t control_valid;
+} RobotStm32VacuumPlatformControlOutput;
+
+typedef struct
+{
     RobotWheelEncoder *encoder;
     RobotStm32VacuumPlatformAdapterConfig config;
     RobotWheelDirectionTracker direction[2];
     RobotStm32VacuumPlatformFeedback feedback;
+    RobotDifferentialDriveWheelState pi_state[2];
+    RobotStm32VacuumPlatformControlOutput control;
+    uint32_t last_pi_update_us;
+    uint8_t pi_clock_valid;
     uint8_t initialized;
 } RobotStm32VacuumPlatformAdapter;
 
@@ -68,6 +85,21 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
  */
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
     RobotStm32VacuumPlatformAdapter *adapter);
+
+/* Store a body-velocity request as left/right wheel targets; no motor output. */
+uint8_t RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    int32_t linear_velocity_mm_s,
+    int32_t angular_velocity_mrad_s);
+
+/* Run PI only with both valid wheel estimates and a bounded nonzero dt. */
+uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
+    RobotStm32VacuumPlatformAdapter *adapter);
+
+/* Copy target and duty requests; control_valid qualifies the duty fields. */
+uint8_t RobotStm32VacuumPlatformAdapter_GetControlOutput(
+    const RobotStm32VacuumPlatformAdapter *adapter,
+    RobotStm32VacuumPlatformControlOutput *out_control);
 
 /* Copy the last coherent pair of wheel estimates. */
 uint8_t RobotStm32VacuumPlatformAdapter_GetFeedback(

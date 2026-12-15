@@ -77,12 +77,18 @@ RobotWheelStopQualifierStatus RobotWheelStopQualifier_Update(
     uint32_t coast_age_us;
     uint32_t pulse_age_us;
 
-    if ((qualifier == NULL) || (snapshot == NULL) ||
-        (valid_wheel(wheel) == 0U) ||
+    if (qualifier == NULL)
+        return ROBOT_WHEEL_STOP_UNKNOWN;
+
+    if ((snapshot == NULL) || (valid_wheel(wheel) == 0U) ||
         (qualifier->armed == 0U) ||
         (snapshot->capture_active == 0U) ||
         (snapshot->edge_seen[wheel] == 0U))
-        return ROBOT_WHEEL_STOP_UNKNOWN;
+    {
+        qualifier->armed = 0U;
+        qualifier->status = ROBOT_WHEEL_STOP_UNKNOWN;
+        return qualifier->status;
+    }
 
     if (snapshot->pulse_count[wheel] != qualifier->last_pulse_count)
     {

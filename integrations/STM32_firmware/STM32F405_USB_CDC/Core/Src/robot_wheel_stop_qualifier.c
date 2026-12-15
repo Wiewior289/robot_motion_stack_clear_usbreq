@@ -37,6 +37,13 @@ static uint8_t compute_required_interval(
     return 1U;
 }
 
+uint8_t RobotWheelStopQualifier_ValidateConfig(
+    const RobotWheelStopQualifierConfig *config)
+{
+    uint32_t required_interval_us;
+    return compute_required_interval(config, &required_interval_us);
+}
+
 uint8_t RobotWheelStopQualifier_BeginCoast(
     RobotWheelStopQualifier *qualifier,
     const RobotWheelStopQualifierConfig *config,

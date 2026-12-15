@@ -21,6 +21,7 @@ typedef struct
     uint32_t last_edge_timestamp_us[2];
     uint8_t edge_seen[2];
     uint8_t capture_active;
+    uint32_t snapshot_timestamp_us;
 } RobotWheelEncoderSnapshot;
 
 typedef struct

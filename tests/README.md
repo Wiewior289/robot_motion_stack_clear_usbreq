@@ -83,9 +83,11 @@ adapter or firmware runtime; no motor output behavior is changed by this module.
 
 The first adapter slice consumes one atomic left+right encoder snapshot, creates independent
 left/right estimator inputs, qualifies each inferred sign with its own H-bridge direction epoch,
-and publishes both estimates as one coherent main-context feedback snapshot. The host test
-supplies a mocked snapshot provider; it tests adapter projection/validity behavior, not the
-TIM5 interrupt implementation or physical wiring.
+and publishes both estimates as one coherent main-context feedback snapshot. The encoder snapshot timestamp is captured
+from TIM2 inside the same interrupt-masked section as both wheel channels, so the adapter does
+not depend on a caller timestamp that could predate a capture ISR. The host test supplies a
+mocked snapshot provider; it tests adapter projection/validity behavior, not the TIM5 interrupt
+implementation or physical wiring.
 
 Run:
 

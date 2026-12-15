@@ -2,7 +2,8 @@
 
 **Audit date:** 2026-12-15  
 **Audited base:** `feature/stm32-test-platform-adapter-v1`  
-**Audited commit:** `220f81891b91f88252796066bb76efab9877acd5`  
+**Base commit:** `220f81891b91f88252796066bb76efab9877acd5`  
+**Initial reconciliation HEAD:** `c59c177fa2c9b7026ee56fba4c4d8788dae605ce`  
 **Audit branch:** `work/repository-contract-audit-2026-12-15`  
 **Document role:** factual handoff snapshot. It does not replace protocol contracts, hardware contracts or test fixtures.
 
@@ -32,7 +33,7 @@ The repository is one source-control unit, not one executable.
 
 - `modules/`: reusable, transport-independent or platform-independent logic.
 - `integrations/`: Android applications and target-specific firmware integrations.
-- `protocol/`: normative wire/application contracts and literal golden vectors.
+- `protocol/`: normative transport, common application header/core payload, control-link and platform-telemetry contracts plus literal golden vectors.
 - `docs/architecture/`: responsibility boundaries and system-level integration plan.
 - `docs/measurements/` and `info/`: measurements and raw evidence. Preserve raw evidence; put interpretations in documentation.
 - `tests/`, test sources under modules, and `.github/workflows/`: verification sources and CI.
@@ -157,26 +158,33 @@ INA226 is supervisory measurement, not a fast hardware short-circuit trip. Branc
 
 - `protocol/CZAR_V1.md` is the canonical frozen transport envelope. Its payload remains opaque to CZAR.
 - `protocol/ROBOT_MOTION_PAYLOAD_V1.md` is the separate application payload contract. Keep its Java and C codecs independent of transport.
-- `protocol/ROBOT_CONTROL_LINK_V1.md` now labels V1 as partially verified and its top-level registry includes HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS. The full document is not declared fully frozen because VISION_EVENT (0x20) remains incomplete.
-- The same control-link document mentions VISION_EVENT (0x20), but the inspected tree does not contain a complete matching body specification, Java/C codec, golden vectors and active producer/consumer path. Keep VISION_EVENT as a proposal until those artifacts exist.
+- `protocol/ROBOT_CONTROL_LINK_V1.md` defines HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS. `protocol/PLATFORM_TELEMETRY_V1.md` separately defines the polled telemetry pair 0x15/0x16. Wire contracts are defined; runtime integration and telemetry codecs remain incomplete.
+- VISION_EVENT (0x20) remains a proposal/reserved type; no complete body contract, codecs, golden vectors or active producer/consumer path exist. Do not transmit it.
 - CZAR transport ACK confirms transport response receipt; it is not application command acceptance and is not physical stop completion.
 
-### 5.2 Known documentation/code discrepancies
+### 5.2 Contract reconciliation status after the 2026-12-15 documentation pass
 
-These are confirmed reconciliation items. Do not silently choose a side without updating the source document and linking the code/test evidence.
+The following conflicts were reconciled in the current work branch:
 
-| File(s) | Discrepancy to resolve |
+| Area | Reconciliation |
 |---|---|
-| `docs/architecture/REPOSITORY_LAYOUT.md` | Says the independent C codec, cross-language golden-vector parity and application integration are pending, although C/Java codecs and fixtures exist and the USB Probe runs the IMU/result path. |
-| `docs/architecture/ROBOT_MOTION_DATA_PATH.md` | Still labels end-to-end transport/application integration pending. The diagnostic IMU/result path is integrated; motor-control execution is not. |
-| `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md` | Updated to reference the current ROBOT CONTROL LINK V1 message contract and the accepted vacuum-platform GPIO, INA226 and E-STOP ownership. Motion controller/platform integration remains incomplete. |
-| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Updated to reference PERIPHERAL_COMMAND/PERIPHERAL_STATUS, actuator channel roles, INA226 `0x41`/`0x44` assignments and STM32-local actuator authority. The Android operator UI and physical backend are still outstanding. |
-| `protocol/ROBOT_CONTROL_LINK_V1.md` | Header status and top message registry do not match later 0x12/0x13/0x14 sections and the C/Java codecs. VISION_EVENT is listed without a complete implemented contract. |
-| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Updated: TIM5 capture starts through `RobotWheelEncoder_Init()`, peripheral messages/manager already exist, actuator channel roles and INA226 `0x41`/`0x44` assignments are recorded. The age-qualified speed estimator and physical backend remain outstanding. |
-| `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
-| `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
-| `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
-| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 is not used for E-STOP, PC1 drives relay-module S directly, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Prototype relay interface is defined; electrical commissioning remains open. |
+| Application message registry | `ROBOT_MOTION_PAYLOAD_V1.md` now lists control messages defined by `ROBOT_CONTROL_LINK_V1.md` and telemetry messages defined by `PLATFORM_TELEMETRY_V1.md`. The common header and original IMU_BATCH/MOTION_RESULT bodies remain unchanged. |
+| Telemetry | Added `PLATFORM_TELEMETRY_V1.md` with request 0x15 / response 0x16 and a 72-byte response body; added literal payload vectors. C/Java codecs and runtime routing remain outstanding. |
+| Transport ownership | Control-link docs now describe the active UsbRequest implementation, one TX Owner and one completion dispatcher. The old bulkTransfer latency note is explicitly historical. |
+| Android console | The manual-control UI is an additional tab in the existing USB Probe app, not a separate APK or a second USB writer. |
+| ARM | No Android ARM command. First-stage re-arm is a deliberate local operator reset/re-arm action; physical control and GPIO are not allocated. Reset/re-arm never resumes motion automatically. |
+| E-STOP | PC1 connects directly to the Songle relay module S input; the onboard Q1 drives the coil. Module + is fed from USB-side +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. The external-transistor-stage proposal is superseded. |
+| Feedback terminology | The first platform uses single-channel optical pulse sensors, not quadrature/Hall feedback. Direction is inferred from H-bridge command. INA226 assignments cover main-brush and vacuum current only; no traction-current channel is assigned. |
+
+Remaining documentation review items:
+
+| File / area | Remaining work |
+|---|---|
+| `docs/architecture/NOTATKA_STM32_HARDWARE.md` | Historical proposal only; retain as evidence and ensure its superseded status remains unmistakable. |
+| `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Roadmap refreshed; continue keeping its snapshot metadata aligned with the current handoff and physical commissioning status. |
+| `modules/robot_motion_payload/MODULE_CONTRACT.md` | Add the telemetry codec responsibility only when implementation begins; do not imply that the telemetry codec already exists. |
+| Protocol implementation | Add C/Java codecs and independent tests for 0x15/0x16 using the literal vectors. |
+| Fault registry | `FAULT_FLAGS` remains an opaque aggregate mask; its bit meanings need one canonical registry before the Android UI assigns labels. |
 
 ### 5.3 Legacy/proposal sources
 
@@ -202,8 +210,8 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 ### Stage 0 — Reconcile contracts and hardware capability
 
-- Reconcile the discrepancies in §5 and update each document's status/date.
-- Identify the canonical source for each contract and label historical proposals `SUPERSEDED`.
+- Keep the contract registry synchronized: CZAR V1 transport; ROBOT MOTION V1 common header/core messages; ROBOT CONTROL LINK V1 control/peripheral messages; PLATFORM TELEMETRY V1 poll/response. Update the registry and golden vectors with every additive message.
+- Keep historical proposals `SUPERSEDED`; do not copy old pin, transport or relay assumptions into active contracts.
 - Freeze the actuator MOSFET channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum. CH4 is not used for E-STOP; retain one logical side-brush actuator.
 - Verify the assembled-board wiring and connector mapping against the schematic and the current `.ioc`.
 - Record active polarity, logic levels, motor-driver/MOSFET topology, PWM capability and branch protection. Preserve USB, I2C2 and TIM2 allocations.
@@ -227,7 +235,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 ### Stage 2 — Integrate RobotMotionController into firmware
 
 - Instantiate the controller and adapter in static firmware-owned storage.
-- Add an explicit local ARM/DISARM permission path; a remote direction command must not implicitly arm hardware.
+- Keep ARM out of the Android protocol. Require the deliberate local operator reset/re-arm action; exact physical control and GPIO remain unallocated. A reset/re-arm must not resume motion automatically.
 - Call `RobotMotionController_Step()` from the measured deterministic service schedule.
 - Connect dispatcher readiness/status to controller/adapter validity, not a hardcoded success flag.
 - Exercise command freshness, replay rejection, lease expiry, heartbeat timeout, STOP priority, disarm and fault latch.
@@ -248,7 +256,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 ### Stage 4 — Build the Android operator/test console
 
-- Keep it separate from the current USB Probe and YOLO apps unless an explicit integration decision says otherwise.
+- Add motion control as a separate tab in the existing USB Probe app. Reuse its USB session, service, scheduler, TX Owner and response dispatcher; do not create a second writer or USB connection. Keep Motion Probe and YOLO apps separate.
 - Reuse the canonical CZAR V1 transport owner and transport-independent codecs.
 - Add DRIVE_PRESET and PERIPHERAL_COMMAND producers only after contract registry/codec/test parity is reconciled.
 - Keep one TX owner and the existing completion ownership rules.
@@ -268,10 +276,10 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 **Exit gate:** deterministic host replay plus injected STOP/fault/communication loss tests; then controlled hardware validation with observable phase and feedback records.
 
-### Stage 6 — Add detailed telemetry and event history
+### Stage 6 — Implement detailed telemetry and event history
 
-- Specify additive message types or a new schema revision. Do not repurpose reserved fields or change frozen V1 bodies in place.
-- Add literal golden vectors and independent Java/C codec tests.
+- The additive polled PLATFORM_TELEMETRY_REQUEST (0x15) / PLATFORM_TELEMETRY (0x16) wire contract and literal vectors now exist. Do not repurpose reserved fields or change frozen V1 bodies in place.
+- Implement independent Java/C codecs and tests against the literal vectors; then add the STM32 snapshot producer and Android P2 poll/display path.
 - Include validity, age, sequence/loss accounting and correlation semantics.
 - Keep diagnostic history bounded and never let it block control execution.
 
@@ -504,3 +512,17 @@ The relay module wiring decision is closed for the prototype. The supplied schem
 - INA226 VBUS: intended post-relay MAINBOARD bus observation; INA226 VCC/I2C remain on the always-on STM32/USB-side supply.
 
 This supersedes the earlier external-transistor-stage proposal. The prototype interface design is closed; only bench commissioning remains: verify the board's + / - / S and COM/NO/NC markings by inspection/continuity, test S activation from 3.3 V, test physical NC interruption, verify post-relay VBUS decay/backfeed behavior, and confirm the relay's DC/inductive-load capability for the actual MAINBOARD current. No electrical or load test is claimed by this documentation change.
+
+
+## 19. Contract reconciliation and user decisions (2026-12-15)
+
+The user approved the following implementation decisions:
+
+1. Extend the existing Android USB Probe with a separate motion-control tab. Do not put motion controls on the existing diagnostic screen and do not create a second USB transport owner.
+2. First-stage ARM/re-arm is local and manual. There is no Android ARM message. The exact local physical control and GPIO remain unallocated. Reset, reconnect, HEARTBEAT and event-latch clear must not automatically resume movement.
+3. Add detailed traction telemetry as an additive application message family. Because the current CZAR adapter is stop-and-wait, telemetry is polled: PLATFORM_TELEMETRY_REQUEST (0x15, Android -> STM32) and PLATFORM_TELEMETRY (0x16, STM32 -> Android). P2 polling shares the existing TX Owner. The 72-byte telemetry body reports command/state, requested and estimated velocities, pulse counts, wheel velocities, feedback ages, validity, interlocks and aggregate fault flags.
+4. Keep the existing CZAR V1 frame and core IMU_BATCH/MOTION_RESULT bytes unchanged. The application message registry links the common header/core payload, control-link and telemetry companion contracts. VISION_EVENT 0x20 remains a proposal.
+5. The selected E-STOP prototype wiring is direct PC1 -> relay-module S; the module's onboard Q1 drives the coil. Module + is fed from USB-side +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. No external transistor stage is required.
+6. The current wheel sensors are single-channel optical pulse sensors. Direction is inferred from the applied H-bridge direction; it is not measured quadrature direction.
+
+This pass changed documentation/contracts only. No C/Java codec, firmware runtime, Android UI, CubeMX file, GPIO allocation or hardware wiring was changed. No local build, host test, Android build, firmware flash or physical commissioning was performed. The new telemetry wire contract and vectors are defined but not yet implemented.

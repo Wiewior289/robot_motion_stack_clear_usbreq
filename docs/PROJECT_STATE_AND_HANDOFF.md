@@ -139,7 +139,7 @@ The firmware baseline records these current project allocations:
 | PA0 / TIM5_CH1 | Left single-channel wheel pulse input |
 | PA1 / TIM5_CH2 | Right single-channel wheel pulse input |
 | PC0 | Shared side-brush enable label |
-| PC1 | `ESTOP_RELAY_EN` 3.3 V command to external transistor stage in USB-side +5 V relay-control path |
+| PC1 | `ESTOP_RELAY_EN` direct 3.3 V logic command to relay-module S input; onboard Q1 drives coil |
 | PC2 | Main-brush enable label |
 | TIM2 | 1 MHz application timebase |
 
@@ -382,7 +382,7 @@ The detailed policy table, service priority model and implementation stages are 
 | Item | Accepted allocation / behavior |
 |---|---|
 | PC0 -> MOSFET CH2 | Both side-brush motors in parallel, one logical actuator |
-| PC1 `ESTOP_RELAY_EN` -> external transistor stage | USB-side +5 V relay-control switch command |
+| PC1 `ESTOP_RELAY_EN` -> relay-module S | Direct 3.3 V logic input; onboard Q1 drives coil |
 | PC2 -> MOSFET CH1 | Main brush |
 | PC6 / TIM8_CH1 -> MOSFET CH3 | Vacuum PWM |
 | INA226 `0x41` (A1=GND, A0=VS) | Main-brush current |
@@ -393,7 +393,7 @@ The detailed policy table, service priority model and implementation stages are 
 
 SUPERSEDED inventory assumption: the earlier unidentified Omron relay was replaced by the photographed Songle SRD-05VDC-SL-C relay module. Its printed DC ratings and inductive-load suitability require separate verification.
 
-The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, transistor-stage integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
+The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, runtime relay-permit integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
 
@@ -478,8 +478,8 @@ Accepted block-level topology:
 
 1. 4S1P powers the actuator MOSFET module and actuator power domain.
 2. STM32 USB-side +5 V supplies the relay-control domain independently of the 4S1P-powered actuator module.
-3. STM32 PC1 (ESTOP_RELAY_EN, 3.3 V) controls a dedicated external transistor stage.
-4. The transistor stage switches the +5 V relay-control feed to the Songle relay module/control circuit. The relay module retains its onboard coil driver.
+3. STM32 PC1 (ESTOP_RELAY_EN, 3.3 V) connects directly to the relay module S input.
+4. The relay module's onboard NPN Q1 (J3Y) drives the coil; R1 marking 151 is 150 ohm in the LED/base path and D1 is the flyback diode.
 5. A physical NC E-STOP contact interrupts relay energization independently of firmware.
 6. The relay NO power contact disconnects the battery feed to MAINBOARD. STM32 remains USB-powered and can continue observing post-relay INA226 VBUS.
 

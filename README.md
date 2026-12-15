@@ -16,9 +16,11 @@ Before continuing implementation, read [Project State and Handoff](docs/PROJECT_
 
 The existing USB and STM32 implementations are preserved as integrations. The IMU capture
 profile is limited to uncalibrated accelerometer/gyroscope channels and the game rotation
-vector. CZAR V1 remains the frozen transport envelope; ROBOT MOTION payload V1 defines the
-independent application messages carried inside it. Its pure-Java codec and independent C
-codec are implemented. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path has been built,
+vector. CZAR V1 remains the frozen transport envelope. ROBOT MOTION payload V1 defines the
+common application header and core IMU_BATCH/MOTION_RESULT messages; ROBOT CONTROL LINK V1
+defines control/peripheral messages; PLATFORM TELEMETRY V1 defines the polled traction
+telemetry extension. Core and control-link Java/C codecs are implemented; telemetry codecs
+are not implemented yet. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path has been built,
 flashed and verified on the physical board (2026-12-14); see
 `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
 pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
@@ -62,8 +64,7 @@ Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or th
 3. `protocol/CZAR_V1.md` is the canonical CZAR V1 contract. Do not silently change its wire format.
 4. Raw sensor samples retain their Android event timestamp and are stored separately from filtered values.
 5. Requested sensor sampling periods are requests, not timing guarantees. Measure event timestamp deltas and callback latency.
-6. Treat protocol/ROBOT_MOTION_PAYLOAD_V1.md as the frozen application byte contract. Keep
-   sensor acquisition, application serialization and transport framing in separate modules.
+6. Treat protocol/CZAR_V1.md as the frozen transport contract. Treat protocol/ROBOT_MOTION_PAYLOAD_V1.md as the common header/core-message contract, protocol/ROBOT_CONTROL_LINK_V1.md as the control plane, and protocol/PLATFORM_TELEMETRY_V1.md as the polled telemetry extension. Keep sensor acquisition, application serialization and transport framing separate.
 7. Keep the Java and C codecs independent of USB/CZAR. Both must pass the same literal
    payload-only golden vectors.
 

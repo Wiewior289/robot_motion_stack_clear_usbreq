@@ -19,6 +19,7 @@ RobotWheelOutputAction RobotWheelOutputSequencer_Step(
     int16_t requested_duty_permille,
     uint32_t now_us,
     uint32_t reversal_deadtime_us,
+    uint8_t quiet_qualified,
     int16_t *out_command_permille)
 {
     int8_t requested_direction;
@@ -28,6 +29,7 @@ RobotWheelOutputAction RobotWheelOutputSequencer_Step(
         (requested_duty_permille < -1000) ||
         (requested_duty_permille > 1000) ||
         (reversal_deadtime_us == 0U) ||
+        (quiet_qualified > 1U) ||
         (reversal_deadtime_us > (uint32_t)INT32_MAX) ||
         ((sequencer->applied_direction != -1) &&
          (sequencer->applied_direction != 0) &&
@@ -65,7 +67,8 @@ RobotWheelOutputAction RobotWheelOutputSequencer_Step(
 
     elapsed_us = now_us - sequencer->coast_started_us;
     if ((elapsed_us > (uint32_t)INT32_MAX) ||
-        (elapsed_us < reversal_deadtime_us))
+        (elapsed_us < reversal_deadtime_us) ||
+        (quiet_qualified == 0U))
         return ROBOT_WHEEL_OUTPUT_WAIT;
 
     *out_command_permille = requested_duty_permille;

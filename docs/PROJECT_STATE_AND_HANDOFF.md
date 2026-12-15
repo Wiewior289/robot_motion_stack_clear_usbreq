@@ -55,9 +55,9 @@ The table describes the audited source tree. “Implemented” does not mean com
 | STM32 USB/CZAR/IMU bench path | README and firmware baseline record a physical-board test on 2026-12-14 | This evidence validates the diagnostic USB/IMU/result path, not motor motion or physical stopping. |
 | STM32 control dispatcher | Module and bench routing exist: heartbeat freshness, command freshness/replay protection, P0 STOP, P1 motion slot and lease/watchdog state | The running firmware does not mark the motion controller ready. A dispatcher API is not a motor executor. |
 | STM32 RobotMotionController | Portable state machine and platform-ops interface exist | It is not instantiated/stepped by the current firmware application. |
-| PWM and L298N low-level drivers | STM32 PWM primitive and signed-duty L298N driver exist | They are not instantiated in the active firmware application. Binding/configuring a timer is not permission to energize a motor. |
+| PWM and L298N low-level drivers | STM32 PWM primitive, signed-duty L298N driver and adapter output sequencers exist | Adapter output path is not instantiated in the active firmware application. Binding/configuring a timer is not permission to energize a motor. |
 | Wheel pulse capture and speed estimate | TIM5 CH1/CH2 capture and atomic left/right snapshot with TIM2 sample timestamp; age-qualified estimator and per-wheel direction epoch are consumed by the vacuum adapter; host tests exist. | Single-channel optical inputs infer direction from applied H-bridge state; no-edge/stale is not physical STOP. Adapter is not yet in the firmware runtime. |
-| Differential kinematics and wheel PI | Adapter computes left/right targets and runs separate PI states only with valid dual-wheel feedback; host tests cover target and PI gating | Signed duty requests are not yet applied to L298N; startup acquisition, output sequencing and tuning remain incomplete. |
+| Differential kinematics and wheel PI | Adapter computes left/right targets, runs separate PI states on valid dual-wheel feedback, and applies signed duty through L298N sequencers | Startup acquisition, PI/geometry tuning and runtime integration remain incomplete; readiness/interlocks/stopped remain fail-closed. |
 | Peripheral command manager | Generic command/replay/lease/interlock/readback manager exists; the bench routes PERIPHERAL_COMMAND and emits PERIPHERAL_STATUS | The default bench backend reports channels unavailable. No physical peripheral output is enabled by that backend. |
 | INA226 | Hardware allocation is documented | No INA226 acquisition/driver path was found in the active STM32 firmware tree during this audit. |
 | Event procedure engine | Not found as an integrated production state machine | Detector output is not an actuator procedure. Event execution is a later stage. |
@@ -926,3 +926,54 @@ uses the real driver contract fields `left_command_permille` and `right_command_
 and adds coast-failure coverage. GitHub Actions has not reported a new run for these API-created
 commits, so this latest callback/test slice is not yet CI-verified. No target build or physical
 test is claimed for this slice.
+
+
+## 31. Stage 1 slice: encoder-derived quiet gate for L298N reversal (2026-12-15)
+
+### Contract reconciliation
+
+A source review of `robot_l298n_drive.c` found that its direct-reversal refusal contract
+requires coast followed by a commissioned zero-speed/quiet condition and deadtime. The earlier
+adapter sequencer enforced deadtime only. That was insufficient and has now been corrected:
+the sequencer requires both `quiet_qualified == 1` and elapsed reversal deadtime before returning
+`APPLY` after a prior energization.
+
+### New portable module
+
+Added:
+- `robot_wheel_stop_qualifier.h/.c`;
+- `docs/STM32_INTEGRATIONS/test_robot_wheel_stop_qualifier.c`.
+
+For each wheel, the qualifier begins only after confirmed H-bridge coast and a valid atomic
+snapshot with a previously observed pulse. It derives the no-pulse interval from the configured
+wheel circumference, counts/revolution and maximum qualified speed using ceiling division.
+It then requires both:
+- no new encoder pulse for at least that derived interval;
+- at least `min_coast_quiet_us` elapsed since the qualification window began.
+
+Any new pulse restarts the pulse-age interval. Missing edge history, capture loss or ambiguous
+timer age yields UNKNOWN. UNKNOWN cannot authorize reversal. The adapter starts the qualification
+window from the first valid snapshot after coast, which is conservative relative to the coast
+operation timestamp.
+
+### Important limitation
+
+QUIET means encoder-derived wheel speed is bounded below the configured threshold, assuming the
+single-channel optical pulse path is operating and does not miss edges. It does not mean
+mathematical zero speed, and it is not a redundant or certified safety channel. Production
+thresholds and quiet duration remain caller-supplied and uncommissioned. The adapter must not
+reverse when the qualifier is UNKNOWN.
+
+The adapter config now requires per-wheel stop-qualification geometry, maximum qualified speed
+and minimum quiet duration. Host fixtures use 720 counts/revolution, 191640 µm circumference,
+10 mm/s and 50 ms solely to test arithmetic and state transitions. These are not production
+settings.
+
+### Verification status
+
+The stop qualifier has a standalone C99 host test for interval arithmetic, exact threshold
+boundary, pulse restart, no-edge UNKNOWN, capture loss, uint32 timer wrap and invalid config.
+The adapter host test exercises coast, quiet-window start, deadtime boundary and subsequent
+reverse application. The STM32 workflow includes both tests and links the qualifier into the
+adapter host test. GitHub Actions has not reported a new run for the API-created commits, so this
+slice remains unverified by a fresh CI run and no ARM cross-build is claimed for it.

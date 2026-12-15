@@ -682,6 +682,12 @@ or firmware runtime path was changed. No physical test or commissioning was perf
 
 ## 23. Stage 1 slice: vacuum-platform encoder feedback adapter (2026-12-15)
 
+Implementation refinement: `RobotWheelEncoderSnapshot` now carries a TIM2 sample timestamp read
+inside the same interrupt-masked critical section as both wheel channels. The adapter no longer
+accepts a caller-supplied `now_us` that could predate an encoder ISR occurring during snapshot
+acquisition. Host fixtures set this snapshot timestamp explicitly.
+
+
 ### Repository implementation
 
 Added:

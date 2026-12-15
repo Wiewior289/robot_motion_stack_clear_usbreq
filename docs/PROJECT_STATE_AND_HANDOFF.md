@@ -465,7 +465,7 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 
 - Confirmed the work branch exists and is 25 commits ahead / 0 behind the audited base before this documentation batch. The base commit was 220f81891b91f88252796066bb76efab9877acd5.
 - Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
-- Re-read the updated files after the first write batch and reconciled the old Omron/bare-coil statements in the README and canonical hardware/local-autonomy documents.
+- Re-read the updated files after each documentation batch. The latest correction replaces the earlier external-transistor-stage proposal with direct PC1-to-S wiring based on the supplied module schematic and close-up board marking.
 - No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
 - SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted prototype wiring is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. No external transistor is required; the module has onboard NPN Q1 (J3Y), R1=150 ohm, LED1 and flyback diode D1.
 
@@ -485,7 +485,7 @@ Accepted block-level topology:
 
 This supersedes the previous PC1 -> MOSFET CH4 -> bare Omron coil path and all descriptions assigning CH4 to E-STOP. PC1 remains named ESTOP_RELAY_EN; the firmware default-LOW behavior remains appropriate at the logical level. No firmware, GPIO allocation or CubeMX file was changed in this documentation update.
 
-Detailed schematic items remain open: transistor type/pinout and polarity; exact switched node on the relay module; base/gate resistor and default-off bias; relay module header pin order and trigger behavior; USB 5 V current budget; NC E-STOP contact placement; and proof of no backfeed between the battery actuator domain and USB/logic domain. The block-level decision is accepted, but these electrical details are not yet verified.
+SUPERSEDED checklist: the external-transistor-stage questions are closed by the module schematic and direct S-input wiring recorded in §18. Remaining prototype commissioning checks are listed in §18; no external transistor is part of the selected wiring.
 
 Documentation files updated for this correction: README.md, docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md, docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md, and docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md. No build or physical test was performed.
 

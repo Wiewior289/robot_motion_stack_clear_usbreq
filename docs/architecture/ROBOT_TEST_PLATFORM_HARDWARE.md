@@ -128,10 +128,11 @@ Logical output allocation and MCU GPIO assignment below are accepted as the prod
 | PB12–PB15 | L298N IN1–IN4 GPIO |
 | PC0 | Shared side-brush channel (CH2) |
 | PC1 | E-STOP relay permit output (LOW=de-energized, HIGH=request permit) |
+| PC13 | LOCAL_ARM_BTN input from the board's built-in USER KEY; active HIGH through 330 Ω to VDD33, internal pull-down when released |
 | PC2 | Main-brush channel (CH1) |
 | PC6 / TIM8_CH1 | Vacuum PWM (CH3) |
 
-PB10/PB11, PA11/PA12 and TIM2 remain reserved as stated above. PA0/PA1 are exposed on the WeAct board headers and map to TIM5_CH1/CH2 on STM32F405RGT6. The optical receiver is active-low with an external 4.7 kΩ pull-up to 3.3 V; capture falling edges with no internal pull. The proposed timer tick is 1 MHz. TIM1/TIM8 PWM frequency values are provisional commissioning settings, not final motor parameters.
+PB10/PB11, PA11/PA12 and TIM2 remain reserved as stated above. PC13 is allocated only as a local operator input; do not use it as an output. The WeAct V1.1 schematic shows the onboard USER KEY connecting PC13 to VDD33 through R5=330 Ω. Configure GPIO input with internal pull-down: released=LOW, pressed=HIGH. Firmware must debounce and require a fresh press edge after a stable released state; a button held during reset must never auto-arm the platform. PA0/PA1 are exposed on the WeAct board headers and map to TIM5_CH1/CH2 on STM32F405RGT6. The optical receiver is active-low with an external 4.7 kΩ pull-up to 3.3 V; capture falling edges with no internal pull. The proposed timer tick is 1 MHz. TIM1/TIM8 PWM frequency values are provisional commissioning settings, not final motor parameters.
 
 Before accepting the pin map as physically commissioned:
 1. complete the electrical block diagram and connector-level schematic;

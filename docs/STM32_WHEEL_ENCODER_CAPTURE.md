@@ -174,3 +174,13 @@ This is source-level integration only. The adapter is still not instantiated in
 `RobotFirmwareApp_Service()`, no startup/breakaway policy exists for acquiring the first valid
 encoder feedback from standstill, and no production deadtime or PI parameters are selected.
 The deadtime does not prove physical zero speed.
+
+## Control-output freshness and invalid-feedback coast
+
+The adapter invalidates PI output immediately when an encoder snapshot cannot be read or either
+wheel estimate is not `VALID`: both duty requests are cleared, both integrators are reset and the
+PI time origin is invalidated. In addition, `ApplyDriveOutput()` checks the age of the last valid
+PI result against `max_update_interval_us`. An expired duty pair is treated as zero and each
+energized wheel is coasted through its output sequencer. This bounds stale duty while the
+cooperative service continues to run; it is not an independent hardware watchdog if the service
+task itself stops executing.

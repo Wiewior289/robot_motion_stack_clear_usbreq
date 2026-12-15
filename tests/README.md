@@ -150,3 +150,24 @@ Expected output: `ROBOT WHEEL OUTPUT SEQUENCER tests: PASS`.
 
 The test deadtime values are fixtures only. A production reversal deadtime must be measured and
 commissioned for the actual motor/chassis; it is not a physical stopped-state proof.
+
+
+## STM32 encoder quiet qualifier host test
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_stop_qualifier.c \
+  docs/STM32_INTEGRATIONS/test_robot_wheel_stop_qualifier.c \
+  -o /tmp/test_robot_wheel_stop_qualifier
+/tmp/test_robot_wheel_stop_qualifier
+```
+
+Expected output: `ROBOT WHEEL STOP QUALIFIER tests: PASS`.
+
+The fixture models 720 counts/revolution, 191640 µm circumference, 10 mm/s maximum qualified
+speed and 50 ms minimum coast quiet time. These values exist only to exercise the arithmetic and
+timer behavior; they are not production commissioning values. The test verifies no-edge UNKNOWN,
+new-pulse restart, exact interval boundary, timer wrap and invalid configuration.

@@ -43,7 +43,7 @@ static void test_first_edge_has_no_period_yet(void)
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 1100U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_NO_PERIOD);
-    assert(estimate.edge_age_us == 100U);
+    assert(estimate.edge_age_us == 100000U);
 }
 
 static void test_valid_speed_and_inferred_sign(void)
@@ -52,21 +52,21 @@ static void test_valid_speed_and_inferred_sign(void)
     RobotWheelSpeedEstimate estimate;
 
     input.edge_seen = 1U;
-    input.pulse_period_us = 200000U;
+    input.pulse_period_us = 20000U;
     input.last_edge_timestamp_us = 1000000U;
     input.pulse_count = 11U;
 
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 1050000U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_VALID);
-    assert(estimate.speed_magnitude_mm_s == 1U);
-    assert(estimate.signed_speed_mm_s == 1);
+    assert(estimate.speed_magnitude_mm_s == 13U);
+    assert(estimate.signed_speed_mm_s == 13);
 
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 1050000U, -1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_VALID);
     assert(estimate.speed_magnitude_mm_s == 1U);
-    assert(estimate.signed_speed_mm_s == -1);
+    assert(estimate.signed_speed_mm_s == -13);
 }
 
 static void test_direction_unknown_is_not_signed_zero_velocity(void)
@@ -75,13 +75,13 @@ static void test_direction_unknown_is_not_signed_zero_velocity(void)
     RobotWheelSpeedEstimate estimate;
 
     input.edge_seen = 1U;
-    input.pulse_period_us = 100000U;
+    input.pulse_period_us = 10000U;
     input.last_edge_timestamp_us = 1000U;
 
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 2000U, 0, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_DIRECTION_UNKNOWN);
-    assert(estimate.speed_magnitude_mm_s == 2U);
+    assert(estimate.speed_magnitude_mm_s == 26U);
     assert(estimate.signed_speed_mm_s == 0);
 }
 
@@ -110,16 +110,16 @@ static void test_age_boundary_and_uint32_wrap(void)
     input.pulse_period_us = 200000U;
     input.last_edge_timestamp_us = UINT32_MAX - 49U;
 
-    /* now=50 gives unsigned age 100 us across TIM2 wrap. */
+    /* now=99950 gives unsigned age 100000 us across TIM2 wrap. */
     assert(RobotWheelSpeedEstimator_Estimate(
-        &k_config, &input, 50U, 1, &estimate) == 1U);
+        &k_config, &input, 99950U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_VALID);
     assert(estimate.edge_age_us == 100U);
 
     assert(RobotWheelSpeedEstimator_Estimate(
-        &k_config, &input, 51U, 1, &estimate) == 1U);
+        &k_config, &input, 99951U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_STALE);
-    assert(estimate.edge_age_us == 101U);
+    assert(estimate.edge_age_us == 100001U);
 }
 
 static void test_invalid_inputs_and_capture_state(void)

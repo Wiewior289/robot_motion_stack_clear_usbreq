@@ -44,7 +44,8 @@ Current CubeMX configuration sets TIM5 and TIM2 to 1 MHz (PSC=83 from the 84 MHz
 clock), so both timing fields are interpreted as microseconds.
 
 The caller supplies calibrated `counts_per_revolution`, rolling circumference in micrometres,
-and `max_edge_age_us`. No production value for these is selected by the estimator. Host tests
+and `max_edge_age_us`. No production value for these is selected by the estimator. `max_edge_age_us` is restricted to
+`INT32_MAX` or less so the configured age horizon stays below half the uint32 timer range. Host tests
 use the existing nominal 720 counts/revolution and 191640 um circumference only as fixture data,
 and 100000 us as a freshness boundary only for testing.
 
@@ -60,7 +61,9 @@ Status meanings:
 - `INVALID`: capture is inactive or the estimate cannot be produced.
 
 No status means “physically stopped”. In particular, `NO_EDGE` and `STALE` must not be
-converted into a valid zero-speed reading. A missing pulse can be a stationary wheel, a
+converted into a valid zero-speed reading. The integer mm/s conversion truncates fractional
+values, so a `VALID` estimate may also quantize to 0 mm/s at very low speed; that is still not
+a physical stop proof. A missing pulse can be a stationary wheel, a
 disconnected sensor, a failed sensor or a stalled acquisition path.
 
 Because the encoder is single-channel, direction is supplied by the adapter from the applied

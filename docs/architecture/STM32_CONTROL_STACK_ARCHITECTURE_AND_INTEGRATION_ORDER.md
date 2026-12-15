@@ -60,7 +60,8 @@ separate physical output today, or that event actions are already implemented.
   output readback and OFF-on-link-loss behavior. The hardware backend owns physical pin mapping.
 - Event Procedure Engine is STM32-local. It consumes validated event/context snapshots and invokes
   bounded motion/peripheral actions through their existing controllers. It does not run in Android
-  callbacks and does not bypass either controller.
+  callbacks and does not bypass either controller. It is not currently a command type routed by
+  RobotControlDispatcher; it is an internal event-driven subsystem.
 
 ## 2. Module completeness audit
 
@@ -75,7 +76,7 @@ Legend:
 | Android USB/CZAR transport | Existing Android USB CDC Probe, CZAR V1 codec/transport | Implemented as diagnostic transport | Dedicated operator/control console is not present as a finished app; integrate command scheduling and state UI without merging the probe apps implicitly |
 | DRIVE_PRESET | C codec, dispatcher mapping, Java codec/golden vector | Implemented at protocol/dispatch level | End-to-end accepted command to active motion execution is not connected |
 | PERIPHERAL_COMMAND / STATUS | C codec, Java-side protocol definitions/tests, bench routing and response | Implemented at protocol/manager level | Confirm complete Android codec coverage and add the operator UI; physical channels remain unavailable in default bench backend |
-| Robot Control Dispatcher | Bounded STOP/P1 command slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Implemented as a module | Must be connected to the active RobotMotionController instance and real readiness/feedback |
+| Robot Control Dispatcher | Bounded STOP/P1 motion slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Implemented for motion commands | Must be connected to the active RobotMotionController instance and real readiness/feedback; peripheral routing currently sits in RobotMotionBench rather than this dispatcher |
 | RobotMotionController | State machine, explicit Arm/Disarm, Step, stop/fault logic, host tests | Implemented as a portable module; not integrated in firmware service path | Instantiate in firmware, supply real platform ops/config, call Step periodically, publish state and handle local arm permission |
 | Platform adapter interface | `RobotMotionPlatformOps` contract in controller header | Interface implemented | Concrete STM32F405 vacuum-platform adapter is missing |
 | L298N low-level driver | Signed duty, PWM binding, coast/brake, reversal refusal/coast requirement | Implemented as low-level driver | Adapter must sequence reversal only after measured quiet/deadtime; pin/timer/polarity commissioning remains |

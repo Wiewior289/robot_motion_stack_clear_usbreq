@@ -740,3 +740,26 @@ values are not production configuration.
    `RobotMotionPlatformFeedback` validity, readiness, interlock, fault and stopped semantics.
 6. Only after those are tested, connect the adapter to `RobotMotionController`; keep firmware
    outputs disabled until the separate commissioning stage.
+
+
+## 24. Stage 1 adapter host verification and CI reconciliation (2026-12-15)
+
+GitHub Actions run `49600034261` executed the repository's host test steps after the adapter
+slice was added:
+- wheel-speed estimator host tests: PASS;
+- wheel direction tracker host tests: PASS;
+- vacuum-platform adapter encoder-feedback host tests: PASS.
+
+The job then failed in the pre-existing static LCD observer contract test, before the STM32
+cross-build step. The two reported assertions are outside the motion adapter:
+- `test_main_observer_does_not_invent_motion_state` expects `LCD_DiagnosticInit();` directly
+  in `main.c`, while the current entrypoint delegates initialization to
+  `RobotFirmwareApp_Init()` and the LCD initialization is owned there;
+- `test_mapping_is_fail_closed_until_verified` expects
+  `LCD2004_PCF8574_MAPPING_VERIFIED 0U`, while the current board config sets it to `1U`
+  based on the separately documented board-trace mapping decision.
+
+These assertions require their own contract reconciliation. They were not changed as part of
+the motion adapter work. The workflow was reordered so the STM32 compile/link step runs before
+the unrelated LCD observer contract test; a subsequent workflow run is needed to record the
+cross-build result. No successful ARM cross-build is claimed from run `49600034261`.

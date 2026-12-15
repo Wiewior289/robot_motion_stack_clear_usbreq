@@ -40,8 +40,8 @@ An event must be interpreted against the motion state active when it happened. T
 
 - current STM32 motion state (for example: standby, straight drive, turn, direction change, slip recovery);
 - commanded linear/angular motion or wheel setpoints;
-- left/right Hall-derived wheel speed and direction;
-- left/right motor current from ADC;
+- left/right optical pulse-derived wheel-speed estimates; direction is inferred from the H-bridge command;
+- available motor-current measurements and validity/age (INA226 channels are assigned to main brush and vacuum only; traction current is not assigned);
 - latest accepted Android command ID and its age;
 - IMU measurement timestamp, local receive timestamp, acceleration, angular rate and orientation sample/validity;
 - latest YOLO observation timestamp, class/track identifier and confidence, when present;
@@ -79,13 +79,13 @@ For a differential drive with track width B, wheel feedback gives:
 
 STM32 compares expected body motion with independent observations:
 
-- wheel speeds from Hall encoders;
+- wheel-speed estimates from single-channel optical pulse sensors;
 - angular rate from the IMU gyroscope;
 - acceleration / orientation from the IMU;
 - motor current as a load/torque proxy;
 - vision observations, and later visual odometry only if it is actually implemented and validated.
 
-A wheel can spin while its Hall encoder reports a plausible or even high RPM. Therefore encoder RPM alone is not evidence of ground speed. IMU yaw/acceleration and other independent observations help identify disagreement, but do not by themselves prove wheel slip. Thresholds and persistence windows must be calibrated on the actual chassis, tires, grass, soil and slope.
+A wheel can spin while its optical pulse sensor reports a plausible or even high RPM. Therefore encoder RPM alone is not evidence of ground speed. The single-channel sensor does not independently measure direction; direction is inferred from the commanded H-bridge state. IMU yaw/acceleration and other independent observations help identify disagreement, but do not by themselves prove wheel slip. Thresholds and persistence windows must be calibrated on the actual chassis, tires, grass, soil and slope.
 
 ## 5. Ring-buffer responsibilities
 
@@ -114,8 +114,8 @@ A separate bounded sample/event ring is required in the future firmware. It shou
 - Android sensor event timestamp (kept as a separate clock domain);
 - frame/session/sequence and sensor sample sequence;
 - active motion state and accepted command ID;
-- wheel setpoints and Hall-derived speeds;
-- motor ADC currents;
+- wheel setpoints and optical pulse-derived wheel-speed estimates;
+- available INA226 current samples (main brush and vacuum only; traction current is not assigned);
 - IMU values and validity flags;
 - vision event reference / age where available.
 
@@ -216,7 +216,7 @@ Implemented in the repository today:
 
 Not implemented yet:
 
-- STM32 motor PWM/control loop, Hall encoder processing and motor-current ADC control path in this integration;
+- STM32 motor PWM/control loop, single-channel optical encoder processing and assigned INA226 current supervision in this integration;
 - motion-state machine and event/action table;
 - wheel-slip recovery and collision logic;
 - IMU/vision application payload schema;

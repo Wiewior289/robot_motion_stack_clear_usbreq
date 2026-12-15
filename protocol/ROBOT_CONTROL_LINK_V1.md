@@ -384,8 +384,7 @@ The current controller exposes a local `RobotMotionController_Arm()` API; the fi
 application does not yet instantiate or call it.
 
 For the first physical motion stage, re-arming is a deliberate local operator action
-after a manual reset/rearm procedure. The exact physical control and GPIO are not allocated
-by this protocol document. A reset, USB reconnect, new CZAR session, HEARTBEAT or cleared
+after a manual reset/rearm procedure. The current hardware allocation is PC13 `LOCAL_ARM_BTN`, using the WeAct board's built-in USER KEY (active HIGH, GPIO input with pull-down). The `.ioc` assigns the pin; firmware debounce and ARM invocation remain to be implemented. A reset, USB reconnect, new CZAR session, HEARTBEAT or cleared
 event latch must not automatically resume motion or energize the drive. The controller
 must start in SAFE_STANDBY/DISARMED, require fresh local readiness/interlock checks, and
 accept a fresh motion command only after a separate successful local ARM action.

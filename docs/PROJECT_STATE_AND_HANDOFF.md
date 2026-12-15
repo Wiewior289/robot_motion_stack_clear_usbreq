@@ -467,7 +467,7 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 - Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
 - Re-read the updated files after the first write batch and reconciled the old Omron/bare-coil statements in the README and canonical hardware/local-autonomy documents.
 - No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
-- Remaining immediate wiring decision: whether the STM32 PC1 signal drives the relay module's IN input directly, or whether the existing MOSFET CH4 remains in the relay module's supply/control path. Do not wire from the old PC1 -> CH4 -> bare coil diagram until this is resolved.
+- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted block-level decision is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module; CH4 is not used. Exact transistor pinout and switched node remain electrical verification items.
 
 The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.
 ## 17. Corrected E-STOP relay-control topology (2026-12-15)

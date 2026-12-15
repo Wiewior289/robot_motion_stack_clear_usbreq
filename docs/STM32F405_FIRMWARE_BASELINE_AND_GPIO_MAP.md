@@ -166,7 +166,7 @@ The first physical target is the differential-drive vacuum-robot chassis, not th
 - 48:1 gear ratio;
 - wheel diameter 61 mm;
 - nominal 720 selected-edge counts per wheel revolution, approximately 3.757 counts/mm before calibration;
-- four MOSFET channels allocated to main brush (CH1), shared side-brush pair (CH2), vacuum (CH3) and E-STOP relay-coil switch (CH4);
+- four-channel MOSFET module: CH1 main brush, CH2 shared side-brush pair, CH3 vacuum, CH4 unused. E-STOP uses the separate Songle relay module; PC1 drives its S input directly.
 - INA226 `0x41` assigned to main-brush current and INA226 `0x44` assigned to vacuum-motor current.
 
 These are hardware-contract facts/estimates, not proof that the present pin assignments or adapter are commissioned. The mower BLDC/ESC and blade actuator are a separate future adapter and must not be mixed into this vacuum-platform mapping.

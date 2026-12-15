@@ -162,9 +162,9 @@ The four-channel MOSFET module has this selected logical allocation:
 - CH1: main brush;
 - CH2: left and right side-brush motors connected in parallel, one shared actuator;
 - CH3: vacuum motor, with a software PWM duty ramp at startup;
-- CH4: not assigned to E-STOP; relay control uses the independent USB-side +5 V transistor stage described in §9.
+- CH4: unused; E-STOP uses the separate Songle relay module powered from USB-side +5 V, with PC1 connected directly to S.
 
-The fourth channel switches the relay coil; the relay NO contact is the battery disconnect. INA226 `0x41` supervises main-brush current and INA226 `0x44` supervises vacuum-motor current. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
+CH4 is unused and does not switch the relay coil. The separate Songle relay module's NO contact is the battery disconnect. INA226 `0x41` supervises main-brush current and INA226 `0x44` supervises vacuum-motor current. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
 
 The test console may request peripheral state changes only through an STM32-owned command path. Android must not drive MOSFET gate signals directly.
 
@@ -220,7 +220,7 @@ The INA226 address strap variants are 7-bit addresses 0x41 and 0x44. Planned log
 
 ## 11. Accepted E-STOP power topology and current-monitor allocation (2026-12-15)
 
-Superseded path: `STM32 PC1 -> MOSFET module CH4 -> relay coil`. Current accepted block-level path: STM32 PC1 (3.3 V) -> dedicated transistor stage -> USB-side +5 V relay-control feed -> relay module onboard driver. MOSFET-module CH4 is not used. The relay NO contact remains in series with the battery feed to MAINBOARD. A physical NC E-STOP contact interrupts relay energization independently of firmware.
+Superseded path: `STM32 PC1 -> MOSFET module CH4 -> relay coil`, and the intermediate proposal for a separate external transistor stage. Current accepted prototype wiring: relay-module + receives USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; STM32 PC1 (3.3 V) connects directly to module S. The module's onboard Q1 drives the coil. MOSFET-module CH4 is unused. The relay NO contact remains in series with the battery feed to MAINBOARD. A physical NC E-STOP contact interrupts relay energization independently of firmware.
 
 SUPERSEDED inventory assumption: earlier notes described an unidentified Omron relay with a 5 V AC/DC coil. The photographed candidate is now a complete single-channel Songle SRD-05VDC-SL-C relay module; see §8. Do not treat the former PC1 -> MOSFET CH4 -> bare relay-coil wiring as the current module wiring. The de-energize-to-isolate requirement and independent physical NC E-STOP requirement remain, but the module control topology must be confirmed before wiring.
 

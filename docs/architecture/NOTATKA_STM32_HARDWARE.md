@@ -55,7 +55,11 @@ The encoder output is active-low: the illuminated phototransistor conducts and p
 
 Do not convert TIM2 to encoder mode or reassign its counter. TIM5 is an independent timer resource.
 
-## 2A. Local ARM input\n\nThe WeAct STM32F4 64-pin CoreBoard V1.1 schematic shows its onboard USER KEY connected between PC13 and VDD33 through R5=330 Ω. The project assigns PC13 as `LOCAL_ARM_BTN`, GPIO input with internal pull-down: released=LOW, pressed=HIGH. PC13 is input-only in this design. Firmware must debounce the signal, observe a stable released state after startup and accept only a fresh press edge. This input is not the physical E-STOP and does not directly drive the relay. The `.ioc` assignment is present; button sampling and ARM/recovery state-machine logic remain pending.\n\n## 3. Current measurement and overload policy
+## 2A. Local ARM input
+
+The WeAct STM32F4 64-pin CoreBoard V1.1 schematic shows its onboard USER KEY connected between PC13 and VDD33 through R5=330 Ω. The project assigns PC13 as `LOCAL_ARM_BTN`, GPIO input with internal pull-down: released=LOW, pressed=HIGH. PC13 is input-only in this design. Firmware must debounce the signal, observe a stable released state after startup and accept only a fresh press edge. This input is not the physical E-STOP and does not directly drive the relay. The `.ioc` assignment is present; button sampling and ARM/recovery state-machine logic remain pending.
+
+## 3. Current measurement and overload policy
 
 - INA226 `0x41` (A1=GND, A0=VS) is assigned to main-brush current.
 - INA226 `0x44` (A1=VS, A0=GND) is assigned to vacuum-motor current.

@@ -889,3 +889,40 @@ epoch updates, invalid-feedback coast, stale PI-duty expiry, rejected re-init wi
 drive, PWM-start failure and latched output failure. The STM32 workflow compiles this test with
 the real adapter/sequencer and mocked HAL/L298N boundary. No motor output was enabled by this
 source change. No physical test or commissioning is claimed.
+
+## 30. Stage 1 slice: RobotMotionPlatformOps bridge (2026-12-15)
+
+### Repository implementation
+
+Added a concrete callback bridge in `robot_stm32_vacuum_platform_adapter`:
+- `GetMotionPlatformOps()` returns a static `RobotMotionPlatformOps` table;
+- `ReadMotionFeedback()` copies coherent wheel feedback and derives body linear/angular
+  velocity only when both wheel estimates are valid;
+- `ApplyBodyVelocity()` validates and stores the body-velocity target through the existing
+  differential-drive target generator; it does not write PWM inline;
+- `RequestStop()` clears body/wheel targets, invalidates PI state and requests coast through
+  the existing non-blocking L298N output sequencers.
+
+### Deliberately fail-closed fields
+
+The adapter reports `platform_ready = 0`, `interlocks_ok = 0` and `stopped = 0`. These are
+not placeholders to be changed to one for convenience:
+- the accepted relay architecture has no mechanical contact feedback;
+- the physical local interlock chain is not yet implemented in the application;
+- no commissioned physical stopped-speed threshold or independent stop qualification exists.
+
+Consequently `RobotMotionController_Arm()` must reject this adapter feedback. The callbacks are
+not instantiated or scheduled by `RobotFirmwareApp_Service()`; no motion command can reach the
+motor driver through the active application path.
+
+### Verification boundary
+
+The adapter host test covers the callback table, body target storage without inline PWM,
+feedback-derived velocity with both wheel estimates valid, fail-closed readiness/interlock/stop
+fields, and stop-to-coast behavior using mocked TIM2/L298N providers. The last observed STM32
+workflow run `49604297421` predates the corrected test fixture fields and failed in the adapter
+test because it referenced a non-existent `RobotL298nDrive.command[]` member. The current test
+uses the real driver contract fields `left_command_permille` and `right_command_permille`,
+and adds coast-failure coverage. GitHub Actions has not reported a new run for these API-created
+commits, so this latest callback/test slice is not yet CI-verified. No target build or physical
+test is claimed for this slice.

@@ -92,6 +92,7 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - PC13 is input-only for this application. Do not drive an LED, relay or other load from PC13. ST specifies a 3 mA limit and restricted output use for PC13-PC15; this design uses PC13 only as a logic input.
 - Firmware must debounce in software, require a stable released state after boot, and accept only a new debounced press edge. A button held during reset/startup must not arm.
 - The input is an operator request, not an E-STOP and not a direct relay control. It may call the local ARM/re-arm policy only after the controller and platform predicates pass.
+- Current `RobotMotionController_Arm()` rejects the `FAULT` state, and there is no dedicated fault-clear API. Therefore this button allocation does not yet define or implement recovery from a latched FAULT. Fault acknowledgement/reset must be a separate, fault-class-aware policy; do not clear every fault merely because the operator pressed ARM.
 - This `.ioc` assignment does not yet implement button sampling, debounce, ARM invocation, fault recovery or relay-permit logic.
 
 ## 8. E-STOP relay allocation

@@ -103,4 +103,4 @@ adb logcat -s STM32UsbProbe
 
 USB transfer boundaries are not application-frame boundaries. The response decoder handles fragmented and concatenated byte streams and does not treat MAGIC inside a valid payload as a new frame.
 
-No robot commands, IMU wire protocol, motor control, watchdog or safety functions are implemented in this diagnostic app.
+The app contains the IMU/CZAR diagnostic path and Android-side HEARTBEAT, STOP and SET_MOTION request producers with bounded scheduling/response correlation. It does not yet contain the manual movement-control tab/UI, does not execute motor control, and does not implement STM32-local watchdog, interlock or physical safety behavior. The future motion UI must be a separate tab in this app and must reuse the existing USB service and single TX Owner.

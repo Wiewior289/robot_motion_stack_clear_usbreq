@@ -50,6 +50,17 @@ RobotL298nStatus RobotL298nDrive_Init(RobotL298nDrive *drive,
 /* Explicitly starts both PWM channels at zero duty. */
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive);
 
+/*
+ * Prepare bridge polarity without energizing the motor. PWM is forced to zero
+ * before the direction pins are changed. The adapter must confirm this call,
+ * record the direction epoch, and capture its encoder baseline before applying
+ * a nonzero SetWheel command.
+ */
+RobotL298nStatus RobotL298nDrive_PrepareDirection(
+    RobotL298nDrive *drive,
+    RobotL298nWheel wheel,
+    int8_t direction);
+
 /* Signed command: -1000 reverse, 0 coast, +1000 forward. */
 RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
                                           RobotL298nWheel wheel,

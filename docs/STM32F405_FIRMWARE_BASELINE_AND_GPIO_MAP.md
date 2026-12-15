@@ -85,7 +85,9 @@ The following table is a transcription of the current `.ioc`, generated GPIO/tim
 | PH0 / PH1 | HSE oscillator | RCC | External high-speed oscillator |
 | PC14 / PC15 | LSE oscillator | RCC | External low-speed oscillator pins |
 
-PC13 is configured as an input only; it is not an output and does not directly switch any actuator. The onboard USER KEY connects PC13 to VDD33 through a 330 Ω series resistor when pressed. The CubeMX input pull-down defines released as LOW and pressed as HIGH. Firmware must debounce the input and require a fresh press edge after observing a stable released state at startup.\n\nGPIO outputs are initialized low in `MX_GPIO_Init()`. This is a reset/default level, not proof of the external driver's disabled polarity. Verify the actual driver board input truth table and wiring before connecting motor power.
+PC13 is configured as an input only; it is not an output and does not directly switch any actuator. The onboard USER KEY connects PC13 to VDD33 through a 330 Ω series resistor when pressed. The CubeMX input pull-down defines released as LOW and pressed as HIGH. Firmware must debounce the input and require a fresh press edge after observing a stable released state at startup.
+
+GPIO outputs are initialized low in `MX_GPIO_Init()`. This is a reset/default level, not proof of the external driver's disabled polarity. Verify the actual driver board input truth table and wiring before connecting motor power.
 
 ### Timer configuration currently generated
 

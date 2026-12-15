@@ -182,13 +182,13 @@ Remaining documentation review items:
 |---|---|
 | `docs/architecture/NOTATKA_STM32_HARDWARE.md` | Historical proposal only; retain as evidence and ensure its superseded status remains unmistakable. |
 | `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Roadmap refreshed; continue keeping its snapshot metadata aligned with the current handoff and physical commissioning status. |
-| `modules/robot_motion_payload/MODULE_CONTRACT.md` | Add the telemetry codec responsibility only when implementation begins; do not imply that the telemetry codec already exists. |
+| `modules/robot_motion_payload/MODULE_CONTRACT.md` | Telemetry codec responsibility is documented; implementation and tests remain pending. |
 | Protocol implementation | Add C/Java codecs and independent tests for 0x15/0x16 using the literal vectors. |
 | Fault registry | `FAULT_FLAGS` remains an opaque aggregate mask; its bit meanings need one canonical registry before the Android UI assigns labels. |
 
 ### 5.3 Legacy/proposal sources
 
-- `docs/architecture/NOTATKA_STM32_HARDWARE.md` is not the current CubeMX pin contract. Preserve it as historical proposal/evidence, but label it clearly as superseded where it differs from the current firmware baseline.
+- `docs/architecture/NOTATKA_STM32_HARDWARE.md` is a supporting hardware note. The current CubeMX allocation and firmware pin map are authoritative in `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md`; resolve any discrepancy against the live `.ioc` and the current hardware contract.
 - The old YOLO `STM32UartProtocol.kt` builds an AA55/CRC16 packet, but the inspected `sendToSTM32()` path does not write that packet to a USB/UART transport. Current callers pass `eStop=false`. This is not an active vision transport or emergency-stop path.
 - The two YOLO project copies are nearly identical: 56 of 59 paths have identical blob hashes; only `MainActivity.kt`, `TelemetryServer.kt` and `dashboard.html` differ. Treat them as two maintained variants until their intended relationship is decided. Do not delete one by filename alone.
 
@@ -261,7 +261,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 - Add DRIVE_PRESET and PERIPHERAL_COMMAND producers only after contract registry/codec/test parity is reconciled.
 - Keep one TX owner and the existing completion ownership rules.
 - Display transport completion, application acceptance and physical execution as separate states.
-- Display current/encoder/feedback validity and age; never synthesize unsupported telemetry.
+- Display only fields present in the active telemetry contract with validity and age. PLATFORM_TELEMETRY V1 does not yet carry INA226 current/peripheral state; show those as unavailable until a separate contract and runtime path exist.
 
 **Exit gate:** manual control, STOP priority, lease expiry, reconnect and status correlation pass with the physical platform on a constrained, accessible test setup.
 

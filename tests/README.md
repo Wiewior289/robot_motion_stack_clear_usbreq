@@ -78,3 +78,33 @@ Expected output: `ROBOT WHEEL DIRECTION TRACKER tests: PASS`.
 
 This is a portable primitive for the vacuum-platform adapter. It is not yet called by the
 adapter or firmware runtime; no motor output behavior is changed by this module.
+
+## STM32 vacuum-platform adapter encoder-feedback host test
+
+The first adapter slice consumes one atomic left+right encoder snapshot, creates independent
+left/right estimator inputs, qualifies each inferred sign with its own H-bridge direction epoch,
+and publishes both estimates as one coherent main-context feedback snapshot. The host test
+supplies a mocked snapshot provider; it tests adapter projection/validity behavior, not the
+TIM5 interrupt implementation or physical wiring.
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Itests/stm32_host_stubs \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_encoder_math.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_speed_estimator.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
+  docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
+  -o /tmp/test_robot_stm32_vacuum_platform_adapter
+/tmp/test_robot_stm32_vacuum_platform_adapter
+```
+
+Expected output: `ROBOT STM32 VACUUM ADAPTER ENCODER FEEDBACK tests: PASS`.
+
+The test fixture uses nominal encoder scaling and a 100 ms age threshold only as test values.
+The adapter requires caller-supplied values and does not provide production defaults. This
+slice does not yet generate wheel targets, run PI, command L298N/PWM, or implement stopped-state
+proof.

@@ -27,6 +27,13 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
     config.wheel[ROBOT_WHEEL_ENCODER_LEFT].max_edge_age_us = 100000U;
     config.wheel[ROBOT_WHEEL_ENCODER_RIGHT] =
         config.wheel[ROBOT_WHEEL_ENCODER_LEFT];
+    config.differential_drive.track_width_mm = 300U;
+    config.differential_drive.max_wheel_speed_mm_s = 500;
+    config.differential_drive.max_pwm_permille = 1000U;
+    config.differential_drive.kp_q8 = 256U;
+    config.differential_drive.ki_q8 = 0U;
+    config.differential_drive.integral_limit_permille = 500;
+    config.differential_drive.max_update_interval_us = 100000U;
     return config;
 }
 
@@ -175,6 +182,83 @@ static void test_snapshot_failure_invalidates_published_feedback(void)
     g_snapshot_available = 1U;
 }
 
+
+static void test_differential_targets_and_pi_are_feedback_gated(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformFeedback feedback;
+    RobotStm32VacuumPlatformControlOutput control;
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 100000U;
+    for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
+    {
+        g_snapshot.edge_seen[wheel] = 1U;
+        g_snapshot.pulse_count[wheel] = 20U;
+        g_snapshot.pulse_period_us[wheel] = 20000U;
+        g_snapshot.last_edge_timestamp_us[wheel] = 100000U;
+    }
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_RIGHT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
+        &adapter, &feedback) == 1U);
+    assert(feedback.feedback_valid == 1U);
+
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 200, 1000) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetControlOutput(
+        &adapter, &control) == 1U);
+    assert(control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] == 50);
+    assert(control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] == 350);
+    assert(control.control_valid == 0U);
+
+    /* First valid sample establishes the PI time origin; it is not integrated. */
+    assert(RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
+        &adapter) == 0U);
+
+    g_snapshot.snapshot_timestamp_us = 110000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 110000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 110000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
+        &adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetControlOutput(
+        &adapter, &control) == 1U);
+    assert(control.control_valid == 1U);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 37);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 337);
+
+    /* A reversal inside the measured pulse interval invalidates PI feedback. */
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, -1, 105000U) == 1U);
+    g_snapshot.snapshot_timestamp_us = 120000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 120000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 120000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
+        &adapter) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_GetControlOutput(
+        &adapter, &control) == 1U);
+    assert(control.control_valid == 0U);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 0);
+}
+
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
@@ -200,6 +284,7 @@ int main(void)
     test_direction_transition_invalidates_only_affected_wheel();
     test_stale_and_no_edge_are_not_valid_zero_speed();
     test_snapshot_failure_invalidates_published_feedback();
+    test_differential_targets_and_pi_are_feedback_gated();
     test_invalid_configuration_and_arguments();
     puts("ROBOT STM32 VACUUM ADAPTER ENCODER FEEDBACK tests: PASS");
     return 0;

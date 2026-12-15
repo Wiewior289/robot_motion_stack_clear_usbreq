@@ -558,11 +558,11 @@ Aktualny stan repozytorium obejmuje:
 - ANDROID_STATE jest obecnie wysyłany jako 0x00 (wartość nieokreślona), ponieważ kontrakt nie definiuje jeszcze enumeracji tego pola; FLAGS pozostaje 0;
 - testy Java korelacji MOTION_STATUS obejmujące zgodne identyfikatory, błędny IN_REPLY_TO_MESSAGE_ID, błędny COMMAND_ID i heartbeat z COMMAND_ID=0;
 - STM32 `RobotControlDispatcher` routes HEARTBEAT and MOTION_COMMAND separately from IMU analysis, tracks session-scoped heartbeat progression, and provides a bounded P0 STOP / P1 latest-wins SET_MOTION handoff. Runtime Motion Controller readiness remains false, so HEARTBEAT returns SAFE_STANDBY and STOP/SET_MOTION are explicitly rejected as REJECTED_BAD_STATE; no motor executor or physical stop path exists yet;
-- literalne golden vectors i testy zgodności C/Java dla trzech nowych typów;
+- literalne golden vectors dla komunikatów control-link, w tym DRIVE_PRESET i PERIPHERAL_COMMAND/PERIPHERAL_STATUS; nie traktować samej obecności fixture jako dowodu pełnego pokrycia testami każdego kodeka;
 - SWD-visible STM32 detector lifecycle trace: SAMPLE_INGRESS, TRIGGER_MARKED, WINDOW_READY, CLASSIFICATION_DONE oraz znaczniki wysłania i zakończenia feedbacku.
 
 Do wykonania pozostają:
-- Android runtime producers for HEARTBEAT, STOP and SET_MOTION are connected to the existing bounded priority scheduler and single TX Owner. STOP is offered as P0 through `requestMotionStop()`; SET_MOTION is offered as P1 through `requestSetMotion(...)`, with latest-pending replacement. Application MESSAGE_ID, COMMAND_ID and CZAR SEQUENCE are assigned only by the TX Owner at send time. These APIs are available only during an active capture/USB session. This is Android-side request scheduling and response correlation only; it does not implement STM32 command execution or a physical stop path;
+- Brakuje osobnej zakładki manual motion-control w istniejącym USB Probe. Ma ona używać istniejącego USB session, bounded priority scheduler, TX Owner i response dispatcher; nie tworzyć drugiego połączenia ani writera. Android-side HEARTBEAT/STOP/SET_MOTION producers i korelacja odpowiedzi już istnieją, ale nie są jeszcze podpięte do pełnego UI ruchu;
 - integracja kolejki `RobotControlDispatcher` z rzeczywistym Motion Controller, który będzie jedynym konsumentem poleceń i właścicielem przejść stanu napędu;
 - runtime obsługa MOTION_COMMAND powiązana z rzeczywistą maszyną stanów Motion Controllera; obecne odrzucenie SAFE_STANDBY jest celowym bezpiecznym stubem;
 - runtime enforcement of STM32 link watchdog and command lease, including selection and validation of the production watchdog timeout; dispatcher timing APIs exist, but no production timeout or automatic safety transition is enabled yet;

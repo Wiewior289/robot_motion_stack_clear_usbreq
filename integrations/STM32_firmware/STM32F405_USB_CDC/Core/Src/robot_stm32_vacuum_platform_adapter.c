@@ -394,17 +394,17 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
     RobotStm32VacuumPlatformAdapter *adapter)
 {
     uint8_t wheel;
+    uint32_t now_us;
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->drive_attached == 0U) || (adapter->drive_started == 0U) ||
         (adapter->drive == NULL) || (adapter->output_fault != 0U))
         return 0U;
 
-    {
-        uint32_t now_us = adapter_now_us();
+    now_us = adapter_now_us();
 
-        for (wheel = 0U; wheel < 2U; ++wheel)
-        {
+    for (wheel = 0U; wheel < 2U; ++wheel)
+    {
         int16_t requested_duty = 0;
         int16_t command = 0;
         RobotWheelOutputAction action;
@@ -449,11 +449,12 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         {
             status = RobotL298nDrive_SetWheel(
                 adapter->drive, drive_wheel, command);
-
             now_us = adapter_now_us();
+
             if (status == ROBOT_L298N_OK)
             {
                 int8_t direction = (command < 0) ? -1 : 1;
+
                 if ((RobotWheelOutputSequencer_ConfirmApplied(
                          &adapter->output_sequence[wheel], direction) == 0U) ||
                     (RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
@@ -482,7 +483,6 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         {
             adapter_latch_output_fault(adapter);
             return 0U;
-        }
         }
     }
 

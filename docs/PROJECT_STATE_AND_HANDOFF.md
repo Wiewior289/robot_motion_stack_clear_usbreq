@@ -622,3 +622,58 @@ encoder test has yet been performed.
 No adapter is instantiated, no PWM is started, no motion controller is integrated, and no traction
 output behavior changed in this slice.
 
+
+
+## 22. Stage 1 slice: H-bridge direction epoch tracker (2026-12-15)
+
+### Repository implementation
+
+Added:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_wheel_direction_tracker.h`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c`
+- `docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c`
+
+The helper records the timestamp of each change in adapter-confirmed applied direction
+(-1, coast/unknown 0, +1). It supplies a nonzero inferred sign only when the latest transition
+is strictly earlier than the complete pulse interval represented by the ending TIM2 edge
+timestamp and TIM5 pulse-period duration. A transition within the interval, after the ending
+edge, or an interval above INT32_MAX returns unknown direction. Unsigned subtraction handles
+TIM2 wrap; the comparison is conservative when uint32 ordering is ambiguous.
+
+### Existing source contract confirmed
+
+- `RobotWheelEncoder_GetSnapshot()` already masks interrupts around the complete left+right
+  snapshot. Both wheels are copied under one critical section; no encoder snapshot rewrite was
+  needed for this slice.
+- `RobotWheelSpeedEstimator_Estimate()` remains HAL-independent and receives each wheel's
+  projected fields separately.
+- `RobotDifferentialDrive_UpdateWheelPI()` is the existing PI primitive; there is no separate
+  `robot_wheel_speed_pi.c/.h` module.
+- `RobotL298nDrive_SetWheel()` rejects a direct nonzero sign reversal, zeros PWM, and returns
+  `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`. The adapter must explicitly represent coast,
+  perform its non-blocking quiet/deadtime sequence, then apply the new direction.
+- `RobotMotionPlatformFeedback.stopped` is contractually a physically validated stop threshold,
+  not a zero setpoint or zero PWM indication.
+
+### Verification and boundary
+
+The helper has a host test for startup unknown state, forward/reverse direction, transition
+inside the pulse interval, transition after the ending edge, coast, uint32 timestamp wrap,
+invalid direction and ambiguous pulse duration. The STM32 workflow now includes this test and
+adds the active work branch to its push filters; the earlier workflow branch list did not include
+this work branch, so push-triggered CI would not have run there.
+
+The helper is not yet called by a concrete platform adapter. No PI, L298N, PWM, motion-controller
+or firmware runtime path was changed. No physical test or commissioning was performed.
+
+### Remaining Stage 1 work
+
+1. Project the atomic left/right encoder snapshot into separate estimator inputs and run the
+   direction tracker for each wheel.
+2. Implement target generation, PI gating on valid feedback, and a startup strategy that does
+   not silently reinterpret invalid encoder feedback as measured zero speed.
+3. Implement independent per-wheel non-blocking coast/quiet/deadtime/reversal states.
+4. Define commissioning-only geometry, control cadence, freshness, quiet/stop thresholds and
+   PI/startup parameters; leave adapter readiness false while required values are absent.
+5. Produce one coherent feedback snapshot with validity, interlocks, faults and a defensible
+   stopped-state threshold before integrating `RobotMotionController`.

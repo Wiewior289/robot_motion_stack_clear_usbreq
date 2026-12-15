@@ -25,6 +25,7 @@ on:
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c"
       - "docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c"
       - "tests/stm32_host_stubs/**"
       - ".github/workflows/stm32-firmware-build.yml"
   workflow_dispatch:

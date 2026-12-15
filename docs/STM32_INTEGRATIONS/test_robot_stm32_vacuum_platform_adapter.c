@@ -106,7 +106,7 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
 static void test_atomic_pair_projection_and_independent_estimates(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     RobotStm32VacuumPlatformFeedback feedback;
 
@@ -149,7 +149,7 @@ static void test_atomic_pair_projection_and_independent_estimates(void)
 static void test_direction_transition_invalidates_only_affected_wheel(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     RobotStm32VacuumPlatformFeedback feedback;
 
@@ -190,7 +190,7 @@ static void test_direction_transition_invalidates_only_affected_wheel(void)
 static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     RobotStm32VacuumPlatformFeedback feedback;
 
@@ -223,7 +223,7 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
 static void test_snapshot_failure_invalidates_published_feedback(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     RobotStm32VacuumPlatformFeedback feedback;
 
@@ -252,7 +252,7 @@ static void test_snapshot_failure_invalidates_published_feedback(void)
 static void test_differential_targets_and_pi_are_feedback_gated(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     RobotStm32VacuumPlatformFeedback feedback;
     RobotStm32VacuumPlatformControlOutput control;
@@ -330,7 +330,7 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
 {
     RobotWheelEncoder encoder;
     RobotL298nDrive drive;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
 
     memset(&encoder, 0, sizeof(encoder));
@@ -399,7 +399,7 @@ static void test_l298n_output_failure_latches_fault_and_stops(void)
 {
     RobotWheelEncoder encoder;
     RobotL298nDrive drive;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
 
     memset(&encoder, 0, sizeof(encoder));
@@ -436,7 +436,7 @@ static void test_pwm_start_failure_latches_adapter_output_fault(void)
 {
     RobotWheelEncoder encoder;
     RobotL298nDrive drive;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
 
     memset(&encoder, 0, sizeof(encoder));
@@ -463,7 +463,7 @@ static void test_pwm_start_failure_latches_adapter_output_fault(void)
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
-    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
 
     memset(&encoder, 0, sizeof(encoder));

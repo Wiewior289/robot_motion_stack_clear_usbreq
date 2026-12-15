@@ -136,6 +136,10 @@ static void test_invalid_inputs_and_capture_state(void)
     invalid.max_edge_age_us = 0U;
     assert(RobotWheelSpeedEstimator_Estimate(
         &invalid, &input, 0U, 1, &estimate) == 0U);
+    invalid = k_config;
+    invalid.max_edge_age_us = UINT32_MAX;
+    assert(RobotWheelSpeedEstimator_Estimate(
+        &invalid, &input, 0U, 1, &estimate) == 0U);
 
     input.capture_active = 0U;
     assert(RobotWheelSpeedEstimator_Estimate(

@@ -96,7 +96,7 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.
 - No automatic re-arm after E-STOP, MCU reset, watchdog or link loss.
 
-The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not recorded. The AC marking does not establish a 10 A DC rating. Verify the manufacturer's DC rating at the actual battery voltage and measured motor inrush/stall current. This is a functional emergency power-permit architecture, not a certified safety circuit. A welded contact is not detected by the current GPIO state.
+SUPERSEDED inventory assumption: the available relay was previously described as an unidentified Omron 5 V AC/DC coil relay. The photographed candidate is now identified as a complete Songle SRD-05VDC-SL-C relay module; see §13. The old bare-coil wiring statement is not a current wiring instruction. The functional architecture remains de-energize-to-isolate and is not a certified safety circuit.
 
 ## 8. Hardware mapping
 

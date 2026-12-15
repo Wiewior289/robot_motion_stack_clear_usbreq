@@ -389,9 +389,7 @@ event latch must not automatically resume motion or energize the drive. The cont
 must start in SAFE_STANDBY/DISARMED, require fresh local readiness/interlock checks, and
 accept a fresh motion command only after a separate successful local ARM action.
 
-A latched FAULT is not cleared by an Android command. The recovery/reset procedure and
-which fault classes may be reset without power cycling must be specified in the local
-controller/platform contract before implementation. No automatic re-arm is permitted
+A latched FAULT is not cleared by an Android command. The current `RobotMotionController_Arm()` rejects the FAULT state and there is no dedicated fault-clear API. PC13 `LOCAL_ARM_BTN` is an ARM request input, not an unconditional fault-clear signal. The recovery/reset procedure and which fault classes may be reset without power cycling must be specified in the local controller/platform contract before implementation. No automatic re-arm is permitted
 after STOP, E-STOP, MCU reset, watchdog expiry, link loss or fault.
 
 ## 10. Obsługa STOP i potwierdzanie

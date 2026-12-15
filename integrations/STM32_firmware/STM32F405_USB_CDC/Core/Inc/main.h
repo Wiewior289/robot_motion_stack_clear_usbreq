@@ -57,12 +57,14 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define LOCAL_ARM_BTN_Pin GPIO_PIN_13
+#define LOCAL_ARM_BTN_GPIO_Port GPIOC
 #define SIDE_BRUSHES_EN_Pin GPIO_PIN_0
 #define SIDE_BRUSHES_EN_GPIO_Port GPIOC
-#define MAIN_BRUSH_EN_Pin GPIO_PIN_2
-#define MAIN_BRUSH_EN_GPIO_Port GPIOC
 #define ESTOP_RELAY_EN_Pin GPIO_PIN_1
 #define ESTOP_RELAY_EN_GPIO_Port GPIOC
+#define MAIN_BRUSH_EN_Pin GPIO_PIN_2
+#define MAIN_BRUSH_EN_GPIO_Port GPIOC
 #define TRACTION_IN1_Pin GPIO_PIN_12
 #define TRACTION_IN1_GPIO_Port GPIOB
 #define TRACTION_IN2_Pin GPIO_PIN_13

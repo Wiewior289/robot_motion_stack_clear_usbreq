@@ -56,6 +56,12 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, TRACTION_IN1_Pin|TRACTION_IN2_Pin|TRACTION_IN3_Pin|TRACTION_IN4_Pin, GPIO_PIN_RESET);
 
+  /*Configure GPIO pin : LOCAL_ARM_BTN_Pin */
+  GPIO_InitStruct.Pin = LOCAL_ARM_BTN_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+  HAL_GPIO_Init(LOCAL_ARM_BTN_GPIO_Port, &GPIO_InitStruct);
+
   /*Configure GPIO pins : SIDE_BRUSHES_EN_Pin ESTOP_RELAY_EN_Pin MAIN_BRUSH_EN_Pin */
   GPIO_InitStruct.Pin = SIDE_BRUSHES_EN_Pin|ESTOP_RELAY_EN_Pin|MAIN_BRUSH_EN_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;

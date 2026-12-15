@@ -235,7 +235,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 ### Stage 2 — Integrate RobotMotionController into firmware
 
 - Instantiate the controller and adapter in static firmware-owned storage.
-- Keep ARM out of the Android protocol. The local input is PC13 `LOCAL_ARM_BTN` on the WeAct onboard USER KEY. The `.ioc` assignment exists; firmware debounce, edge qualification and ARM invocation remain pending. A reset/re-arm must not resume motion automatically.
+- Keep ARM out of the Android protocol. The local input is PC13 `LOCAL_ARM_BTN` on the WeAct onboard USER KEY. The `.ioc` assignment exists; firmware debounce, edge qualification and ARM invocation remain pending. Current `RobotMotionController_Arm()` rejects `FAULT` and no fault-clear API exists, so fault acknowledgement/recovery must be designed separately. A reset/re-arm must not resume motion automatically.
 - Call `RobotMotionController_Step()` from the measured deterministic service schedule.
 - Connect dispatcher readiness/status to controller/adapter validity, not a hardcoded success flag.
 - Exercise command freshness, replay rejection, lease expiry, heartbeat timeout, STOP priority, disarm and fault latch.

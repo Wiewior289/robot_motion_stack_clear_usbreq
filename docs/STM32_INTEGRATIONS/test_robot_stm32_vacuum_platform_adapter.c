@@ -7,12 +7,15 @@
 static TIM_TypeDef g_tim2_instance;
 TIM_HandleTypeDef htim2 = { &g_tim2_instance };
 static uint8_t g_fail_set_wheel = 0U;
+static uint8_t g_fail_start_zero = 0U;
 
 
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
 {
     if ((drive == NULL) || (drive->initialized == 0U))
         return ROBOT_L298N_BAD_STATE;
+    if (g_fail_start_zero != 0U)
+        return ROBOT_L298N_PWM_ERROR;
     drive->started = 1U;
     drive->left_command_permille = 0;
     drive->right_command_permille = 0;
@@ -428,6 +431,33 @@ static void test_l298n_output_failure_latches_fault_and_stops(void)
     g_fail_set_wheel = 0U;
 }
 
+
+static void test_pwm_start_failure_latches_adapter_output_fault(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+    g_fail_start_zero = 1U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(
+        &adapter) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 0U);
+    g_fail_start_zero = 0U;
+}
+
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
@@ -460,6 +490,7 @@ int main(void)
     test_differential_targets_and_pi_are_feedback_gated();
     test_l298n_binding_and_nonblocking_reversal();
     test_l298n_output_failure_latches_fault_and_stops();
+    test_pwm_start_failure_latches_adapter_output_fault();
     test_invalid_configuration_and_arguments();
     puts("ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS");
     return 0;

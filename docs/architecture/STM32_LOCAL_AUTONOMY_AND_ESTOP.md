@@ -115,7 +115,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 | PA11 / PA12 | USB FS CDC |
 | TIM2 | 1 MHz 32-bit monotonic timebase |
 
- The dedicated external transistor stage switches the USB-side +5 V relay-control feed; MOSFET CH4 is not part of this path. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB while MAINBOARD battery power is disconnected. Confirm the transistor stage and contact wiring before battery-power commissioning.
+ The Songle module is powered from STM32 USB-side +5 V. PC1 (3.3 V) connects directly to S; onboard NPN Q1 (J3Y) is the low-side coil driver, R1 marked 151 is 150 ohm in the LED/base path, and D1 is the flyback diode. Module - connects to common logic GND. The physical NC E-STOP interrupts the module +5 V feed. The relay NO contact remains in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB.
 
 ## 9. INA226 addresses and policy
 
@@ -133,7 +133,7 @@ R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is superv
 - Make this document and hardware contract agree with CubeMX and firmware.
 - Remove obsolete Core/Inc/Backup and Core/Src/Backup test snapshots.
 - Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum. CH4 is not allocated to E-STOP.
-- Freeze PC1 `ESTOP_RELAY_EN` -> dedicated transistor stage powered from STM32 USB-side +5 V -> relay module/control supply; relay NO contact disconnects battery feed to MAINBOARD; physical NC E-STOP contact interrupts relay energization independently.
+- Freeze PC1 `ESTOP_RELAY_EN` -> relay-module S directly; module + from USB-side +5 V through physical NC E-STOP; module - to common GND; relay NO contact disconnects battery feed to MAINBOARD.
 - Record INA226 `0x41` = main brush and `0x44` = vacuum; verify physical straps and I2C scan before firmware constants are committed.
 - Preserve USB, I2C2, TIM2 and encoder allocations.
 
@@ -203,7 +203,7 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 
 | Resource | Accepted function |
 |---|---|
-| PC1 `ESTOP_RELAY_EN` | 3.3 V command to dedicated transistor stage in USB-side +5 V relay-control path |
+| PC1 `ESTOP_RELAY_EN` | Direct 3.3 V logic command to relay-module S; onboard Q1 drives coil |
 | MOSFET CH4 | Not used for E-STOP; actuator MOSFET module is powered directly from 4S1P |
 | Relay NO power contact | Disconnects battery feed to MAINBOARD when coil is de-energized |
 | Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
@@ -213,7 +213,7 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 
 The available Omron relay is reported as a 5 V AC/DC coil, 250 V AC / 10 A contact device. Exact part number and DC switching rating are not recorded. Do not infer a 10 A DC rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
 
-The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation, STOP/fault/watchdog handling or the external transistor stage. The new VBUS observation is bus-voltage feedback, not mechanical relay-contact feedback. No physical E-STOP test is claimed.
+The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation or STOP/fault/watchdog handling. PC1 directly drives module S; the module's onboard Q1 drives the coil. INA226 VBUS observation is bus-voltage feedback, not mechanical relay-contact feedback. No physical E-STOP test is claimed.
 ## 13. Post-relay bus-voltage feedback and relay module update (2026-12-15)
 
 The intended INA226 wiring is distinct from mechanical relay-contact feedback:
@@ -234,7 +234,7 @@ This is named post-relay bus-voltage feedback. It is not an auxiliary contact an
 
 Do not implement these states with guessed thresholds or delays. Measure MAINBOARD capacitance/discharge, account for backfeed and alternate supplies, validate sensor age and VCC independence, and define hysteresis. If the monitor loses VCC, its reading is unavailable, not proof of 0 V. Independent branch protection and the physical NC E-STOP coil interruption remain required.
 
-A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. The visible case marking includes 10 A at 30 VDC and 10 A at 28 VDC. The module includes its own driver circuitry and 3-pin control header; it is not a bare relay coil. Trigger polarity, pin order, input voltage, isolation and actual board topology must be verified before wiring. The previous Omron-coil assumption and PC1 -> MOSFET CH4 -> bare coil path are superseded. The selected block-level topology is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module; CH4 is not used. The physical NC E-STOP must still interrupt the relay's energization path independently of MCU software. The printed DC rating does not establish suitability for the actual inductive battery load; verify the manufacturer's rating, inrush/stall current, suppression and board thermal behavior.
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. The visible case marking includes 10 A at 30 VDC and 10 A at 28 VDC. The module includes its own driver circuitry and 3-pin control header; it is not a bare relay coil. Trigger polarity, pin order, input voltage, isolation and actual board topology must be verified before wiring. The previous Omron-coil assumption and PC1 -> MOSFET CH4 -> bare coil path are superseded. The selected prototype topology is PC1 -> module S directly; module + is powered from USB-side +5 V through the physical NC E-STOP, module - is common GND. The module's onboard Q1 drives the coil; no external transistor is needed. CH4 is not used. The physical NC E-STOP must still interrupt the relay's energization path independently of MCU software. The printed DC rating does not establish suitability for the actual inductive battery load; verify the manufacturer's rating, inrush/stall current, suppression and board thermal behavior.
 
 ## 14. Event confirmation and visual-motion anomaly policy (2026-12-15)
 
@@ -263,7 +263,7 @@ The relay-control path is independent of the four-channel actuator MOSFET module
 - STM32 PC1 remains the logical ESTOP_RELAY_EN output at 3.3 V and connects directly to the module S input.
 - The relay module already contains its own NPN low-side coil driver (Q1 marked J3Y), input LED, R1 marked 151 (150 ohm) and flyback diode D1. No additional external transistor stage is required.
 - Module + connects to USB-side +5 V; module - connects to common logic GND; module S connects to PC1. Respect the board's + / - / S silkscreen.
-- The physical NC E-STOP contact must interrupt the relay energization path independently of PC1 and firmware. Loss of USB-side +5 V, MCU reset, PC1 default LOW, transistor-stage fault that removes drive, or physical E-STOP opening must result in relay de-energization and MAINBOARD isolation.
+- The physical NC E-STOP contact must interrupt the module +5 V feed independently of PC1 and firmware. Loss of USB-side +5 V, MCU reset, PC1 default LOW, or physical E-STOP opening must result in relay de-energization and MAINBOARD isolation.
 - STM32 remains powered from USB after the relay opens and can continue reading INA226 VBUS, provided INA226 VCC/I2C remain on the always-on logic domain.
 
 This supersedes every earlier E-STOP diagram that routed PC1 through MOSFET-module CH4 to a bare Omron coil or treated CH4 as the relay switch. Do not copy those historical paths into wiring diagrams or PCB netlists.

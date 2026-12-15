@@ -60,7 +60,7 @@ The following table is a policy baseline. It defines ownership and required outc
 | Wheel slip candidate | Run a bounded local recovery procedure | Do not wait for Android to invent the recovery; exact release/retry sequence remains a commissioning item |
 | Collision confirmed | Stop blade and stop traction drive | Required outcome; exact electrical stop/brake sequence must be validated on hardware |
 | YOLO obstacle observation | Apply the state-table obstacle policy | Treat it as an observation with age/confidence, not a motor command |
-| IMU impact / abnormal tilt | Raise an event candidate and correlate with Hall/ADC/motion context | A single acceleration peak is not sufficient to declare a collision |
+| IMU impact / abnormal tilt | Raise an event candidate and correlate with optical encoder/current-sensor/motion context | A single acceleration peak is not sufficient to declare a collision |
 | Android heartbeat timeout | Revoke remote motion authority and enter safe standby | Disable blade; stop traction using the locally validated stop mode |
 | Motion-command lease expired | Do not continue the previous motion command | Heartbeat must not extend an expired motion command |
 | Invalid / stale / duplicate frame | Reject it and do not refresh watchdog or command lease | CRC validity alone is insufficient |

@@ -761,8 +761,7 @@ cross-build step. The two reported assertions are outside the motion adapter:
 
 These assertions require their own contract reconciliation. They were not changed as part of
 the motion adapter work. The workflow was reordered so the STM32 compile/link step runs before
-the unrelated LCD observer contract test; a subsequent workflow run is needed to record the
-cross-build result. No successful ARM cross-build is claimed from run `49600034261`.
+the unrelated LCD observer contract test; subsequent run `49600420719` passed the estimator, direction-tracker and adapter encoder-feedback host tests and passed the STM32F405 compile/link step. The LCD observer contract test then failed, so artifact upload was skipped. This cross-build evidence covers the encoder-feedback adapter slice, not the later differential-target/PI additions.
 
 ## 25. Stage 1 slice: differential wheel targets and feedback-gated PI (2026-12-15)
 
@@ -801,3 +800,14 @@ production tuning.
 
 No L298N/PWM operation, motion-controller callback, runtime scheduling, startup strategy,
 physical stopped-state proof or hardware commissioning is included in this slice.
+
+## 26. Differential/PI host-test link correction (2026-12-15)
+
+The first CI run of the differential-target/PI adapter test (`49600926338`) exposed a test
+command defect, not a C implementation defect: the adapter test linked the adapter source but
+omitted the existing `robot_differential_drive.c` implementation, producing unresolved
+references to the differential target and PI functions. The source was initially added to the
+direction-tracker test command by an imprecise workflow edit. The workflow and
+`tests/README.md` were corrected so `robot_differential_drive.c` is linked by the adapter test
+only. A new STM32 workflow run (`49601411660`) is pending; no pass is claimed yet for the
+differential-target/PI adapter slice.

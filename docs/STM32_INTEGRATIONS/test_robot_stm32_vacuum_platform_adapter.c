@@ -42,6 +42,7 @@ static void test_atomic_pair_projection_and_independent_estimates(void)
     encoder.initialized = 1U;
     encoder.capture_active = 1U;
     g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 101000U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 10U;
@@ -59,7 +60,7 @@ static void test_atomic_pair_projection_and_independent_estimates(void)
         &adapter, ROBOT_WHEEL_ENCODER_RIGHT, -1, 1000U) == 1U);
 
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-        &adapter, 101000U) == 1U);
+        &adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
         &adapter, &feedback) == 1U);
 
@@ -84,6 +85,7 @@ static void test_direction_transition_invalidates_only_affected_wheel(void)
     encoder.capture_active = 1U;
     memset(&g_snapshot, 0, sizeof(g_snapshot));
     g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 101000U;
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
     {
         g_snapshot.edge_seen[wheel] = 1U;
@@ -124,6 +126,7 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
     encoder.capture_active = 1U;
     memset(&g_snapshot, 0, sizeof(g_snapshot));
     g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 102000U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 50000U;
     g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
@@ -133,7 +136,7 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
     assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
         &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 100U) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-        &adapter, 102000U) == 1U);
+        &adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
         &adapter, &feedback) == 1U);
     assert(feedback.feedback_valid == 0U);
@@ -156,15 +159,17 @@ static void test_snapshot_failure_invalidates_published_feedback(void)
     encoder.capture_active = 1U;
     memset(&g_snapshot, 0, sizeof(g_snapshot));
     g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 1000U;
     g_snapshot_available = 1U;
 
     assert(RobotStm32VacuumPlatformAdapter_Init(
         &adapter, &encoder, &config) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-        &adapter, 1000U) == 1U);
+        &adapter) == 1U);
     g_snapshot_available = 0U;
+    g_snapshot.snapshot_timestamp_us = 2000U;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-        &adapter, 2000U) == 0U);
+        &adapter) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
         &adapter, &feedback) == 0U);
     g_snapshot_available = 1U;

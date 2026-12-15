@@ -111,6 +111,14 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic \
 
 Expected output: `ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS`.
 
+The same adapter host test also exercises the `RobotMotionPlatformOps` bridge. The read callback
+reports wheel-derived body velocity only when both wheel estimates are valid, but deliberately
+keeps `platform_ready`, `interlocks_ok` and `stopped` false: current hardware contracts provide
+neither commissioned local interlock feedback nor a physically qualified stop threshold. The
+apply callback stores a body-velocity target without writing PWM inline. The stop callback clears
+the target and requests non-blocking coast through the L298N sequencers. This is a fail-closed
+interface implementation, not permission to arm or a physical stop claim.
+
 The test fixture uses nominal encoder scaling and a 100 ms age threshold only as test values.
 The adapter requires caller-supplied values and does not provide production defaults. This
 slice does not yet generate wheel targets, run PI, command L298N/PWM, or implement stopped-state

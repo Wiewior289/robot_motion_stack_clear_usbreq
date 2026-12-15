@@ -9,6 +9,7 @@ TIM_HandleTypeDef htim2 = { &g_tim2_instance };
 static uint8_t g_fail_set_wheel = 0U;
 static uint8_t g_fail_start_zero = 0U;
 static uint8_t g_fail_coast = 0U;
+static uint8_t g_live_snapshot_clock = 0U;
 
 
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
@@ -84,6 +85,8 @@ uint8_t RobotWheelEncoder_GetSnapshot(
         (g_snapshot_available == 0U))
         return 0U;
     *out_snapshot = g_snapshot;
+    if (g_live_snapshot_clock != 0U)
+        out_snapshot->snapshot_timestamp_us = g_tim2_instance.CNT;
     return 1U;
 }
 
@@ -103,6 +106,13 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
     config.differential_drive.ki_q8 = 0U;
     config.differential_drive.integral_limit_permille = 500;
     config.differential_drive.max_update_interval_us = 100000U;
+    for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
+    {
+        config.stop[wheel].counts_per_revolution = 720U;
+        config.stop[wheel].wheel_circumference_um = 191640U;
+        config.stop[wheel].max_qualified_speed_mm_s = 10U;
+        config.stop[wheel].min_coast_quiet_us = 50000U;
+    }
     return config;
 }
 
@@ -357,6 +367,14 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     memset(&g_snapshot, 0, sizeof(g_snapshot));
     memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
     g_fail_set_wheel = 0U;
+    g_live_snapshot_clock = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 10U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 10U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 1000U;
     encoder.initialized = 1U;
     encoder.capture_active = 1U;
     drive.initialized = 1U;
@@ -395,6 +413,11 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     assert(drive.left_command_permille == 0);
     assert(drive.right_command_permille == 150);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == 0);
+
+    /* First post-coast snapshot starts the encoder quiet window. */
+    g_tim2_instance.CNT = 2001U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 1U);
 
     g_tim2_instance.CNT = 51999U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(

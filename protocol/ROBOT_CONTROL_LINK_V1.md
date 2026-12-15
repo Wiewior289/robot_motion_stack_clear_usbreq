@@ -1,7 +1,7 @@
 # ROBOT CONTROL LINK V1
 ## Kontrakt komunikacji Android / Exynos ↔ STM32
 
-**Status:** projekt kontraktu do uzgodnienia  
+**Status:** kontrakt aplikacyjny V1; zakres komunikatów i implementacji pozostaje częściowo weryfikowany  
 **Warstwa transportowa:** CZAR V1  
 **Warstwa aplikacyjna:** ROBOT MOTION PAYLOAD V1 + komunikaty sterujące  
 **Interfejs:** USB CDC-ACM  
@@ -24,10 +24,10 @@ Odpowiada za:
 - pozyskiwanie danych IMU;
 - przetwarzanie obrazu i YOLO;
 - wyznaczanie intencji ruchu;
-- generowanie komend ruchu;
+- generowanie ograniczonych żądań ruchu i żądań peryferiów;
 - wysyłanie heartbeat;
 - obsługę odpowiedzi STM32;
-- kontrolę dodatkowego wyjścia sprzętowego umożliwiającego odcięcie zasilania napędów w przypadku braku potwierdzenia zatrzymania.
+- prezentację stanu i wyników decyzji STM32; Android nie steruje przekaźnikiem E-STOP ani nie odcina samodzielnie zasilania MAINBOARD.
 
 Android nie realizuje bezpośrednio regulacji PWM, komutacji silników ani lokalnej detekcji przeciążenia.
 
@@ -44,7 +44,7 @@ Odpowiada za:
 - watchdog łącza Android;
 - wygasanie dzierżawy komendy ruchu.
 
-STM32 pozostaje właścicielem wykonania ruchu. Android przekazuje żądanie, STM32 sprawdza jego poprawność i dopuszczalność.
+STM32 pozostaje jedynym właścicielem decyzji wykonawczej. Android przekazuje żądanie lub obserwację, a STM32 sprawdza ją na podstawie lokalnego FB, aktualności danych, stanu maszyny, lease, fault latch i wszystkich wymaganych interlocków. ACCEPTED nie może być zwrócone wyłącznie dlatego, że komunikat jest poprawnie zakodowany.
 
 ---
 
@@ -391,15 +391,15 @@ Przebieg:
 
 Android posiada osobny, krótki limit oczekiwania na prawidłowe potwierdzenie komendy STOP.
 
-Jeżeli w wyznaczonym czasie nie otrzyma poprawnej, zgodnej z COMMAND_ID odpowiedzi, uruchamia sprzętowe wyjście odcinające zasilanie napędów.
+Jeżeli Android nie otrzyma poprawnej, zgodnej z COMMAND_ID odpowiedzi, zgłasza utratę potwierdzenia i prezentuje stan nieznany/niepotwierdzony. Nie przełącza samodzielnie wyjścia E-STOP ani nie steruje przekaźnikiem. STM32 lokalnie wykonuje STOP na podstawie własnej polityki; niezależny fizyczny NC E-STOP odcina zasilanie cewki przekaźnika.
 
 Brak odpowiedzi, niepoprawna odpowiedź lub niezgodność identyfikatora nie mogą być interpretowane jako potwierdzenie zatrzymania.
 
 Dodatkowy limit potwierdzenia fizycznego przejścia do STOPPED może być określony jako osobny parametr.
 
-Mechanizm sprzętowego odcięcia jest poza protokołem CZAR i poza komunikatem MOTION_COMMAND. To osobny sygnał sprzętowy Android → układ zasilania napędów.
+Fizyczny tor odcięcia jest poza protokołem CZAR i poza komunikatem MOTION_COMMAND. W aktualnej architekturze PC1 STM32 steruje wejściem MOSFET CH4, które przełącza cewkę przekaźnika; styk NO przekaźnika rozłącza baterię od MAINBOARD. Fizyczny przycisk E-STOP ma styk NC w szeregu z zasilaniem cewki i działa niezależnie od MCU.
 
-STM32 nadal realizuje lokalne zatrzymanie na podstawie własnych warunków, niezależnie od komunikacji z Android.
+STM32 realizuje lokalne zatrzymanie na podstawie własnych warunków, niezależnie od komunikacji z Android. Utrata USB/Android nie może utrzymywać ani przywracać zezwolenia wykonawczego.
 
 ---
 
@@ -810,3 +810,14 @@ Body, 16 bytes:
 OUTPUT_STATE: 0 OFF, 1 ON, 0xFF UNKNOWN/unavailable. OUTPUT_STATE is the adapter's output state/readback, not proof that a motor or fan is physically rotating.
 
 RESULT: 1 ACCEPTED, 2 REJECTED_BAD_STATE, 3 REJECTED_RANGE, 4 REJECTED_EXPIRED, 5 REJECTED_INTERLOCK, 6 FAILED.
+
+
+## 15. Zatwierdzona własność decyzji wykonawczej i E-STOP (2026-12-15)
+
+Android jest źródłem ograniczonych żądań, obserwacji i interfejsem operatora. Nie jest właścicielem GPIO, PWM, wyjść MOSFET, przekaźnika E-STOP ani fizycznej decyzji o dopuszczeniu napędu. STM32 podejmuje decyzję ACCEPTED/REJECTED na podstawie lokalnego feedbacku (FB), aktualności i wiarygodności danych, interlocków, lokalnego ARM, stanu maszyny, command lease, watchdogów i aktywnych faultów. Każda komenda wykonawcza musi przejść lokalną walidację; Android nie może ominąć ani wyłączyć interlocków.
+
+E-STOP power path: STM32 PC1 `ESTOP_RELAY_EN` -> MOSFET-module CH4 -> relay coil. Relay NO power contact is in series with the battery feed to MAINBOARD. STM32 remains powered from Android USB while MAINBOARD battery feed is open. The physical NC E-STOP contact is in series with relay-coil supply and interrupts it independently of MCU/Android. No automatic re-arm after STOP, E-STOP, reset, watchdog, link loss or fault. Contact feedback and welded-contact detection are not yet implemented.
+
+The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not part of this protocol contract. Do not infer a DC rating from the AC marking. Verify the manufacturer rating for the actual battery voltage and measured inrush/stall current in the hardware commissioning record.
+
+Accepted current-monitor assignment: INA226 `0x41` (A1=GND, A0=VS) = main-brush current; INA226 `0x44` (A1=VS, A0=GND) = vacuum-motor current. These are hardware assignments, not fields or semantics added to the V1 wire format.

@@ -303,9 +303,7 @@ Before declaring a stage complete, link:
 - raw logs/CSV or measurement reference;
 - known limitations and remaining commissioning values.
 
-Current branch tip has no status checks or workflow runs returned by the GitHub API in this audit. Do not claim current CI is green from the existence of workflow files.
-
-The current CI workflows do not include `work/repository-contract-audit-2026-12-15` in their push branch filters. Update branch filters or use a PR/explicit workflow dispatch before treating CI as a gate for this branch.
+At the earlier repository audit, no status checks or workflow runs were returned and the work branch was not included in the observed push filters. CI status and branch filters were not re-queried during this documentation-only contract reconciliation pass. Do not claim current CI is green from the existence of workflow files; recheck before treating CI as a gate.
 
 ## 9. Repository cleanup policy
 

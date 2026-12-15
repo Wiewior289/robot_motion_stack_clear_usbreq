@@ -108,7 +108,7 @@ Display the physical actuators separately:
 - side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
 - vacuum (MOSFET CH3, STM32 PC6/TIM8_CH1).
 
-MOSFET CH4 is not an operator peripheral actuator. It is the relay-coil switch command for the E-STOP battery disconnect, controlled by STM32 PC1 `ESTOP_RELAY_EN`. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay-coil supply independently of MCU.
+MOSFET-module CH4 is not an E-STOP actuator or operator control. STM32 PC1 `ESTOP_RELAY_EN` controls a dedicated external transistor stage in the USB-side +5 V relay-control path. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 
 Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is not assigned to E-STOP and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 

@@ -258,7 +258,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 - Add motion control as a separate tab in the existing USB Probe app. Reuse its USB session, service, scheduler, TX Owner and response dispatcher; do not create a second writer or USB connection. Keep Motion Probe and YOLO apps separate.
 - Reuse the canonical CZAR V1 transport owner and transport-independent codecs.
-- Add DRIVE_PRESET and PERIPHERAL_COMMAND producers only after contract registry/codec/test parity is reconciled.
+- Add/finish Android producers and UI for DRIVE_PRESET and PERIPHERAL_COMMAND using the reconciled contracts/codecs; route all traffic through the existing scheduler and single TX Owner. Add P2 PLATFORM_TELEMETRY_REQUEST polling only after telemetry codecs/runtime exist.
 - Keep one TX owner and the existing completion ownership rules.
 - Display transport completion, application acceptance and physical execution as separate states.
 - Display only fields present in the active telemetry contract with validity and age. PLATFORM_TELEMETRY V1 does not yet carry INA226 current/peripheral state; show those as unavailable until a separate contract and runtime path exist.

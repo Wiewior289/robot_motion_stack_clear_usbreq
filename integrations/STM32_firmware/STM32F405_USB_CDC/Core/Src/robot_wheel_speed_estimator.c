@@ -2,6 +2,7 @@
 
 #include "robot_wheel_encoder_math.h"
 
+#include <limits.h>
 #include <stddef.h>
 
 static uint8_t config_is_valid(const RobotWheelSpeedEstimatorConfig *config)
@@ -9,7 +10,8 @@ static uint8_t config_is_valid(const RobotWheelSpeedEstimatorConfig *config)
     return ((config != NULL) &&
             (config->counts_per_revolution != 0U) &&
             (config->wheel_circumference_um != 0U) &&
-            (config->max_edge_age_us != 0U)) ? 1U : 0U;
+            (config->max_edge_age_us != 0U) &&
+            (config->max_edge_age_us <= (uint32_t)INT32_MAX)) ? 1U : 0U;
 }
 
 uint8_t RobotWheelSpeedEstimator_Estimate(

@@ -236,11 +236,11 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 ### Stage 3 — Commission peripheral hardware and current supervision
 
-- Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3).
-- Preserve CH4 as spare and keep the side-brush pair as one logical actuator.
+- Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3), plus the CH4 relay-coil switch command.
+- Keep the side-brush pair as one logical actuator; CH4 is reserved for the E-STOP relay coil, not a peripheral actuator.
 - Implement truthful availability, interlock, set and readback behavior.
 - Add INA226 `0x41` main-brush and `0x44` vacuum acquisition with sample validity/age, calibration, filtering and channel-specific overload policy.
-- Do not claim traction, side-brush or vacuum current feedback without hardware and a data path.
+- Do not claim traction or side-brush current feedback without hardware and a data path; vacuum current is assigned to INA226 `0x44`.
 - Treat INA226 as supervisory sensing, not the independent fast protection path.
 
 **Exit gate:** each logical channel has verified OFF/ON/PWM behavior as applicable, truthful readback, local lease/interlock handling, measured current range and independent branch protection.

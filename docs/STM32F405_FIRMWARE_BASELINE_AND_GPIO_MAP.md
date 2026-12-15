@@ -73,7 +73,7 @@ The following table is a transcription of the current `.ioc`, generated GPIO/tim
 | PB14 | TRACTION_IN3 | GPIO output PP | Traction driver input 3 |
 | PB15 | TRACTION_IN4 | GPIO output PP | Traction driver input 4 |
 | PC0 | SIDE_BRUSHES_EN | GPIO output PP | Shared side-brush enable label; no independent left/right output in current GPIO map |
-| PC1 | ESTOP_RELAY_EN | GPIO output PP | MOSFET CH4 relay-coil switch command; default LOW |
+| PC1 | ESTOP_RELAY_EN | GPIO output PP | 3.3 V command to external transistor stage in USB-side +5 V relay-control path; default LOW |
 | PC2 | MAIN_BRUSH_EN | GPIO output PP | Main-brush enable label |
 | PA8 | TIM1_CH1 | AF PWM | PWM channel configured, initial compare 0 |
 | PA7 | TIM3_CH2 | AF PWM | PWM channel configured, initial compare 0 |
@@ -214,7 +214,7 @@ The current selected allocation is maintained in `docs/architecture/NOTATKA_STM3
 
 INA226 `0x41` (A1=GND, A0=VS) is assigned to main-brush current; INA226 `0x44` (A1=VS, A0=GND) is assigned to vacuum-motor current. Verify physical straps and I2C scan before committing firmware address constants.
 
-The firmware now includes PC1 GPIO initialization and a dedicated relay-permit module. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware still has no local ARM source, complete platform adapter, relay-contact feedback or runtime permit request, so the relay remains de-energized. The physical normally-closed E-STOP contact must interrupt relay-coil power independently of firmware. Accepted path: PC1 `ESTOP_RELAY_EN` -> MOSFET module CH4 -> 5 V AC/DC Omron relay coil. The relay's normally-open power contact is in series with the battery feed to MAINBOARD. STM32 remains powered from Android USB while MAINBOARD battery power is disconnected. The available relay is reported as 250 V AC / 10 A; exact part number and DC interruption rating are not recorded. Verify the manufacturer's DC rating at actual battery voltage and measured motor inrush/stall current.
+The firmware includes PC1 GPIO initialization and a dedicated relay-permit module. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware still has no local ARM source, complete platform adapter, external transistor-stage integration or runtime permit request, so the relay remains de-energized. The physical NC E-STOP contact must interrupt relay energization independently of firmware. Current block-level path: PC1 (3.3 V) -> external transistor stage -> USB-side +5 V relay-control feed -> Songle relay module onboard driver. MOSFET-module CH4 is not used. The relay NO power contact is in series with the battery feed to MAINBOARD. STM32 remains USB-powered while MAINBOARD battery power is disconnected.
 
 
 ## 11. Accepted production allocation update (2026-12-15)
@@ -222,7 +222,7 @@ The firmware now includes PC1 GPIO initialization and a dedicated relay-permit m
 | Resource | Accepted function |
 |---|---|
 | PC0 -> MOSFET CH2 | Both side-brush motors in parallel, one logical actuator |
-| PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 | Relay-coil switch command |
+| PC1 `ESTOP_RELAY_EN` -> external transistor stage | USB-side +5 V relay-control switch command |
 | PC2 -> MOSFET CH1 | Main brush |
 | PC6 / TIM8_CH1 -> MOSFET CH3 | Vacuum PWM |
 | INA226 `0x41` | Main-brush current |
@@ -230,9 +230,9 @@ The firmware now includes PC1 GPIO initialization and a dedicated relay-permit m
 
 Traction mapping remains PA8/TIM1_CH1 = L298N ENA, PA7/TIM3_CH2 = L298N ENB, PB12-PB15 = L298N IN1-IN4. Encoder mapping remains PA0/TIM5_CH1 = left and PA1/TIM5_CH2 = right. I2C2 remains PB10/PB11, USB FS remains PA11/PA12, and TIM2 remains the 1 MHz 32-bit monotonic timebase.
 
-E-STOP path: PC1 -> MOSFET CH4 -> relay coil; relay NO contact in series with battery feed to MAINBOARD; STM32 supply remains independent from Android USB. A physical NC E-STOP contact interrupts coil supply independently of firmware. No automatic re-arm. Relay contact feedback is not implemented.
+E-STOP path: PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module; relay NO contact in series with battery feed to MAINBOARD; STM32 remains USB-powered. A physical NC E-STOP contact interrupts relay energization independently of firmware. No automatic re-arm. INA226 post-relay VBUS is bus-voltage feedback, not mechanical contact feedback.
 
-The available Omron relay is reported as 5 V AC/DC coil, 250 V AC / 10 A contacts. Exact part number and DC rating are unknown. Do not infer DC interruption capability from the AC marking.
+SUPERSEDED inventory note: the earlier unidentified Omron relay assumption is replaced by the photographed Songle SRD-05VDC-SL-C relay module. See the current relay-control topology below; do not use the historical bare-coil path as wiring guidance.
 
 This accepted map is a production logical allocation decision, not a claim that assembled wiring, relay DC interruption, contact feedback or motor outputs have been physically commissioned.
 ## 12. Relay module and post-relay voltage feedback update (2026-12-15)

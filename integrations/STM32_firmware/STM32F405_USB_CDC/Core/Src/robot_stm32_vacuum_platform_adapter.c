@@ -496,6 +496,126 @@ uint8_t RobotStm32VacuumPlatformAdapter_GetOutputFault(
            adapter->output_fault : 1U;
 }
 
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
+    void *context,
+    RobotMotionPlatformFeedback *out_feedback)
+{
+    RobotStm32VacuumPlatformAdapter *adapter =
+        (RobotStm32VacuumPlatformAdapter *)context;
+    RobotStm32VacuumPlatformFeedback wheel_feedback;
+    int64_t linear_sum;
+    int64_t angular_numerator;
+
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (out_feedback == NULL))
+        return ROBOT_MOTION_PLATFORM_ERROR;
+
+    if (adapter->output_fault != 0U)
+        return ROBOT_MOTION_PLATFORM_ERROR;
+
+    if (RobotStm32VacuumPlatformAdapter_GetFeedback(
+            adapter, &wheel_feedback) == 0U)
+        return ROBOT_MOTION_PLATFORM_BUSY;
+
+    (void)memset(out_feedback, 0, sizeof(*out_feedback));
+    out_feedback->feedback_valid = wheel_feedback.feedback_valid;
+
+    if (wheel_feedback.feedback_valid != 0U)
+    {
+        linear_sum =
+            (int64_t)wheel_feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].signed_speed_mm_s +
+            (int64_t)wheel_feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].signed_speed_mm_s;
+        angular_numerator =
+            ((int64_t)wheel_feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].signed_speed_mm_s -
+             (int64_t)wheel_feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].signed_speed_mm_s) *
+            1000LL;
+
+        if (adapter->config.differential_drive.track_width_mm == 0U)
+            return ROBOT_MOTION_PLATFORM_ERROR;
+
+        linear_sum /= 2LL;
+        angular_numerator /=
+            (int64_t)adapter->config.differential_drive.track_width_mm;
+
+        if ((linear_sum > INT32_MAX) || (linear_sum < INT32_MIN) ||
+            (angular_numerator > INT32_MAX) ||
+            (angular_numerator < INT32_MIN))
+            return ROBOT_MOTION_PLATFORM_ERROR;
+
+        out_feedback->linear_velocity_mm_s = (int32_t)linear_sum;
+        out_feedback->angular_velocity_mrad_s = (int32_t)angular_numerator;
+    }
+
+    /*
+     * These three fields are deliberately fail-closed. Current contracts
+     * provide no physical relay-contact feedback, commissioned stop threshold,
+     * or completed local interlock chain.
+     */
+    out_feedback->platform_ready = 0U;
+    out_feedback->interlocks_ok = 0U;
+    out_feedback->stopped = 0U;
+    out_feedback->fault_flags = 0U;
+    return ROBOT_MOTION_PLATFORM_OK;
+}
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_ApplyBodyVelocity(
+    void *context,
+    int32_t linear_velocity_mm_s,
+    int32_t angular_velocity_mrad_s)
+{
+    RobotStm32VacuumPlatformAdapter *adapter =
+        (RobotStm32VacuumPlatformAdapter *)context;
+
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (adapter->output_fault != 0U))
+        return ROBOT_MOTION_PLATFORM_ERROR;
+
+    return (RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+                adapter,
+                linear_velocity_mm_s,
+                angular_velocity_mrad_s) != 0U) ?
+           ROBOT_MOTION_PLATFORM_OK : ROBOT_MOTION_PLATFORM_ERROR;
+}
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_RequestStop(void *context)
+{
+    RobotStm32VacuumPlatformAdapter *adapter =
+        (RobotStm32VacuumPlatformAdapter *)context;
+
+    if ((adapter == NULL) || (adapter->initialized == 0U))
+        return ROBOT_MOTION_PLATFORM_ERROR;
+
+    adapter->control.requested_linear_velocity_mm_s = 0;
+    adapter->control.requested_angular_velocity_mrad_s = 0;
+    adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] = 0;
+    adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    adapter->control.target_valid = 1U;
+    invalidate_control_output(adapter);
+
+    if (adapter->drive_started == 0U)
+        return ROBOT_MOTION_PLATFORM_OK;
+
+    return (RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(adapter) != 0U) ?
+           ROBOT_MOTION_PLATFORM_OK : ROBOT_MOTION_PLATFORM_ERROR;
+}
+
+const RobotMotionPlatformOps *
+RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps(void)
+{
+    static const RobotMotionPlatformOps platform_ops =
+    {
+        RobotStm32VacuumPlatformAdapter_ReadMotionFeedback,
+        RobotStm32VacuumPlatformAdapter_ApplyBodyVelocity,
+        RobotStm32VacuumPlatformAdapter_RequestStop
+    };
+
+    return &platform_ops;
+}
+
 uint8_t RobotStm32VacuumPlatformAdapter_GetFeedback(
     const RobotStm32VacuumPlatformAdapter *adapter,
     RobotStm32VacuumPlatformFeedback *out_feedback)

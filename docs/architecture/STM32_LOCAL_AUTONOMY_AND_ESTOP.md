@@ -258,7 +258,7 @@ No new vision payload fields or numeric event IDs are defined by this architectu
 
 The relay-control path is independent of the four-channel actuator MOSFET module:
 
-- The actuator MOSFET module is powered directly from the 4S1P battery pack. Its CH4 therefore cannot be used to interrupt its own supply or to provide an independent relay-control supply. CH4 is removed from the E-STOP relay path and is not allocated as the relay-coil switch.
+- The actuator MOSFET module is powered directly from the 4S1P battery pack. Its CH4 is powered within the battery-side actuator domain and cannot provide the required independent USB-side relay-control supply. CH4 is removed from the E-STOP relay path and is not allocated as the relay-coil switch.
 - The relay module/control domain receives +5 V from the STM32 USB-side supply, not from the 4S1P-powered actuator module.
 - STM32 PC1 remains the logical ESTOP_RELAY_EN output at 3.3 V and controls a dedicated external transistor stage. That transistor stage switches the relay-control +5 V path to the relay module/coil circuit.
 - The relay module's onboard driver remains part of the module. The external transistor is the independently controlled 5 V power-path switch/level interface, not a reason to drive the relay coil directly from PC1.

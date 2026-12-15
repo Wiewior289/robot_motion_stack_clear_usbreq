@@ -11,6 +11,19 @@ static int8_t sign_i32(int32_t value)
     return (value > 0) ? 1 : ((value < 0) ? -1 : 0);
 }
 
+static void invalidate_control_output(
+    RobotStm32VacuumPlatformAdapter *adapter)
+{
+    adapter->control.control_valid = 0U;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    RobotDifferentialDrive_ResetWheel(
+        &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
+    RobotDifferentialDrive_ResetWheel(
+        &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
+    adapter->pi_clock_valid = 0U;
+}
+
 static uint8_t wheel_id_is_valid(RobotWheelEncoderId wheel)
 {
     return ((wheel == ROBOT_WHEEL_ENCODER_LEFT) ||
@@ -113,6 +126,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
     if (RobotWheelEncoder_GetSnapshot(adapter->encoder, &snapshot) == 0U)
     {
         (void)memset(&adapter->feedback, 0, sizeof(adapter->feedback));
+        invalidate_control_output(adapter);
         return 0U;
     }
 
@@ -145,6 +159,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
                 &next_feedback.wheel[wheel]) == 0U)
         {
             (void)memset(&adapter->feedback, 0, sizeof(adapter->feedback));
+            invalidate_control_output(adapter);
             return 0U;
         }
 
@@ -163,6 +178,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
 
     /* Publish both wheel estimates as one main-context feedback snapshot. */
     adapter->feedback = next_feedback;
+    if (next_feedback.feedback_valid == 0U)
+        invalidate_control_output(adapter);
     return 1U;
 }
 
@@ -233,11 +250,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
     if ((adapter->feedback.snapshot_valid == 0U) ||
         (adapter->feedback.feedback_valid == 0U))
     {
-        RobotDifferentialDrive_ResetWheel(
-            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
-        RobotDifferentialDrive_ResetWheel(
-            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
-        adapter->pi_clock_valid = 0U;
+        invalidate_control_output(adapter);
         return 0U;
     }
 
@@ -360,9 +373,7 @@ static void adapter_latch_output_fault(
     uint32_t now_us;
 
     adapter->output_fault = 1U;
-    adapter->control.control_valid = 0U;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    invalidate_control_output(adapter);
 
     if ((adapter->drive_started != 0U) &&
         (RobotL298nDrive_Stop(adapter->drive) == ROBOT_L298N_OK))
@@ -389,8 +400,11 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         (adapter->drive == NULL) || (adapter->output_fault != 0U))
         return 0U;
 
-    for (wheel = 0U; wheel < 2U; ++wheel)
     {
+        uint32_t now_us = adapter_now_us();
+
+        for (wheel = 0U; wheel < 2U; ++wheel)
+        {
         int16_t requested_duty = 0;
         int16_t command = 0;
         RobotWheelOutputAction action;
@@ -400,13 +414,15 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         RobotL298nStatus status;
         uint32_t now_us;
 
-        if (adapter->control.control_valid != 0U)
+        if ((adapter->control.control_valid != 0U) &&
+            ((now_us - adapter->control.updated_at_us) <=
+             adapter->config.differential_drive.max_update_interval_us))
             requested_duty = adapter->control.wheel_duty_permille[wheel];
 
         action = RobotWheelOutputSequencer_Step(
             &adapter->output_sequence[wheel],
             requested_duty,
-            adapter_now_us(),
+            now_us,
             adapter->reversal_deadtime_us,
             &command);
 
@@ -467,6 +483,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         {
             adapter_latch_output_fault(adapter);
             return 0U;
+        }
         }
     }
 

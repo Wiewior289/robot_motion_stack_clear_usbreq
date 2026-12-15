@@ -38,9 +38,9 @@ robot_motion_stack/
 ## Boundaries
 
 - `modules/android_imu_probe` is a reusable Android library. It owns SensorManager registration, immutable sample copies, timestamped ring buffers and a rolling average.
-- `modules/robot_motion_payload` is a platform-independent Java codec library. It encodes/decodes application payload V1 and has no SensorManager, USB or CZAR dependency.
+- `modules/robot_motion_payload` is a platform-independent Java codec library. It encodes/decodes the common application header, IMU/result payloads and control-link messages; it has no SensorManager, USB or CZAR dependency.
 - `integrations/ANDROID_MOTION_PROBE/app` is the first concrete APK using the IMU module. It owns UI and CSV file output.
-- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe` remains a separate USB diagnostic APK. Its CZAR V1 implementation and stop-and-wait benchmark are not merged into the IMU application yet.
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe` is the existing USB Host application and diagnostic/IMU streaming surface. The manual motion console will be added as a separate tab in this app, reusing its USB service and single TX owner; it is not a second USB application or writer.
 - `integrations/STM32_firmware/STM32F405_USB_CDC` remains a CubeIDE project. The firmware sources are not moved until an extraction can preserve the CubeIDE project configuration.
 - `protocol/` holds canonical transport and application contracts plus separate golden
   vectors. CZAR V1 frames an opaque payload; Robot Motion payload V1 defines the messages

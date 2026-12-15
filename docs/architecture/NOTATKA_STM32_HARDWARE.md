@@ -1,6 +1,6 @@
 # STM32F405 test-platform hardware note
 
-Status: selected logical channel allocation and provisional MCU pin map for CubeMX review. Physical wiring and generated initialization remain subject to bench verification.
+Status: accepted production logical allocation and selected MCU GPIO map for the current vacuum-robot test platform. Physical wiring, electrical limits and safety-chain commissioning remain subject to bench verification.
 
 ## 1. Selected output allocation
 
@@ -11,11 +11,11 @@ The four-channel opto-isolated MOSFET module is allocated as follows:
 | CH1 | Main brush motor | PC2, digital ON/OFF |
 | CH2 | Left + right side-brush motors connected in parallel | PC0, shared digital ON/OFF |
 | CH3 | Vacuum motor, 12 V / approximately 0.5 A from its marking | PC6, TIM8_CH1 PWM with software soft-start ramp |
-| CH4 | Spare / unassigned | No GPIO assignment |
+| CH4 | E-STOP relay coil switch | MOSFET-module input controlled by PC1 `ESTOP_RELAY_EN` |
 
 The two side-brush motors are one logical and electrical actuator in this test platform. They start and stop together and, if PWM is later enabled for this channel, receive the same duty request. They are not independently addressable from STM32 or Android.
 
-CH4 remains unused. It is not assigned to switch the 4S battery rail. Main battery isolation remains a separate physical power-system function.
+CH4 switches the 5 V AC/DC Omron relay coil circuit. The relay's normally-open power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB while MAINBOARD battery power is disconnected. The physical normally-closed E-STOP contact is in series with relay-coil supply and opens it independently of MCU firmware.
 
 The MOSFET module is not an H-bridge. Confirm the module's actual output topology and load polarity before connecting the motors. The side-brush motors must be wired in parallel to the same output channel; their mechanical mounting determines the required physical rotation directions.
 
@@ -33,7 +33,7 @@ The MOSFET module is not an H-bridge. Confirm the module's actual output topolog
 | PB14 | GPIO output | L298N IN3 |
 | PB15 | GPIO output | L298N IN4 |
 | PC0 | GPIO output | MOSFET CH2, side brushes L+P |
-| PC1 | GPIO output | ESTOP_RELAY_EN, relay permit (default LOW) |
+| PC1 | GPIO output | ESTOP_RELAY_EN, command to MOSFET CH4 (default LOW) |
 | PC2 | GPIO output | MOSFET CH1, main brush |
 | PC6 | TIM8_CH1, AF3, PWM | MOSFET CH3, vacuum |
 | PB10 | I2C2_SCL | Shared I2C bus |
@@ -56,11 +56,11 @@ Do not convert TIM2 to encoder mode or reassign its counter. TIM5 is an independ
 
 ## 3. Current measurement and overload policy
 
-- INA226 #1 is assigned to the main-brush current path.
-- INA226 #2 remains unassigned for this test stage.
+- INA226 `0x41` (A1=GND, A0=VS) is assigned to main-brush current.
+- INA226 `0x44` (A1=VS, A0=GND) is assigned to vacuum-motor current.
 - Main-brush software overload/jam detection uses INA226 current samples with a configured startup blanking interval, filtering, persistence time and a latched fault.
 - INA226 is supervisory telemetry, not a fast hardware short-circuit trip. Keep independent branch protection and physical power isolation.
-- The other small motors do not receive individual INA226 channels in this initial test platform. Do not display invented current values for them.
+- The side-brush pair and traction motors do not receive individual INA226 channels in this initial test platform. Do not display invented current values for them.
 
 The R100 shunt is 0.1 ohm. INA226 shunt full scale ±81.92 mV corresponds to ±0.8192 A. Confirm the main-brush startup and running current remain inside that measurement range; range overflow invalidates the software threshold decision.
 
@@ -117,12 +117,13 @@ No motor output is enabled merely because CubeMX generated peripheral initializa
 
 ## 7. E-STOP relay and INA226 I2C address additions
 
-The current CubeMX allocation uses PC1, previously spare, as `ESTOP_RELAY_EN`. LOW is the safe default and de-energizes the relay; HIGH requests permission only after a local ARM condition and safety interlocks are valid. PC1 must drive an external transistor/relay driver, not the coil directly. Add an external pull-down so reset/high-impedance states remain OFF.
+The current CubeMX allocation uses PC1 as `ESTOP_RELAY_EN`. LOW is the safe default and de-energizes the relay; HIGH requests permission only after a local ARM condition and safety interlocks are valid. PC1 commands the MOSFET-module CH4 input; CH4 switches the relay coil. PC1 does not drive the coil directly. Add an external pull-down so reset/high-impedance states remain OFF.
 
-The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of the STM32. The relay's normally-open power contact interrupts the actuator power feed. Verify the exact contact insertion point against the N-MOSFET module topology, DC motor inrush/stall current and contact DC rating. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
+The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of the STM32. The relay's normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered from Android USB. Verify the exact contact insertion point against the N-MOSFET module topology, DC motor inrush/stall current and contact DC rating. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
 
 The existing hardware contract records the INA226 strap/address variants on I2C2 PB10/PB11:
 - A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
 - A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
 
-Planned mapping: INA226 #1 main-brush shunt at `0x41`, INA226 #2 reserve at `0x44`. Confirm which physical board has each strap and run an I2C scan before freezing the address constants. The second monitor remains unassigned as a measurement channel.
+Accepted logical mapping: INA226 `0x41` (A1=GND, A0=VS) = main-brush current; INA226 `0x44` (A1=VS, A0=GND) = vacuum-motor current. Confirm physical straps and run an I2C scan before firmware constants are committed.
+

@@ -63,11 +63,11 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
  * Takes one atomic left+right encoder snapshot, projects each wheel into
  * its own estimator input, qualifies its direction epoch, and computes
  * both wheel estimates. A return value of 1 means the snapshot was processed;
- * it does not mean that either wheel estimate is valid.
+ * it does not mean that either wheel estimate is valid. The timestamp used
+ * for age qualification is captured inside the atomic encoder snapshot.
  */
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-    RobotStm32VacuumPlatformAdapter *adapter,
-    uint32_t now_us);
+    RobotStm32VacuumPlatformAdapter *adapter);
 
 /* Copy the last coherent pair of wheel estimates. */
 uint8_t RobotStm32VacuumPlatformAdapter_GetFeedback(

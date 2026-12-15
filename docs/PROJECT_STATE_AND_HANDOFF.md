@@ -156,7 +156,7 @@ INA226 is supervisory measurement, not a fast hardware short-circuit trip. Branc
 
 - `protocol/CZAR_V1.md` is the canonical frozen transport envelope. Its payload remains opaque to CZAR.
 - `protocol/ROBOT_MOTION_PAYLOAD_V1.md` is the separate application payload contract. Keep its Java and C codecs independent of transport.
-- `protocol/ROBOT_CONTROL_LINK_V1.md` is not consistently labeled: the header still says “project to agree”, while message codecs, tests and golden vectors exist for HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET, PERIPHERAL_COMMAND and PERIPHERAL_STATUS. Reconcile the top-level status and message registry against the actual code and fixtures before calling the entire document frozen.
+- `protocol/ROBOT_CONTROL_LINK_V1.md` now labels V1 as partially verified and its top-level registry includes HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS. The full document is not declared fully frozen because VISION_EVENT (0x20) remains incomplete.
 - The same control-link document mentions VISION_EVENT (0x20), but the inspected tree does not contain a complete matching body specification, Java/C codec, golden vectors and active producer/consumer path. Keep VISION_EVENT as a proposal until those artifacts exist.
 - CZAR transport ACK confirms transport response receipt; it is not application command acceptance and is not physical stop completion.
 
@@ -175,7 +175,7 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 | `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
 | `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
 | `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
-| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Its physical-platform summary mentions four independent MOSFET outputs and a vacuum current allocation for INA226 #2; the current hardware contract says CH2 is one shared side-brush pair, CH4 is spare, and INA226 #2 is unassigned. Reconcile before using it as a wiring source. |
+| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 switches the E-STOP relay coil, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Physical wiring and electrical commissioning remain open. |
 
 ### 5.3 Legacy/proposal sources
 
@@ -300,7 +300,7 @@ The current CI workflows do not include `work/repository-contract-audit-2026-12-
 
 ## 9. Repository cleanup policy
 
-- Do not delete the 51 tracked STM32 `.bak` snapshots until their provenance and rollback value have been reviewed. Prefer an explicit archive policy or removal in a separate reviewed commit.
+- The 51 tracked STM32 `.bak` snapshots were removed in the audit branch after the explicit cleanup decision. Their removal is recorded in the branch diff; do not restore them as active source files.
 - Do not deduplicate all identical blobs mechanically. Some are intentional Gradle wrappers, mirrored protocol notes or model assets.
 - Keep the two YOLO project variants separate until the three changed files and their intended purpose are reviewed.
 - Treat `android/debug.keystore` as a debug artifact only; never use it as a production signing identity.
@@ -395,3 +395,18 @@ The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A c
 The relay path is PC1 -> MOSFET CH4 -> relay coil. PC1 does not drive the coil directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, CH4 output integration, STOP/fault/watchdog wiring and relay-contact feedback. No physical E-STOP test or firmware build is claimed by this documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
+
+
+## 14. Contract reconciliation update (2026-12-15)
+
+The following documents were updated on this branch to carry the accepted hardware and ownership decisions consistently: `README.md`, `docs/PROJECT_STATE_AND_HANDOFF.md`, `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`, `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`, `docs/architecture/NOTATKA_STM32_HARDWARE.md`, `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `protocol/ROBOT_CONTROL_LINK_V1.md`.
+
+The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 `ESTOP_RELAY_EN` to MOSFET CH4; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
+
+Accepted INA226 assignment is `0x41` (A1=GND, A0=VS) main brush and `0x44` (A1=VS, A0=GND) vacuum. These logical assignments are accepted; physical strap confirmation and I2C scan remain commissioning checks.
+
+Accepted E-STOP topology is PC1 -> MOSFET CH4 -> relay coil; relay NO contact in series with battery feed to MAINBOARD; STM32 remains powered from Android USB; physical NC E-STOP contact is in series with coil supply independently of MCU. The Omron relay is reported as 5 V AC/DC coil and 250 V AC / 10 A contacts; exact part number and DC rating are unknown. No inference of DC rating is permitted from the AC marking.
+
+Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
+
+Verification performed for this update: GitHub branch comparison and source-file readback for the seven documents listed above. No local build, host tests, firmware flash, I2C scan, relay test or physical commissioning was performed.

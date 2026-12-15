@@ -78,9 +78,11 @@ Read [STM32 local autonomy and E-STOP](docs/architecture/STM32_LOCAL_AUTONOMY_AN
 
 Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the E-STOP relay contact. INA226 VCC and I2C logic remain powered from the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. The physical VBUS wiring and power-domain isolation still require bench verification. Visual odometry is deferred until the Exynos 9810 PCB has its final mechanical mounting and camera angle; hardware/motion fundamentals come first. Vision-derived anomalies require temporal persistence and reference reacquisition/consistency after tracking loss; no frame count or numeric threshold is frozen yet.
 
-The STM32 firmware now also contains a HAL-independent, age-qualified wheel-speed estimator
-(`robot_wheel_speed_estimator.c/.h`) with host tests. It consumes a projection of the TIM5
-capture snapshot and reports explicit no-edge, no-period, valid, stale and direction-unknown
-states. It is not yet integrated into the platform adapter or PI/motor runtime; no physical
+The STM32 firmware now contains a HAL-independent, age-qualified wheel-speed estimator and a
+vacuum-platform adapter encoder-feedback slice. The adapter consumes the existing atomic
+left/right TIM5 snapshot, projects separate wheel inputs, qualifies inferred direction with
+per-wheel H-bridge direction epochs, and publishes coherent wheel-estimate feedback. Host tests
+cover the adapter projection. Differential target generation, PI, L298N sequencing, motion
+controller integration and physical stop qualification remain incomplete; no physical
 stopped-state claim follows from missing encoder pulses.
 

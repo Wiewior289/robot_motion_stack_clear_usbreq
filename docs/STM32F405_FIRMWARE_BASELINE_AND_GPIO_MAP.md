@@ -102,23 +102,9 @@ TIM5 captures one edge polarity on each channel. The optical wheel sensors ident
 
 ## 4. GPIO mapping status: configured is not commissioned
 
-The current CubeMX allocation must not be confused with the earlier proposed hardware map in `NOTATKA_STM32_HARDWARE.md`.
+An earlier hardware proposal (preserved in repository history) assigned PC1 to a separate side-brush output, PA9/TIM1_CH2 as an L298N enable and PA6/TIM3_CH1 / PB6/TIM4_CH1 as encoder inputs. Those assignments are superseded and are not the current `.ioc` mapping. The current revision of `docs/architecture/NOTATKA_STM32_HARDWARE.md` has since been updated to the accepted logical map; do not interpret its historical proposal as current wiring.
 
-The earlier note proposed, among other items:
-- PC0 and PC1 as separate side-brush outputs;
-- PC2 as main-brush output;
-- PC6/TIM8_CH1 as vacuum PWM;
-- PA8/TIM1_CH1 and PA9/TIM1_CH2 as L298N enables;
-- PB12..PB15 as L298N direction inputs;
-- PA6/TIM3_CH1 and PB6/TIM4_CH1 as wheel encoder inputs.
-
-That proposal is **not the current .ioc mapping**:
-- PC1, PA9, PA6, PB6 and TIM4 are not allocated as those functions in the current project.
-- Current PWM outputs are PA8/TIM1_CH1, PA7/TIM3_CH2 and PC6/TIM8_CH1.
-- Current input captures are PA0/TIM5_CH1 and PA1/TIM5_CH2.
-- The current GPIO map exposes one shared `SIDE_BRUSHES_EN` output, not separate left/right outputs. PC1 is allocated to `ESTOP_RELAY_EN`, not a side-brush output.
-
-The hardware contract `ROBOT_TEST_PLATFORM_HARDWARE.md` now accepts the selected traction/peripheral GPIO assignment as the production logical map. This does not claim physical commissioning: connector-level continuity, external driver polarity, supply domains, waveforms and load limits still require bench verification. The old proposal assignments remain superseded.
+The current CubeMX allocation uses PA8/TIM1_CH1, PA7/TIM3_CH2 and PC6/TIM8_CH1 as PWM outputs, PA0/TIM5_CH1 and PA1/TIM5_CH2 as input captures, one shared `SIDE_BRUSHES_EN` output on PC0, and `ESTOP_RELAY_EN` on PC1. The hardware contract `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md` accepts the selected traction/peripheral GPIO assignment as the production logical map. This does not claim physical commissioning: connector-level continuity, external driver polarity, supply domains, waveforms and load limits still require bench verification.
 
 Before motor power is connected, reconcile the MCU pins with the actual L298N and MOSFET module wiring, connector pinout, active polarity, logic voltage, supply domains and physical emergency isolation. Update the hardware contract and schematic only after that verification.
 
@@ -127,8 +113,8 @@ Before motor power is connected, reconcile the MCU pins with the actual L298N an
 The current repository contains the protocol/dispatcher groundwork:
 - CZAR V1 transport framing and parser.
 - ROBOT MOTION payload V1 for IMU batch and motion result.
-- ROBOT CONTROL LINK V1 message codecs for HEARTBEAT, MOTION_COMMAND and MOTION_STATUS.
-- Dispatcher command slots with STOP priority over SET_MOTION.
+- ROBOT CONTROL LINK V1 codecs for HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS.
+- Dispatcher command slots with STOP priority over SET_MOTION; peripheral messages route through the separate RobotPeripheralController manager.
 - Session-scoped command ID freshness/replay handling.
 - Separate link-heartbeat watchdog and SET_MOTION command lease.
 - Dispatcher API for the future motion controller to consume the next command.

@@ -75,6 +75,7 @@ The following table is a transcription of the current `.ioc`, generated GPIO/tim
 | PC0 | SIDE_BRUSHES_EN | GPIO output PP | Shared side-brush enable label; no independent left/right output in current GPIO map |
 | PC1 | ESTOP_RELAY_EN | GPIO output PP | 3.3 V direct logic command to relay-module S input; default LOW |
 | PC2 | MAIN_BRUSH_EN | GPIO output PP | Main-brush enable label |
+| PC13 | LOCAL_ARM_BTN | GPIO input, pull-down | Onboard WeAct USER KEY; active HIGH when pressed through 330 Ω series resistor to 3.3 V; released LOW via MCU internal pull-down |
 | PA8 | TIM1_CH1 | AF PWM | PWM channel configured, initial compare 0 |
 | PA7 | TIM3_CH2 | AF PWM | PWM channel configured, initial compare 0 |
 | PC6 | TIM8_CH1 | AF PWM | PWM channel configured, initial compare 0 |
@@ -84,7 +85,7 @@ The following table is a transcription of the current `.ioc`, generated GPIO/tim
 | PH0 / PH1 | HSE oscillator | RCC | External high-speed oscillator |
 | PC14 / PC15 | LSE oscillator | RCC | External low-speed oscillator pins |
 
-GPIO outputs are initialized low in `MX_GPIO_Init()`. This is a reset/default level, not proof of the external driver's disabled polarity. Verify the actual driver board input truth table and wiring before connecting motor power.
+PC13 is configured as an input only; it is not an output and does not directly switch any actuator. The onboard USER KEY connects PC13 to VDD33 through a 330 Ω series resistor when pressed. The CubeMX input pull-down defines released as LOW and pressed as HIGH. Firmware must debounce the input and require a fresh press edge after observing a stable released state at startup.\n\nGPIO outputs are initialized low in `MX_GPIO_Init()`. This is a reset/default level, not proof of the external driver's disabled polarity. Verify the actual driver board input truth table and wiring before connecting motor power.
 
 ### Timer configuration currently generated
 

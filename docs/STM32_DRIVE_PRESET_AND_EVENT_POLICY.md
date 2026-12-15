@@ -121,7 +121,7 @@ An IMU peak is a candidate, not confirmation of a collision. A fault or STOP pre
 
 The STM32 firmware path now decodes PERIPHERAL_COMMAND in RobotMotionBench, runs RobotPeripheralController and returns PERIPHERAL_STATUS. RobotFirmwareApp_Service calls the manager every loop so link loss, lease expiry and interlock loss are locally supervised.
 
-The default bench backend deliberately reports all four actuators unavailable. Therefore commands return OUTPUT_STATE=UNKNOWN / REJECTED_BAD_STATE and no GPIO is toggled. This is intentional until main brush, left/right side brush and vacuum outputs have separate, verified MCU mappings and active polarities. The PC0 shared side-brush output is not treated as two independent channels.
+The default bench backend deliberately reports the three physical peripheral actuators unavailable. Therefore CH1/CH2/CH3 commands return OUTPUT_STATE=UNKNOWN / REJECTED_BAD_STATE and no peripheral GPIO is toggled. This is intentional until the main-brush, shared side-brush pair and vacuum output drivers have commissioned polarity, feedback and interlocks. CH4 is not a fourth peripheral actuator: it is reserved for the E-STOP relay-coil switch command. The PC0 shared side-brush output is one logical actuator, not two independent channels.
 
 The bench uses provisional software limits of 5 seconds maximum ON lease and 1.5 seconds link-watchdog timeout. They are bench defaults, not commissioned safety values. Review and measure them before enabling any physical channel.
 

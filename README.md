@@ -84,6 +84,7 @@ vacuum-platform adapter encoder-feedback slice. The adapter consumes the existin
 left/right TIM5 snapshot, projects separate wheel inputs, qualifies inferred direction with
 per-wheel H-bridge direction epochs, and publishes coherent wheel-estimate feedback. Host tests
 cover the adapter projection, differential wheel targets and PI gating on valid feedback.
-The portable reversal sequencer exists but is not yet bound to L298N; startup behavior,
+The adapter now binds the portable reversal sequencer to the L298N driver with explicit
+zero-duty start and non-blocking coast/deadtime/apply actions; startup behavior,
 motion-controller integration and physical stop qualification remain incomplete; no physical stopped-state claim follows from missing encoder pulses.
 

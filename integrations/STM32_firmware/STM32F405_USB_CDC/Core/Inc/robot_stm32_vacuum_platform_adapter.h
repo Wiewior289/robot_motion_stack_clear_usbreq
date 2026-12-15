@@ -9,6 +9,7 @@
 #include "robot_differential_drive.h"
 #include "robot_l298n_drive.h"
 #include "robot_wheel_output_sequencer.h"
+#include "robot_wheel_stop_qualifier.h"
 #include "robot_motion_controller.h"
 
 #ifdef __cplusplus
@@ -23,6 +24,7 @@ typedef struct
 {
     RobotWheelSpeedEstimatorConfig wheel[2];
     RobotDifferentialDriveConfig differential_drive;
+    RobotWheelStopQualifierConfig stop[2];
 } RobotStm32VacuumPlatformAdapterConfig;
 
 typedef struct
@@ -51,6 +53,7 @@ typedef struct
     RobotStm32VacuumPlatformAdapterConfig config;
     RobotWheelDirectionTracker direction[2];
     RobotWheelOutputSequencer output_sequence[2];
+    RobotWheelStopQualifier stop_qualifier[2];
     RobotL298nDrive *drive;
     uint32_t reversal_deadtime_us;
     RobotStm32VacuumPlatformFeedback feedback;

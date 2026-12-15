@@ -55,7 +55,7 @@ The Android connection, camera, YOLO process and UI must never be required for S
 
 ## 3. Android Test Console screens
 
-The first console is a dedicated test application, separate from the current Motion Probe and USB diagnostic APKs. It may reuse transport-independent protocol modules, but it must not silently merge or rewrite those existing applications.
+The first manual-control console is an additional tab in the existing Android USB Probe application at `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`. It must remain a separate screen/tab from the current diagnostic/IMU screen, with independent UI state and lifecycle. Reuse the existing USB service, TX Owner, response dispatcher and protocol module; do not create a second USB connection or writer. The Motion Probe application remains a separate IMU acquisition/CSV tool.
 
 ### 3.1 Manual
 
@@ -97,9 +97,9 @@ Display the latest valid STM32 snapshot and its age:
 
 Distance derived from the current single-channel optical encoder is an estimate. Direction is inferred from the commanded driver direction unless the hardware later adds independent direction sensing. The UI must label that limitation and must not present inferred direction as measured quadrature feedback.
 
-The current ROBOT CONTROL LINK V1 MOTION_STATUS body contains only command correlation/result, motion state, status flags, active command ID and fault flags. It does not contain encoder counts, wheel speeds, INA226 readings, per-peripheral state or detailed interlock telemetry. Do not overload reserved fields or change the frozen body layout to make the screen appear complete.
+The current ROBOT CONTROL LINK V1 MOTION_STATUS body contains only command correlation/result, motion state, status flags, active command ID and fault flags. It does not contain encoder counts, wheel speeds, INA226 readings, per-peripheral state or detailed interlock telemetry. Do not overload reserved fields or change the frozen body layout to make the screen appear complete. PLATFORM_TELEMETRY V1 currently covers traction/encoder state and interlocks; INA226 and per-peripheral telemetry must remain unavailable/invalid until their acquisition/backend paths are implemented.
 
-Detailed telemetry requires a separately specified additive message type or a new application schema revision with its own golden vectors and codecs. The existing V1 message definitions and fixtures remain unchanged.
+Detailed telemetry is defined by the additive polled contract `protocol/PLATFORM_TELEMETRY_V1.md`: Android sends PLATFORM_TELEMETRY_REQUEST (0x15), STM32 returns correlated PLATFORM_TELEMETRY (0x16). The body layout is specified; C/Java codecs, literal golden vectors and runtime integration remain outstanding. Polling is P2 and uses the existing single TX Owner. The existing CZAR V1 and core IMU_BATCH/MOTION_RESULT layouts remain unchanged.
 
 ### 3.3 Peripherals
 
@@ -108,7 +108,7 @@ Display the physical actuators separately:
 - side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
 - vacuum (MOSFET CH3, STM32 PC6/TIM8_CH1).
 
-MOSFET-module CH4 is not an E-STOP actuator or operator control. STM32 PC1 `ESTOP_RELAY_EN` connects directly to relay-module S; the module contains its own NPN coil driver. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
+MOSFET-module CH4 is not used for E-STOP and is not an operator actuator. STM32 PC1 `ESTOP_RELAY_EN` connects directly to the Songle relay-module S input; the module contains its own NPN coil driver. The relay module + receives USB-side +5 V through the physical NC E-STOP contact, module - connects to common logic GND, and PC1 drives S directly. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU. PC1 is a command, not contact feedback.
 
 Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is not assigned to E-STOP and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 

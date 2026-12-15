@@ -8,6 +8,7 @@
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
 #include "robot_wheel_encoder.h"
+#include "robot_estop_relay.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
 #include "lcd2004_driver.h"
@@ -715,6 +716,9 @@ void RobotFirmwareApp_PreInit(void)
 
 void RobotFirmwareApp_Init(void)
 {
+
+  /* Power permission relay is forced OFF before runtime services start. */
+  RobotEstopRelay_Init();
 
   if (HAL_TIM_Base_Start(&htim2) != HAL_OK)
   {

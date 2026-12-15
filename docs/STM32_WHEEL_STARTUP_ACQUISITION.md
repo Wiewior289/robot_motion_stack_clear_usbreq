@@ -31,7 +31,7 @@ FAULT remains terminal until explicit manager recovery/reset.
 Both state machines advance independently from one atomic left/right snapshot. One READY wheel does not enter PI early; all active wheels cross the handoff gate together.
 
 ## PI handoff
-When all commanded wheels are READY, the manager performs one coordinated handoff to both existing PI controllers. Handoff must be bumpless: seed/track PI state against currently applied startup duty and latest measured speed before PI duty replaces startup duty. Do not insert an uncommanded zero-duty interval or reset bridge direction epoch. The exact adapter seeding implementation and tests are mandatory integration work.
+When all commanded wheels are READY, the manager performs one coordinated handoff to both existing PI controllers. Handoff must be bumpless: seed/track PI state against currently applied startup duty and latest measured speed before PI duty replaces startup duty. Do not insert an uncommanded zero-duty interval or reset bridge direction epoch. The adapter now implements this with RobotDifferentialDrive_TrackWheelPI(); the shared startup/PI handoff is covered by the adapter host-test fixture. If the tracked duty cannot be represented within the configured integral bound, handoff fails closed.
 
 After handoff, feedback is mandatory for every wheel whose target is nonzero. A zero-target wheel is excluded from PI and from the traction-control feedback gate while PWM=0/COAST is commanded. Any active-wheel feedback loss, stale sample, invalid estimate or direction ambiguity requests COAST on both wheels, latches one traction feedback fault and prevents continued motion. Do not automatically retry startup after a fault. A target-zero wheel with continuing encoder edges is still physically moving; it is not considered stopped.
 
@@ -43,7 +43,7 @@ A zero target/STOP cancels acquisition and requests coast. Helper Cancel only re
 ## Timing and verification
 Timeouts are caller-supplied microseconds in TIM2 1 MHz domain, nonzero and <= INT32_MAX. Startup duty is 1–1000 permille and must be clamped by configured differential-drive max PWM. Production values require bench commissioning.
 
-The portable helper test covers first-edge detection, estimator-qualified completion, separate first-edge and period timeouts, pulse-count wrap, TIM2 wrap, invalid config and cancel. Adapter tests must additionally cover independent wheel progress, pair gate, one-wheel timeout stopping both, zero-target exclusion, signed bounded duty, bumpless PI handoff, post-handoff feedback loss and STOP cancellation.
+The portable helper test covers first-edge detection, estimator-qualified completion, separate first-edge and period timeouts, pulse-count wrap, TIM2 wrap, invalid config and cancel. The adapter host-test fixture now covers independent wheel progress, shared handoff, zero-target exclusion, post-handoff common fault, and STOP-before-PWM cancellation. The current GitHub Actions run must pass before these tests are classified as HOST_TESTED.
 
 This contract does not authorize firmware runtime integration or motor energization. Keep controller readiness and physical safety gates closed.
 

@@ -44,9 +44,10 @@ the bridge-direction epoch.
 - The zero-duty direction transition is ordered in software, but it is not a
   hardware dead-time guarantee or a safety-rated motor disconnect.
 - L298N current, thermal, supply and motor-stall limits are not measured here.
-- Wheel encoders PA0/TIM5_CH1 and PA1/TIM5_CH2 are not integrated in this
-  change. Their current single-channel capture configuration measures pulse
-  timing, not quadrature direction.
+- Wheel encoders PA0/TIM5_CH1 and PA1/TIM5_CH2 are consumed by the adapter through
+  the atomic pair snapshot and per-wheel pulse-period estimator. Each is a single-channel
+  capture: it measures pulse timing, not quadrature direction. Direction remains inferred
+  from the qualified H-bridge command epoch.
 
 ## Verification still required
 

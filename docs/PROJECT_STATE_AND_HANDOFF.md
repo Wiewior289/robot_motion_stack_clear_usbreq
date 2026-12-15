@@ -1217,3 +1217,10 @@ pulse interval and `min_coast_quiet_us`. The host test asserts the interval equa
 50 ms floor and checks immediately-before/at-threshold behavior. The updated CI run must
 confirm the fix and all subsequent target-build steps before HOST_TESTED / TARGET_BUILD_PASS
 is recorded.
+
+
+### CI checkpoint after commit 1e61419 (2026-12-15)
+
+The STM32 workflow for commit 1e61419 completed the following host tests successfully: wheel speed estimator, direction tracker, adapter/service integration, feed-forward + PI, and the real L298N driver host test. It then failed before executing the stop-qualifier test because that test's compile command omitted `-Itests/stm32_host_stubs`; `robot_wheel_stop_qualifier.h` includes the encoder header, which includes `stm32f4xx_hal.h`. This is a workflow include-path defect, not a stop-qualifier assertion or algorithm failure. The CI command has been corrected to include the existing host HAL stub. The next workflow run must execute the stop-qualifier boundary test, output sequencer/startup tests, and ARM target compile/link before target-build verification can be called PASS.
+
+The Android workflow on the same commit remains independently failing at `RobotControlLinkV1Test.peripheralCommandAndStatusGoldenVectorsAreByteExact` (`RobotControlLinkV1Test.java:107`, 1 failure in 41 tests). The same failure is present on the previous traction commits; no Android protocol or motion-payload source was changed in this traction work. Treat it as an outstanding pre-existing Android test failure until separately diagnosed.

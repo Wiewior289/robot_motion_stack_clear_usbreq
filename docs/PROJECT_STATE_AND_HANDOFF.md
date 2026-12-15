@@ -411,3 +411,31 @@ Accepted E-STOP topology is PC1 -> MOSFET CH4 -> relay coil; relay NO contact in
 Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
 
 Verification performed for this update: GitHub branch comparison and source-file readback for the ten documents listed above. No local build, host tests, firmware flash, I2C scan, relay test or physical commissioning was performed.
+## 15. Accepted sensing and perception decisions (2026-12-15)
+
+### INA226 post-relay MAINBOARD voltage observation
+
+The intended topology is:
+
+- INA226 #1 (0x41) and INA226 #2 (0x44) retain their accepted logical current-monitor assignments: main brush and vacuum respectively.
+- Both INA226 VBUS inputs are intended to observe the common MAINBOARD supply rail downstream of the relay's normally-open power contact.
+- Both INA226 VCC supplies and their I2C logic remain on the always-on STM32/USB-side supply, independent of the switched MAINBOARD battery rail.
+- This adds post-relay bus-voltage feedback. It does not provide mechanical auxiliary-contact feedback and cannot, by itself, prove that relay contacts physically opened. A persistent downstream voltage with relay permission OFF is an isolation anomaly, subject to validated discharge time, thresholds, backfeed analysis and sensor validity.
+- The VBUS wiring, common-node topology, VCC supply domain, capacitor discharge and possible alternate/backfeed paths have not yet been physically verified. No thresholds, delays or fault timing are frozen.
+
+### Relay module identification
+
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. Do not assume the previous PC1 -> MOSFET CH4 -> bare relay-coil topology applies unchanged to this module. The final control topology and independent NC E-STOP interruption path remain to be confirmed. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
+
+### Lift, impact and vision anomaly policy
+
+- Lift/tip detection is a latched safety event, especially for the mower/blade platform. An accelerometer can detect a transient change in specific force/orientation; it does not measure static height. A lift candidate must be confirmed from a time window and then latched until explicit local re-arm. Blade and drive actions remain platform-specific and must be specified in the mower adapter contract.
+- Strong impact is a separate event class. Preserve signed XYZ acceleration and gyro observations over a window; do not infer physical impact direction from a single signed accelerometer sample before mounting/sign validation.
+- A vision-derived anomaly is not confirmed from one YOLO frame. The agreed policy is temporal persistence across multiple frames. If the visual tracking reference is lost, acquire a new reference and require consistent observations against it before confirming the anomaly. The exact N-of-M/consecutive-frame rule, time window, confidence threshold and reacquisition criteria are not yet selected.
+- YOLO object detection and visual odometry are separate functions. YOLO class/box detections alone do not measure robot displacement or yaw. Visual odometry requires a distinct tracking/motion-estimation stage.
+- Visual odometry is deliberately deferred until the Exynos 9810 PCB and camera have their final physical mounting and angle. The current priority is the base hardware, safe actuation and local feedback.
+- When implemented, compare age-qualified visual motion against timestamped Android command history and, where available, wheel odometry and IMU gyro. Preserve source timestamps/clock domains and sequence/reference identity. A disagreement is a supervisory anomaly input; STM32 retains final stop/latch authority. Stale frames or a lost reference cannot independently confirm a motion anomaly.
+
+### Current implementation boundary
+
+These are accepted design decisions and hardware observations, not implemented firmware behavior. No INA226 VBUS acquisition path, lift/impact event state machine, visual odometry pipeline or multi-frame vision confirmation is claimed as integrated or commissioned. The photographed relay board has not been electrically characterized or approved for battery isolation.

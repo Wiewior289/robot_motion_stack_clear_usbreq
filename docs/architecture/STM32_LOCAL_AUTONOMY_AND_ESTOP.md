@@ -84,7 +84,17 @@ ISRs capture minimal state, timestamps and ring entries only. No blocking I2C, U
 
 Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wheel pulse capture timer.
 
-## 7. Local ARM input allocation\n\n- MCU pin: PC13, label `LOCAL_ARM_BTN`, GPIO input with internal pull-down.\n- Physical control: the WeAct STM32F4 64-pin CoreBoard V1.1 onboard USER KEY. Its schematic connects PC13 to VDD33 through R5=330 Ω when pressed.\n- Electrical semantics: released=LOW; pressed=HIGH. The 330 Ω resistor is in series with the switch; the MCU's internal pull-down defines the released state.\n- PC13 is input-only for this application. Do not drive an LED, relay or other load from PC13. ST specifies a 3 mA limit and restricted output use for PC13-PC15; this design uses PC13 only as a logic input.\n- Firmware must debounce in software, require a stable released state after boot, and accept only a new debounced press edge. A button held during reset/startup must not arm.\n- The input is an operator request, not an E-STOP and not a direct relay control. It may call the local ARM/re-arm policy only after the controller and platform predicates pass.\n- This `.ioc` assignment does not yet implement button sampling, debounce, ARM invocation, fault recovery or relay-permit logic.\n\n## 8. E-STOP relay allocation
+## 7. Local ARM input allocation
+
+- MCU pin: PC13, label `LOCAL_ARM_BTN`, GPIO input with internal pull-down.
+- Physical control: the WeAct STM32F4 64-pin CoreBoard V1.1 onboard USER KEY. Its schematic connects PC13 to VDD33 through R5=330 Ω when pressed.
+- Electrical semantics: released=LOW; pressed=HIGH. The 330 Ω resistor is in series with the switch; the MCU's internal pull-down defines the released state.
+- PC13 is input-only for this application. Do not drive an LED, relay or other load from PC13. ST specifies a 3 mA limit and restricted output use for PC13-PC15; this design uses PC13 only as a logic input.
+- Firmware must debounce in software, require a stable released state after boot, and accept only a new debounced press edge. A button held during reset/startup must not arm.
+- The input is an operator request, not an E-STOP and not a direct relay control. It may call the local ARM/re-arm policy only after the controller and platform predicates pass.
+- This `.ioc` assignment does not yet implement button sampling, debounce, ARM invocation, fault recovery or relay-permit logic.
+
+## 8. E-STOP relay allocation
 
 - MCU pin: PC1, `ESTOP_RELAY_EN`.
 - LOW: relay de-energized / actuator power permission removed.
@@ -111,6 +121,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 | PC1 | E-STOP relay permit output |\n| PC13 | LOCAL_ARM_BTN, onboard USER KEY input, active HIGH |
 | PC2 | MOSFET CH1, main brush |
 | PC6 / TIM8_CH1 | MOSFET CH3, vacuum PWM |
+| PC13 | LOCAL_ARM_BTN, onboard USER KEY input, active HIGH, pull-down |
 | PB10 / PB11 | I2C2 SCL/SDA |
 | PA11 / PA12 | USB FS CDC |
 | TIM2 | 1 MHz 32-bit monotonic timebase |

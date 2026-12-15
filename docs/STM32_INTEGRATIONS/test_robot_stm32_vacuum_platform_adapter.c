@@ -103,7 +103,7 @@ static void test_direction_transition_invalidates_only_affected_wheel(void)
         &adapter, ROBOT_WHEEL_ENCODER_LEFT, -1, 95000U) == 1U);
 
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-        &adapter, 101000U) == 1U);
+        &adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
         &adapter, &feedback) == 1U);
     assert(feedback.feedback_valid == 0U);

@@ -46,7 +46,7 @@ The following components have been identified for the test platform:
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
 | USB transport | Existing STM32 USB FS CDC device integration | Present in project; Android host operation still requires end-to-end commissioning |
 
-The four-channel opto-isolated MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum, CH4 spare/unassigned. The two side brushes are one logical actuator and cannot be controlled independently. CH4 is not assigned to battery isolation. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
+The four-channel opto-isolated MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum, CH4 relay-coil switch for the E-STOP battery disconnect. The two side brushes are one logical actuator and cannot be controlled independently. CH4 switches the relay coil; the relay's normally-open power contact disconnects the battery feed to MAINBOARD. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
 
 Do not infer the module's exact low-/high-side topology, terminal polarity or current capability from the FM3050K marking alone. Confirm the board schematic, copper, diode orientation and thermal behavior before applying motor power. Confirm that CH2 and its wiring tolerate the combined startup current of both side-brush motors.
 
@@ -72,9 +72,11 @@ Do not configure the STM32 timer in quadrature Encoder Interface mode for this s
 
 Available INA226 modules have R100 (0.1 ohm) shunts.
 
-Selected allocation for the first test stage:
-- INA226 #1: main-brush current measurement and software overload/jam supervision;
-- INA226 #2: unassigned reserve. No vacuum or side-brush current telemetry is claimed at this stage.
+Confirmed logical allocation:
+- INA226 `0x41` (A1=GND, A0=VS): main-brush current measurement and software overload/jam supervision;
+- INA226 `0x44` (A1=VS, A0=GND): vacuum-motor current measurement and supervision.
+
+Verify the physical module straps and confirm both addresses with an I2C scan before committing firmware constants. No side-brush current telemetry is assigned.
 
 
 For R100, the INA226 shunt-voltage measurement range of ±81.92 mV corresponds to approximately ±0.8192 A. This is a measurement-range limit, not an automatic device-damage threshold. Shunt dissipation is (P=I^2R); validate the resistor rating and board thermal behavior at the actual current.
@@ -86,7 +88,9 @@ The traction motor current path is not yet assigned to INA226 in this hardware c
 ## 5. Electrical domains and wiring rules
 
 The final schematic must explicitly show:
-- battery/source input and main disconnect;
+- battery/source input and relay NO power contact in series with the battery feed to MAINBOARD;
+- 5 V AC/DC relay coil switched by MOSFET-module CH4, with physical NC E-STOP contact in series with coil supply;
+- independent STM32 supply from Android USB, maintained while MAINBOARD battery feed is disconnected;
 - logic supply for STM32 and Android board;
 - motor supply rail and its return path;
 - any regulator outputs and their current limits;
@@ -158,9 +162,9 @@ The four-channel MOSFET module has this selected logical allocation:
 - CH1: main brush;
 - CH2: left and right side-brush motors connected in parallel, one shared actuator;
 - CH3: vacuum motor, with a software PWM duty ramp at startup;
-- CH4: spare and unassigned.
+- CH4: relay-coil switch for the E-STOP battery disconnect; PC1 `ESTOP_RELAY_EN` commands the CH4 input.
 
-The fourth channel is not a battery disconnect. Main-brush current supervision is assigned to INA226 #1. The second INA226 is unassigned for this stage. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
+The fourth channel switches the relay coil; the relay NO contact is the battery disconnect. INA226 `0x41` supervises main-brush current and INA226 `0x44` supervises vacuum-motor current. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
 
 The test console may request peripheral state changes only through an STM32-owned command path. Android must not drive MOSFET gate signals directly.
 
@@ -180,7 +184,7 @@ Commission in this order:
 7. calibrate encoder scale and measured speed against an independent reference;
 8. verify local stop behavior and physical stopped feedback;
 9. test CH1 main brush, CH2 side-brush pair as one combined load, and CH3 vacuum separately; verify vacuum soft-start/PWM before enabling normal operation;
-10. verify INA226 polarity, zero offset, shunt voltage and current against a reference instrument;
+10. verify INA226 `0x41` main-brush and `0x44` vacuum channels: polarity, zero offset, shunt voltage and current against a reference instrument;
 11. test overload detection and fault latching with a controlled load, not by deliberately shorting a motor;
 12. only then perform low-speed integrated chassis tests in a physically constrained area.
 
@@ -212,3 +216,12 @@ PC1 is assigned to `ESTOP_RELAY_EN`; it is no longer spare. LOW means relay de-e
 The physical normally-closed E-STOP contact must interrupt the relay coil supply independently of STM32. The relay's normally-open power contact interrupts the actuator power feed. The contact insertion point must be checked against the actual N-MOSFET switching topology, load wiring and DC contact ratings. PC1 output state does not prove contact state. Contact feedback and welded-contact detection are not yet implemented. No automatic re-arm after STOP/E-STOP/reset/watchdog.
 
 The INA226 address strap variants are 7-bit addresses 0x41 and 0x44. Planned logical assignment is #1 main-brush monitor=0x41 and #2 reserve=0x44, conditional on confirming the corresponding physical straps and I2C scan.
+
+
+## 11. Accepted E-STOP power topology and current-monitor allocation (2026-12-15)
+
+Accepted logical path: `STM32 PC1 / ESTOP_RELAY_EN -> MOSFET module CH4 -> 5 V AC/DC relay coil`. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. With the coil de-energized, battery power is disconnected from MAINBOARD. STM32 remains powered independently from Android USB. A physical normally-closed (NC) E-STOP contact is in series with relay-coil supply and interrupts it independently of firmware.
+
+The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating have not been recorded. The AC marking is not evidence of an equivalent DC rating. Verify the manufacturer's DC interruption rating at the actual battery voltage and measured motor inrush/stall current before commissioning. Verify coil suppression, MOSFET CH4 polarity, external PC1 pull-down and contact feedback on the assembled circuit.
+
+Accepted INA226 logical assignments: `0x41` (A1=GND, A0=VS) = main-brush current; `0x44` (A1=VS, A0=GND) = vacuum-motor current. Confirm the physical straps and I2C scan. INA226 remains supervisory sensing, not a fast short-circuit trip.

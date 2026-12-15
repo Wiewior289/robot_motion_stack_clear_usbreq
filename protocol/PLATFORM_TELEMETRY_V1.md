@@ -45,7 +45,7 @@ Body, exactly 72 bytes. All multi-byte fields are little-endian.
 | Body offset | Size | Type | Field | Meaning |
 |---:|---:|---|---|---|
 | 0 | 4 | u32 | IN_REPLY_TO_MESSAGE_ID | MESSAGE_ID of the request |
-| 4 | 4 | u32 | SNAPSHOT_ID | STM32-local snapshot sequence, incremented for each new snapshot |
+| 4 | 4 | u32 | SNAPSHOT_ID | STM32-local snapshot sequence, incremented for each new snapshot and wrapping modulo 2^32 |
 | 8 | 4 | u32 | SNAPSHOT_TIMESTAMP_US | TIM2 timestamp at snapshot creation |
 | 12 | 4 | u32 | ACTIVE_COMMAND_ID | Current command ID; zero when no command is active |
 | 16 | 2 | u16 | SNAPSHOT_AGE_MS | Age calculated by STM32 when the response is built; 0xFFFF means unknown/unavailable |
@@ -112,23 +112,23 @@ measured zero. STOPPED_CONFIRMED must not be asserted from a zero setpoint alone
 
 ### INTERLOCK_FLAGS
 
-A set bit means the named condition is currently active or blocks motion.
+A set bit reports the named condition. The Effect column distinguishes a motion-blocking condition from an informational limitation.
 
-| Bit | Name |
+| Bit | Name | Effect |
 |---:|---|
-| 0 | LOCAL_ARM_REQUIRED |
-| 1 | PLATFORM_NOT_READY |
-| 2 | LEFT_ENCODER_INVALID |
-| 3 | RIGHT_ENCODER_INVALID |
-| 4 | LEFT_ENCODER_STALE |
-| 5 | RIGHT_ENCODER_STALE |
-| 6 | STOP_NOT_CONFIRMED |
-| 7 | ESTOP_CONTACT_FEEDBACK_UNAVAILABLE |
-| 8 | DRIVER_FAULT |
-| 9 | CURRENT_MONITOR_FAULT |
-| 10 | LINK_WATCHDOG_EXPIRED |
-| 11 | COMMAND_LEASE_EXPIRED |
-| 12 | LOCAL_STOP_LATCHED |
+| 0 | LOCAL_ARM_REQUIRED | Blocks ARM/motion |
+| 1 | PLATFORM_NOT_READY | Blocks ARM/motion |
+| 2 | LEFT_ENCODER_INVALID | Blocks closed-loop traction |
+| 3 | RIGHT_ENCODER_INVALID | Blocks closed-loop traction |
+| 4 | LEFT_ENCODER_STALE | Blocks closed-loop traction |
+| 5 | RIGHT_ENCODER_STALE | Blocks closed-loop traction |
+| 6 | STOP_NOT_CONFIRMED | Blocks re-arm/restart |
+| 7 | ESTOP_CONTACT_FEEDBACK_UNAVAILABLE | Informational; does not prove E-STOP active |
+| 8 | DRIVER_FAULT | Blocks ARM/motion |
+| 9 | CURRENT_MONITOR_FAULT | Blocks only where that monitor is required by the active platform policy |
+| 10 | LINK_WATCHDOG_EXPIRED | Revokes remote motion authority |
+| 11 | COMMAND_LEASE_EXPIRED | Stops the expired motion command |
+| 12 | LOCAL_STOP_LATCHED | Blocks motion until local recovery |
 | 13..31 | Reserved; must be zero |
 
 ESTOP_CONTACT_FEEDBACK_UNAVAILABLE is intentionally distinct from E-STOP active. The current

@@ -83,7 +83,7 @@ The STM32 firmware now contains a HAL-independent, age-qualified wheel-speed est
 vacuum-platform adapter encoder-feedback slice. The adapter consumes the existing atomic
 left/right TIM5 snapshot, projects separate wheel inputs, qualifies inferred direction with
 per-wheel H-bridge direction epochs, and publishes coherent wheel-estimate feedback. Host tests
-cover the adapter projection. Differential target generation, PI, L298N sequencing, motion
-controller integration and physical stop qualification remain incomplete; no physical
-stopped-state claim follows from missing encoder pulses.
+cover the adapter projection, differential wheel targets and PI gating on valid feedback.
+L298N sequencing, motion-controller integration, startup behavior and physical stop
+qualification remain incomplete; no physical stopped-state claim follows from missing encoder pulses.
 

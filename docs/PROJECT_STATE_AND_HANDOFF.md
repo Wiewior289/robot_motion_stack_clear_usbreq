@@ -120,7 +120,7 @@ The hardware contract assigns the four-channel module as follows:
 | CH1 | Main brush | Actuator ID 1 |
 | CH2 | Both side-brush motors connected in parallel | One logical actuator, ID 2 |
 | CH3 | Vacuum | Actuator ID 3 |
-| CH4 | Spare / unassigned | Not an actuator and not battery isolation |
+| CH4 | E-STOP relay-coil switch | PC1 command through MOSFET module; relay NO contact disconnects MAINBOARD battery feed |
 
 There are three logical peripheral actuators, not four independently controllable motors. The side-brush pair has one command/state and switches together. Do not create left/right software controls for this physical CH2 arrangement.
 
@@ -146,7 +146,7 @@ These are generated-project allocations. They are not a substitute for checking 
 
 ### 4.3 Current monitor allocation
 
-The hardware contract records INA226 #1 for main-brush current supervision and INA226 #2 as unassigned reserve. It does not assign traction current monitoring, side-brush current telemetry or vacuum current telemetry. The R100 shunt range is documented as approximately ±0.8192 A at the INA226 shunt input; verify actual current and resistor dissipation before using any threshold.
+The accepted logical INA226 assignments are `0x41` (A1=GND, A0=VS) for main-brush current and `0x44` (A1=VS, A0=GND) for vacuum-motor current. Traction and side-brush current channels are not assigned. The R100 shunt range is documented as approximately ±0.8192 A at the INA226 shunt input; verify actual current and resistor dissipation before using any threshold.
 
 INA226 is supervisory measurement, not a fast hardware short-circuit trip. Branch protection and physical isolation must not depend solely on the I2C measurement path.
 
@@ -191,7 +191,7 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
 5. The current peripheral backend rejects all actuator channels as unavailable.
 6. No INA226 acquisition/threshold path was found in the active firmware.
-7. MOSFET CH4 is spare; it is not a battery disconnect. The protocol document's Android-controlled power-cut statement conflicts with the hardware contract and must remain an unresolved safety decision until a real circuit, ownership model and test evidence are documented.
+7. MOSFET CH4 switches the 5 V AC/DC relay coil; the relay's NO power contact disconnects the battery feed to MAINBOARD. PC1 `ESTOP_RELAY_EN` commands CH4. STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil supply independently of MCU. Relay DC rating and physical operation remain uncommissioned.
 8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
 9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
 
@@ -203,7 +203,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 - Reconcile the discrepancies in §5 and update each document's status/date.
 - Identify the canonical source for each contract and label historical proposals `SUPERSEDED`.
-- Freeze the three logical peripheral channels and the shared side-brush pair representation.
+- Freeze the four MOSFET channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 relay-coil switch; retain one logical side-brush actuator.
 - Verify the assembled-board wiring and connector mapping against the schematic and the current `.ioc`.
 - Record active polarity, logic levels, motor-driver/MOSFET topology, PWM capability and branch protection. Preserve USB, I2C2 and TIM2 allocations.
 - Keep traction and peripheral outputs unavailable.
@@ -239,8 +239,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 - Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3).
 - Preserve CH4 as spare and keep the side-brush pair as one logical actuator.
 - Implement truthful availability, interlock, set and readback behavior.
-- Add INA226 #1 main-brush acquisition with sample validity/age, startup blanking, filtering and latched overload policy.
-- Keep INA226 #2 unassigned until its physical insertion point is selected and documented.
+- Add INA226 `0x41` main-brush and `0x44` vacuum acquisition with sample validity/age, calibration, filtering and channel-specific overload policy.
 - Do not claim traction, side-brush or vacuum current feedback without hardware and a data path.
 - Treat INA226 as supervisory sensing, not the independent fast protection path.
 
@@ -335,9 +334,9 @@ Do not write a planned change as completed. Do not leave an agreed decision in a
 
 ## 11. Hardware-map update and E-STOP relay
 
-The 2026-12-15 uploaded hardware note is the current logical pin/channel allocation reference. PC1, previously spare, is now allocated as `ESTOP_RELAY_EN`. Current firmware changes add PC1 to the CubeMX pin configuration and GPIO initialization, and a dedicated relay-control module. The module forces PC1 LOW during firmware initialization and only permits HIGH when both `local_arm_valid` and `safety_interlocks_ok` are true. The active application does not yet provide a local ARM source or a commissioned platform safety predicate, so no runtime path currently requests relay energization.
+The 2026-12-15 hardware allocation is the accepted production logical pin/channel map for the current test platform. PC1 is allocated as `ESTOP_RELAY_EN`. Current firmware changes add PC1 to the CubeMX pin configuration and GPIO initialization, and a dedicated relay-control module. The module forces PC1 LOW during firmware initialization and only permits HIGH when both `local_arm_valid` and `safety_interlocks_ok` are true. The active application does not yet provide a local ARM source or a commissioned platform safety predicate, so no runtime path currently requests relay energization.
 
-Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the actuator power feed. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
+Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered independently from Android USB. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
 
 ### INA226 address records
 
@@ -345,7 +344,7 @@ The hardware contract records two address strap configurations on I2C2 PB10/PB11
 - A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
 - A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
 
-Planned assignment is INA226 #1 main-brush monitor = `0x41`; INA226 #2 reserve = `0x44`, conditional on confirming the corresponding physical A0/A1 straps and an I2C scan. The second monitor remains logically unassigned as a current channel. Addresses must not be frozen in code before this physical check.
+Accepted logical assignment is INA226 `0x41` (A1=GND, A0=VS) = main-brush current and INA226 `0x44` (A1=VS, A0=GND) = vacuum-motor current. Physical module straps and I2C scan must still be checked before firmware address constants are committed.
 
 ## 12. Local autonomy and command/event responsibility
 
@@ -375,3 +374,24 @@ CZAR ACK means transport transaction receipt only. Application ACCEPTED means th
 When Android link is lost, STM32 does not wait for Android to decide what to do: command leases expire locally, traction command is invalidated, outputs transition to the locally defined safe state, peripheral leases expire, and the fault/stop state remains latched until the explicit local recovery/ARM procedure succeeds. No automatic re-arm or continuation from a stale command is allowed.
 
 The detailed policy table, service priority model and implementation stages are maintained in `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`.
+
+
+## 13. Accepted production hardware decisions (2026-12-15)
+
+| Item | Accepted allocation / behavior |
+|---|---|
+| PC0 -> MOSFET CH2 | Both side-brush motors in parallel, one logical actuator |
+| PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 | Relay-coil switch command |
+| PC2 -> MOSFET CH1 | Main brush |
+| PC6 / TIM8_CH1 -> MOSFET CH3 | Vacuum PWM |
+| INA226 `0x41` (A1=GND, A0=VS) | Main-brush current |
+| INA226 `0x44` (A1=VS, A0=GND) | Vacuum-motor current |
+| Relay power contact | NO contact in series with battery feed to MAINBOARD |
+| STM32 power | Android USB, independent of MAINBOARD battery feed |
+| Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
+
+The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not recorded. Do not infer its DC interruption rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
+
+The relay path is PC1 -> MOSFET CH4 -> relay coil. PC1 does not drive the coil directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, CH4 output integration, STOP/fault/watchdog wiring and relay-contact feedback. No physical E-STOP test or firmware build is claimed by this documentation update.
+
+Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.

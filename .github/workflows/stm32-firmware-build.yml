@@ -43,9 +43,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
 
-      - name: Static observer contract tests
-        run: python3 tests/test_lcd2004_static.py
-
       - name: Wheel speed estimator host tests
         run: |
           cc -std=c99 -Wall -Wextra -Werror -pedantic \
@@ -77,6 +74,9 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
             -o "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
           "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
+
+      - name: Static observer contract tests
+        run: python3 tests/test_lcd2004_static.py
 
       - name: Compile and link STM32F405 firmware
         env:

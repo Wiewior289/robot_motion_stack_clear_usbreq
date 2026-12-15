@@ -120,7 +120,7 @@ The hardware contract assigns the four-channel module as follows:
 | CH1 | Main brush | Actuator ID 1 |
 | CH2 | Both side-brush motors connected in parallel | One logical actuator, ID 2 |
 | CH3 | Vacuum | Actuator ID 3 |
-| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay control uses USB-side +5 V and a dedicated transistor stage |
+| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay module is powered from USB-side +5 V and PC1 drives S directly |
 
 There are three logical peripheral actuators, not four independently controllable motors. The side-brush pair has one command/state and switches together. Do not create left/right software controls for this physical CH2 arrangement.
 
@@ -176,7 +176,7 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 | `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
 | `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
 | `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
-| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 is not used for E-STOP, PC1 drives an external transistor stage in the USB-side +5 V relay-control path, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Physical wiring and electrical commissioning remain open. |
+| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 is not used for E-STOP, PC1 drives relay-module S directly, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Prototype relay interface is defined; electrical commissioning remains open. |
 
 ### 5.3 Legacy/proposal sources
 
@@ -425,7 +425,7 @@ The intended topology is:
 
 ### Relay module identification
 
-A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected block-level topology is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. MOSFET CH4 is not used. The independent physical NC E-STOP interruption requirement remains; detailed transistor/module wiring still requires verification. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected prototype topology is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. MOSFET CH4 is not used. The module's onboard Q1 (J3Y) is the NPN coil driver, R1 marking 151 is 150 ohm, LED1 is in the input/base path and D1 is the flyback diode. The module interface decision is closed; bench commissioning remains. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
 
 ### Lift, impact and vision anomaly policy
 
@@ -467,7 +467,7 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 - Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
 - Re-read the updated files after the first write batch and reconciled the old Omron/bare-coil statements in the README and canonical hardware/local-autonomy documents.
 - No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
-- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted block-level decision is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. Exact transistor pinout and switched node remain electrical verification items.
+- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted prototype wiring is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. No external transistor is required; the module has onboard NPN Q1 (J3Y), R1=150 ohm, LED1 and flyback diode D1.
 
 The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.
 ## 17. Corrected E-STOP relay-control topology (2026-12-15)
@@ -488,3 +488,19 @@ This supersedes the previous PC1 -> MOSFET CH4 -> bare Omron coil path and all d
 Detailed schematic items remain open: transistor type/pinout and polarity; exact switched node on the relay module; base/gate resistor and default-off bias; relay module header pin order and trigger behavior; USB 5 V current budget; NC E-STOP contact placement; and proof of no backfeed between the battery actuator domain and USB/logic domain. The block-level decision is accepted, but these electrical details are not yet verified.
 
 Documentation files updated for this correction: README.md, docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md, docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md, and docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md. No build or physical test was performed.
+
+## 18. Final relay-module interface decision for the prototype (2026-12-15)
+
+The relay module wiring decision is closed for the prototype. The supplied schematic and close-up board markings establish the onboard driver; no external transistor stage is added.
+
+- Module +: STM32 USB-side +5 V, with the physical NC E-STOP contact in series with this supply feed.
+- Module -: common logic GND shared with STM32.
+- Module S: direct connection to STM32 PC1 ESTOP_RELAY_EN (3.3 V logic).
+- Onboard Q1 marked J3Y: NPN low-side relay-coil driver.
+- R1 marked 151: 150 ohm, in the input LED/base path.
+- LED1: input indicator; D1: coil flyback diode.
+- Relay NO contact: series interruption of the 4S1P battery feed to MAINBOARD.
+- MOSFET actuator module CH4: not used for E-STOP.
+- INA226 VBUS: intended post-relay MAINBOARD bus observation; INA226 VCC/I2C remain on the always-on STM32/USB-side supply.
+
+This supersedes the earlier external-transistor-stage proposal. The prototype interface design is closed; only bench commissioning remains: verify the board's + / - / S and COM/NO/NC markings by inspection/continuity, test S activation from 3.3 V, test physical NC interruption, verify post-relay VBUS decay/backfeed behavior, and confirm the relay's DC/inductive-load capability for the actual MAINBOARD current. No electrical or load test is claimed by this documentation change.

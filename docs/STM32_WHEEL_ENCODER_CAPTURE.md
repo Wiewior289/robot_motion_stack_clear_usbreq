@@ -77,3 +77,23 @@ Host test: see `docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c` and
 firmware runtime or connected to PI/L298N. No hardware pulse validation or stopping threshold
 commissioning is claimed.
 
+
+## H-bridge direction epoch qualification
+
+The portable helper `robot_wheel_direction_tracker.c/.h` records the timestamp of each change
+in the adapter-confirmed applied H-bridge direction. For a captured pulse interval, it compares
+that transition timestamp with the TIM2 timestamp of the ending edge and the TIM5 pulse-period
+duration. A direction sign is returned only when the latest transition is strictly before the
+whole measured interval. A transition inside the interval or after the ending edge returns
+unknown direction. Coast is represented as direction zero.
+
+The comparison uses unsigned uint32 subtraction for TIM2 wrap and rejects pulse periods above
+`INT32_MAX`, where ordering cannot be established unambiguously. Both TIM2 timestamps and
+TIM5 pulse periods are configured at 1 MHz; the period is a duration, so the two free-running
+counter origins do not need to be synchronized.
+
+The adapter must update the tracker only after a corresponding L298N output operation succeeds.
+When `RobotL298nDrive_SetWheel()` reports `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`, the
+adapter records coast/zero direction, waits for its non-blocking quiet/deadtime conditions, then
+applies the new sign in a separate call and records it. The helper is host-tested but is not yet
+connected to the platform adapter or runtime.

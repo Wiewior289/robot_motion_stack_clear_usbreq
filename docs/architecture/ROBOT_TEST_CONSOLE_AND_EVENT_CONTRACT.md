@@ -164,7 +164,7 @@ CSV/session export belongs to Android diagnostics and must not run in STM32 cont
 The current repository defines:
 - frozen CZAR V1 transport framing;
 - ROBOT MOTION application payload V1 for IMU_BATCH and MOTION_RESULT;
-- ROBOT CONTROL LINK V1 message definitions for HEARTBEAT, MOTION_COMMAND and MOTION_STATUS;
+- ROBOT CONTROL LINK V1 message definitions for HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS;
 - P0 STOP, P1 SET_MOTION/HEARTBEAT and P2 telemetry scheduling rules;
 - command ID replay handling and separate link watchdog / command lease semantics.
 
@@ -341,7 +341,7 @@ This contract does not:
 - modify CZAR V1 framing or CRC;
 - modify frozen ROBOT MOTION payload V1 fields or golden vectors;
 - redefine ROBOT CONTROL LINK V1 fields in place;
-- claim that peripheral control or detailed telemetry messages already exist;
+- claim that detailed encoder/current/interlock telemetry messages already exist (PERIPHERAL_COMMAND/PERIPHERAL_STATUS are defined, but detailed sensor telemetry is still outstanding);
 - make Android the safety controller;
 - add mower blade control to the vacuum test platform;
 - invent mower collision/slip recovery sequences or thresholds;

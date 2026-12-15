@@ -120,7 +120,7 @@ The hardware contract assigns the four-channel module as follows:
 | CH1 | Main brush | Actuator ID 1 |
 | CH2 | Both side-brush motors connected in parallel | One logical actuator, ID 2 |
 | CH3 | Vacuum | Actuator ID 3 |
-| CH4 | E-STOP relay-coil switch | PC1 command through MOSFET module; relay NO contact disconnects MAINBOARD battery feed |
+| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay control uses USB-side +5 V and a dedicated transistor stage |
 
 There are three logical peripheral actuators, not four independently controllable motors. The side-brush pair has one command/state and switches together. Do not create left/right software controls for this physical CH2 arrangement.
 
@@ -139,7 +139,7 @@ The firmware baseline records these current project allocations:
 | PA0 / TIM5_CH1 | Left single-channel wheel pulse input |
 | PA1 / TIM5_CH2 | Right single-channel wheel pulse input |
 | PC0 | Shared side-brush enable label |
-| PC1 | `ESTOP_RELAY_EN` command to MOSFET CH4 |
+| PC1 | `ESTOP_RELAY_EN` 3.3 V command to external transistor stage in USB-side +5 V relay-control path |
 | PC2 | Main-brush enable label |
 | TIM2 | 1 MHz application timebase |
 
@@ -170,13 +170,13 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 | `docs/architecture/REPOSITORY_LAYOUT.md` | Says the independent C codec, cross-language golden-vector parity and application integration are pending, although C/Java codecs and fixtures exist and the USB Probe runs the IMU/result path. |
 | `docs/architecture/ROBOT_MOTION_DATA_PATH.md` | Still labels end-to-end transport/application integration pending. The diagnostic IMU/result path is integrated; motor-control execution is not. |
 | `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md` | Updated to reference the current ROBOT CONTROL LINK V1 message contract and the accepted vacuum-platform GPIO, INA226 and E-STOP ownership. Motion controller/platform integration remains incomplete. |
-| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Updated to reference PERIPHERAL_COMMAND/PERIPHERAL_STATUS, the CH4 relay role, INA226 `0x41`/`0x44` assignments and STM32-local actuator authority. The Android operator UI and physical backend are still outstanding. |
+| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Updated to reference PERIPHERAL_COMMAND/PERIPHERAL_STATUS, actuator channel roles, INA226 `0x41`/`0x44` assignments and STM32-local actuator authority. The Android operator UI and physical backend are still outstanding. |
 | `protocol/ROBOT_CONTROL_LINK_V1.md` | Header status and top message registry do not match later 0x12/0x13/0x14 sections and the C/Java codecs. VISION_EVENT is listed without a complete implemented contract. |
-| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Updated: TIM5 capture starts through `RobotWheelEncoder_Init()`, peripheral messages/manager already exist, CH4 is the relay-coil switch, and INA226 `0x41`/`0x44` assignments are recorded. The age-qualified speed estimator and physical backend remain outstanding. |
+| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Updated: TIM5 capture starts through `RobotWheelEncoder_Init()`, peripheral messages/manager already exist, actuator channel roles and INA226 `0x41`/`0x44` assignments are recorded. The age-qualified speed estimator and physical backend remain outstanding. |
 | `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
 | `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
 | `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
-| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 switches the E-STOP relay coil, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Physical wiring and electrical commissioning remain open. |
+| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Reconciled in the current branch: CH2 is one shared side-brush pair, CH4 is not used for E-STOP, PC1 drives an external transistor stage in the USB-side +5 V relay-control path, and INA226 `0x41`/`0x44` measure main-brush/vacuum current respectively. Physical wiring and electrical commissioning remain open. |
 
 ### 5.3 Legacy/proposal sources
 
@@ -192,7 +192,7 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
 5. The current peripheral backend rejects all actuator channels as unavailable.
 6. No INA226 acquisition/threshold path was found in the active firmware.
-7. MOSFET CH4 switches the 5 V AC/DC relay coil; the relay's NO power contact disconnects the battery feed to MAINBOARD. PC1 `ESTOP_RELAY_EN` commands CH4. STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil supply independently of MCU. Relay DC rating and physical operation remain uncommissioned.
+7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
 9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
 
@@ -204,7 +204,7 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 - Reconcile the discrepancies in §5 and update each document's status/date.
 - Identify the canonical source for each contract and label historical proposals `SUPERSEDED`.
-- Freeze the four MOSFET channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 relay-coil switch; retain one logical side-brush actuator.
+- Freeze the actuator MOSFET channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum. CH4 is not used for E-STOP; retain one logical side-brush actuator.
 - Verify the assembled-board wiring and connector mapping against the schematic and the current `.ioc`.
 - Record active polarity, logic levels, motor-driver/MOSFET topology, PWM capability and branch protection. Preserve USB, I2C2 and TIM2 allocations.
 - Keep traction and peripheral outputs unavailable.
@@ -237,8 +237,8 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 ### Stage 3 — Commission peripheral hardware and current supervision
 
-- Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3), plus the CH4 relay-coil switch command.
-- Keep the side-brush pair as one logical actuator; CH4 is reserved for the E-STOP relay coil, not a peripheral actuator.
+- Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3). CH4 has no E-STOP role.
+- Keep the side-brush pair as one logical actuator; CH4 is not allocated to E-STOP.
 - Implement truthful availability, interlock, set and readback behavior.
 - Add INA226 `0x41` main-brush and `0x44` vacuum acquisition with sample validity/age, calibration, filtering and channel-specific overload policy.
 - Do not claim traction or side-brush current feedback without hardware and a data path; vacuum current is assigned to INA226 `0x44`.
@@ -382,7 +382,7 @@ The detailed policy table, service priority model and implementation stages are 
 | Item | Accepted allocation / behavior |
 |---|---|
 | PC0 -> MOSFET CH2 | Both side-brush motors in parallel, one logical actuator |
-| PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 | Relay-coil switch command |
+| PC1 `ESTOP_RELAY_EN` -> external transistor stage | USB-side +5 V relay-control switch command |
 | PC2 -> MOSFET CH1 | Main brush |
 | PC6 / TIM8_CH1 -> MOSFET CH3 | Vacuum PWM |
 | INA226 `0x41` (A1=GND, A0=VS) | Main-brush current |
@@ -391,9 +391,9 @@ The detailed policy table, service priority model and implementation stages are 
 | STM32 power | Android USB, independent of MAINBOARD battery feed |
 | Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
 
-The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not recorded. Do not infer its DC interruption rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
+SUPERSEDED inventory assumption: the earlier unidentified Omron relay was replaced by the photographed Songle SRD-05VDC-SL-C relay module. Its printed DC ratings and inductive-load suitability require separate verification.
 
-The relay path is PC1 -> MOSFET CH4 -> relay coil. PC1 does not drive the coil directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, CH4 output integration, STOP/fault/watchdog wiring and relay-contact feedback. No physical E-STOP test or firmware build is claimed by this documentation update.
+The relay path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module. The active firmware still lacks the local ARM source, complete FB/interlock predicate, transistor-stage integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
 
@@ -402,11 +402,11 @@ Android supplies bounded requests and timestamped observations only. STM32 makes
 
 The following documents were updated on this branch to carry the accepted hardware and ownership decisions consistently: `README.md`, `docs/PROJECT_STATE_AND_HANDOFF.md`, `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`, `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`, `docs/architecture/NOTATKA_STM32_HARDWARE.md`, `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md`, `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md`, `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md`, `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `protocol/ROBOT_CONTROL_LINK_V1.md`.
 
-The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 `ESTOP_RELAY_EN` to MOSFET CH4; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
+The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 ESTOP_RELAY_EN to the external transistor stage in the USB-side +5 V relay-control path; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
 
 Accepted INA226 assignment is `0x41` (A1=GND, A0=VS) main brush and `0x44` (A1=VS, A0=GND) vacuum. These logical assignments are accepted; physical strap confirmation and I2C scan remain commissioning checks.
 
-Accepted E-STOP topology is PC1 -> MOSFET CH4 -> relay coil; relay NO contact in series with battery feed to MAINBOARD; STM32 remains powered from Android USB; physical NC E-STOP contact is in series with coil supply independently of MCU. The Omron relay is reported as 5 V AC/DC coil and 250 V AC / 10 A contacts; exact part number and DC rating are unknown. No inference of DC rating is permitted from the AC marking.
+SUPERSEDED: E-STOP topology is no longer PC1 -> MOSFET CH4 -> bare relay coil. Current block-level path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> Songle relay module. The relay NO contact remains in series with the battery feed to MAINBOARD; STM32 remains USB-powered; physical NC E-STOP interrupts relay energization independently.
 
 Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
 

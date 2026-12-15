@@ -56,7 +56,7 @@ The table describes the audited source tree. “Implemented” does not mean com
 | STM32 control dispatcher | Module and bench routing exist: heartbeat freshness, command freshness/replay protection, P0 STOP, P1 motion slot and lease/watchdog state | The running firmware does not mark the motion controller ready. A dispatcher API is not a motor executor. |
 | STM32 RobotMotionController | Portable state machine and platform-ops interface exist | It is not instantiated/stepped by the current firmware application. |
 | PWM and L298N low-level drivers | STM32 PWM primitive and signed-duty L298N driver exist | They are not instantiated in the active firmware application. Binding/configuring a timer is not permission to energize a motor. |
-| Wheel pulse capture | TIM5 CH1/CH2 capture is started by `RobotWheelEncoder_Init()` from firmware init; pulse count/period snapshots exist | Single-channel optical inputs do not measure direction. No age-qualified speed estimate is connected to a closed-loop controller. |
+| Wheel pulse capture and speed estimate | TIM5 CH1/CH2 capture is started by `RobotWheelEncoder_Init()`; pulse count/period snapshots exist. A HAL-independent age-qualified estimator now exists with host tests. | The estimator is not integrated into an adapter/PI path. Single-channel optical inputs do not measure direction; no-edge/stale is not physical STOP. |
 | Differential kinematics and wheel PI | Portable math/control primitives exist with host-test sources | They are not connected to encoder speed estimates or the L298N driver. |
 | Peripheral command manager | Generic command/replay/lease/interlock/readback manager exists; the bench routes PERIPHERAL_COMMAND and emits PERIPHERAL_STATUS | The default bench backend reports channels unavailable. No physical peripheral output is enabled by that backend. |
 | INA226 | Hardware allocation is documented | No INA226 acquisition/driver path was found in the active STM32 firmware tree during this audit. |
@@ -600,7 +600,9 @@ ROBOT WHEEL SPEED ESTIMATOR tests: PASS
 
 The test covers no-edge startup, first edge/no period, forward/reverse inferred sign, active
 pulse with unknown direction, stale rejection, age boundary across TIM2 uint32 wrap, invalid
-configuration/arguments and inactive capture.
+configuration/arguments and inactive capture. The STM32 GitHub Actions workflow now includes
+this host-test compile/run step before the firmware cross-build; no Actions run for this branch
+has been observed yet.
 
 The CubeIDE project has recursive `Core` source entries and the repository build script discovers
 all `.c` files under `Core/Src`, so the new source is in the existing source-tree inclusion

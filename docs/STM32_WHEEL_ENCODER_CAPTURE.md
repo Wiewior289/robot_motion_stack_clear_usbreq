@@ -136,3 +136,18 @@ duty requests and a `control_valid` qualifier, but does not apply them to L298N/
 open-loop kick or breakaway strategy is defined, so the PI path deliberately cannot initiate
 motion from invalid standstill feedback yet. All differential geometry, speed, PI gain, duty and
 update-interval values remain caller-supplied; tests use fixture values only.
+
+## Non-blocking wheel-output reversal sequencer
+
+`robot_wheel_output_sequencer.c/.h` is a HAL-independent per-wheel action planner. It emits
+`COAST` before any nonzero sign reversal, then `WAIT` until the configured reversal deadtime
+has elapsed from an explicitly confirmed coast operation, and only then emits `APPLY` with the
+latest requested signed duty. First-ever energization does not wait for a reversal deadtime.
+A zero request coasts an energized wheel and holds an already coasted wheel.
+
+The sequencer never performs hardware operations or blocks. The future L298N adapter must call
+`ConfirmCoast()` only after `RobotL298nDrive_Coast()` succeeds and
+`ConfirmApplied()` only after `RobotL298nDrive_SetWheel()` succeeds. The existing L298N driver
+remains the authority for PWM/GPIO sequencing and rejects a direct nonzero sign change. The
+sequencer's deadtime is not proof that the rotor is physically stopped; it is a separate
+commissioned reversal delay. No production deadtime value is selected.

@@ -71,3 +71,13 @@ has no prepared-direction field, and `SetWheel()` can still write direction pins
 is a known source/contract integration gap, not a verified property. Add driver-level
 host tests for zero-duty-before-direction, rejection without preparation, rejection of
 a mismatched sign, and successful matching-sign application before integrating startup.
+
+
+## Driver verification boundary
+
+The current adapter host test provides test-local mocks for the L298N driver calls.
+It does not compile or exercise this driver's implementation, and the current CI
+workflow has no dedicated host test for `robot_l298n_drive.c`. The firmware workflow
+does compile/link the STM32 target, but that is not a substitute for behavioral tests
+of direction preparation and PWM/GPIO ordering. A driver-level mock-HAL/PWM test is
+required before the prepared-direction contract can be considered implemented.

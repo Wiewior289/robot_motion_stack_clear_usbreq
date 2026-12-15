@@ -151,3 +151,26 @@ The sequencer never performs hardware operations or blocks. The future L298N ada
 remains the authority for PWM/GPIO sequencing and rejects a direct nonzero sign change. The
 sequencer's deadtime is not proof that the rotor is physically stopped; it is a separate
 commissioned reversal delay. No production deadtime value is selected.
+
+## L298N output binding and reversal action execution
+
+The vacuum-platform adapter can now attach an already initialized, not-started
+`RobotL298nDrive` with a required caller-supplied reversal deadtime. `AttachDrive()` only binds
+the driver; `StartDrive()` is a separate explicit call that starts both PWM channels at zero.
+Adapter initialization does not start PWM.
+
+`ApplyDriveOutput()` passes each wheel's latest signed PI duty to its independent output
+sequencer only when `control_valid` is true. Invalid control feedback requests coast. A
+`COAST` action calls `RobotL298nDrive_Coast()`; only after success does the adapter confirm
+coast and record direction zero. An `APPLY` action calls `RobotL298nDrive_SetWheel()`; only
+after success does it confirm the applied sign and update the encoder direction epoch. An
+unexpected `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED` is treated as a confirmed coast and starts
+the deadtime again. Other driver errors latch the adapter output fault and request
+`RobotL298nDrive_Stop()`.
+
+The adapter samples TIM2 after each successful output operation for the direction epoch
+timestamp. It never waits in a delay loop; repeated calls advance the per-wheel sequencers.
+This is source-level integration only. The adapter is still not instantiated in
+`RobotFirmwareApp_Service()`, no startup/breakaway policy exists for acquiring the first valid
+encoder feedback from standstill, and no production deadtime or PI parameters are selected.
+The deadtime does not prove physical zero speed.

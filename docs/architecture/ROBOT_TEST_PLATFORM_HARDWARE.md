@@ -225,3 +225,22 @@ Accepted logical path: `STM32 PC1 / ESTOP_RELAY_EN -> MOSFET module CH4 -> 5 V A
 The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating have not been recorded. The AC marking is not evidence of an equivalent DC rating. Verify the manufacturer's DC interruption rating at the actual battery voltage and measured motor inrush/stall current before commissioning. Verify coil suppression, MOSFET CH4 polarity, external PC1 pull-down and contact feedback on the assembled circuit.
 
 Accepted INA226 logical assignments: `0x41` (A1=GND, A0=VS) = main-brush current; `0x44` (A1=VS, A0=GND) = vacuum-motor current. Confirm the physical straps and I2C scan. INA226 remains supervisory sensing, not a fast short-circuit trip.
+## 8. Post-relay bus-voltage observation and relay-module evidence (2026-12-15)
+
+### INA226 VBUS topology
+
+The intended wiring update is:
+
+- Both INA226 VBUS inputs observe the common MAINBOARD supply rail downstream of the relay NO power contact.
+- Both INA226 VCC pins and their I2C logic are powered from the always-on STM32/USB-side domain, not from the switched MAINBOARD battery rail.
+- INA226 0x41 remains the main-brush current monitor; 0x44 remains the vacuum-current monitor. Their VBUS readings may also be used as post-relay bus-voltage feedback if the common downstream connection is physically confirmed.
+
+This is electrical bus-voltage feedback, not mechanical relay auxiliary-contact feedback. It can detect that voltage remains on the monitored rail after a relay-OFF request, but cannot by itself prove the relay armature/contact position. MAINBOARD capacitance, discharge time, alternate supplies, backfeed paths, VBUS connection point, sensor validity/age and VCC independence must be measured before thresholds or a welded-contact diagnosis are implemented. If VCC is absent, the measurement is unavailable rather than a valid zero.
+
+### Relay module from bench photograph
+
+The photographed board is a single-channel relay-driver module fitted with a Songle SRD-05VDC-SL-C relay. Visible case markings include 10 A at 30 VDC and 10 A at 28 VDC as well as AC ratings. It is a complete module with a 3-pin control header and screw-terminal contact block, not a bare Omron relay.
+
+Record as identified hardware, not yet commissioned. Before assigning it to the battery isolation path, verify the board's VCC/GND/IN pin order, active trigger polarity, supply/current requirements, driver topology, opto-isolation (if claimed), screw-terminal COM/NO/NC order and actual contact wiring by schematic/continuity tests. Do not infer the board pinout from connector orientation or a generic relay-module photograph. The previous Omron-specific coil description is superseded as an inventory assumption; the final module control topology must be decided explicitly. Do not assume the earlier PC1 -> MOSFET CH4 -> bare relay coil connection remains applicable.
+
+The visible relay marking provides DC resistive ratings at 28/30 VDC, but it does not by itself establish the module's safe interruption capability for this robot's inductive battery/motor load. Confirm the manufacturer's load category/rating, battery voltage, measured inrush and stall current, suppression, contact life and board thermal limits. Keep the physical NC E-STOP in the relay energization path independently of MCU software. No physical relay test or commissioning is claimed.

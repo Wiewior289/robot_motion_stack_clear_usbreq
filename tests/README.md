@@ -171,3 +171,24 @@ The fixture models 720 counts/revolution, 191640 µm circumference, 10 mm/s maxi
 speed and 50 ms minimum coast quiet time. These values exist only to exercise the arithmetic and
 timer behavior; they are not production commissioning values. The test verifies no-edge UNKNOWN,
 new-pulse restart, exact interval boundary, timer wrap and invalid configuration.
+
+
+## STM32 wheel startup acquisition host test
+
+The portable helper distinguishes first-edge detection from estimator-qualified period/direction
+feedback. Pulse count alone never marks a wheel ready. It checks independent first-edge and
+period-acquisition timeouts in the TIM2 microsecond domain.
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \\
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \\
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_startup_acquisition.c \\
+  docs/STM32_INTEGRATIONS/test_robot_wheel_startup_acquisition.c \\
+  -o /tmp/test_robot_wheel_startup_acquisition
+/tmp/test_robot_wheel_startup_acquisition
+```
+
+Expected output: `ROBOT WHEEL STARTUP ACQUISITION tests: PASS`.
+
+This tests the portable state helper only. Adapter integration, PI handoff, motor operation and
+commissioning are not claimed.

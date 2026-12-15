@@ -352,6 +352,10 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     assert(RobotStm32VacuumPlatformAdapter_StartDrive(
         &adapter) == 1U);
     assert(drive.started == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 0U);
+    assert(adapter.drive == &drive);
+    assert(adapter.drive_started == 1U);
 
     adapter.control.target_valid = 1U;
     adapter.control.control_valid = 1U;

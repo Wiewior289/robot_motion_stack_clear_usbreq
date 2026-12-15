@@ -232,7 +232,7 @@ The following cannot be safely inferred from repository code or current IMU CSV 
 
 - wheel track width, wheel radius and encoder pulses/revolution;
 - motor-driver enable/brake polarity and validated stop mode;
-- wheel and blade motor current limits, ADC scaling and filtering;
+- assigned INA226 channel calibration/range/filtering for main brush and vacuum; traction current sensing is not assigned on the current test platform;
 - maximum linear/angular velocity and acceleration/deceleration;
 - collision thresholds and multi-sensor confirmation window;
 - slip residual thresholds, persistence time, retry count and release maneuver;

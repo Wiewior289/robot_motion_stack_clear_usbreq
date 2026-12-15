@@ -43,29 +43,6 @@ static uint8_t valid_wheel(RobotL298nWheel wheel)
             wheel == ROBOT_L298N_WHEEL_RIGHT) ? 1U : 0U;
 }
 
-static void write_drive_direction(RobotL298nDrive *drive,
-                                  RobotL298nWheel wheel,
-                                  uint8_t reverse)
-{
-    if (wheel_invert(drive, wheel) != 0U)
-        reverse = (uint8_t)!reverse;
-
-    if (reverse != 0U)
-        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
-    else
-        write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
-}
-
-static RobotL298nStatus fail_safe_coast(RobotL298nDrive *drive,
-                                       RobotL298nWheel wheel)
-{
-    RobotStm32PwmOutput *pwm = wheel_pwm(drive, wheel);
-    (void)RobotStm32PwmOutput_SetDutyPermille(pwm, 0U);
-    write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
-    *wheel_command(drive, wheel) = 0;
-    return ROBOT_L298N_PWM_ERROR;
-}
-
 RobotL298nStatus RobotL298nDrive_Init(RobotL298nDrive *drive,
                                       TIM_HandleTypeDef *left_timer,
                                       uint32_t left_channel,
@@ -132,7 +109,6 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
     int16_t *previous;
     int32_t magnitude;
     uint8_t reverse;
-    uint8_t direction_changed = 0U;
 
     if ((drive == NULL) || (drive->initialized == 0U) ||
         (drive->started == 0U) || (valid_wheel(wheel) == 0U) ||
@@ -143,41 +119,59 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
     previous = wheel_command(drive, wheel);
 
     if (command_permille == 0)
-        return RobotL298nDrive_Coast(drive, wheel);
+    {
+        if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+            ROBOT_STM32_PWM_OUTPUT_OK)
+            return ROBOT_L298N_PWM_ERROR;
+        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
+        *previous = 0;
+        return ROBOT_L298N_OK;
+    }
 
     reverse = (command_permille < 0) ? 1U : 0U;
+    if (wheel_invert(drive, wheel) != 0U)
+        reverse = (uint8_t)!reverse;
+
+    /*
+     * A direct nonzero sign change is forbidden. The platform adapter must
+     * request coast, wait for its commissioned zero-speed/deadtime condition,
+     * and then submit the new direction as a separate call.
+     */
+    if (*previous != 0)
+    {
+        uint8_t previous_reverse = (*previous < 0) ? 1U : 0U;
+        if (wheel_invert(drive, wheel) != 0U)
+            previous_reverse = (uint8_t)!previous_reverse;
+
+        if (previous_reverse != reverse)
+        {
+            if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+                ROBOT_STM32_PWM_OUTPUT_OK)
+                return ROBOT_L298N_PWM_ERROR;
+            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
+            *previous = 0;
+            return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
+        }
+    }
+
     magnitude = (command_permille < 0) ?
                 -(int32_t)command_permille : (int32_t)command_permille;
 
-    if (*previous != 0) {
-        uint8_t previous_reverse = (*previous < 0) ? 1U : 0U;
-        if (previous_reverse != reverse)
-            direction_changed = 1U;
-    } else {
-        direction_changed = 1U;
-    }
-
-    /*
-     * Direction reversal is a short, synchronous bridge transition:
-     * 1. Disable the bridge through zero PWM.
-     * 2. Change INx polarity while EN is inactive.
-     * 3. Restore the requested PWM in this same call.
-     *
-     * There is deliberately no encoder-stop wait and no second caller
-     * invocation required. The geared chassis is allowed to coast mechanically
-     * during this brief electrical commutation interval.
-     */
-    if (direction_changed != 0U) {
-        if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
-            ROBOT_STM32_PWM_OUTPUT_OK)
-            return fail_safe_coast(drive, wheel);
-
-        write_drive_direction(drive, wheel, reverse);
+    if (*previous == 0)
+    {
+        if (reverse != 0U)
+            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
+        else
+            write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
     }
 
     if (RobotStm32PwmOutput_SetDutyPermille(
-            pwm, (uint16_t)magnitude) != ROBOT_STM32_PWM_OUTPUT_OK)
-        return fail_safe_coast(drive, wheel);
+            pwm, (uint16_t)magnitude) != ROBOT_STM32_PWM_OUTPUT_OK) {
+        (void)RobotStm32PwmOutput_SetDutyPermille(pwm, 0U);
+        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
+        *previous = 0;
+        return ROBOT_L298N_PWM_ERROR;
+    }
 
     *previous = command_permille;
     return ROBOT_L298N_OK;
@@ -186,22 +180,15 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
 RobotL298nStatus RobotL298nDrive_Brake(RobotL298nDrive *drive,
                                        RobotL298nWheel wheel)
 {
-    int16_t *previous;
-
     if ((drive == NULL) || (drive->initialized == 0U) ||
         (drive->started == 0U) || (valid_wheel(wheel) == 0U))
         return ROBOT_L298N_BAD_STATE;
 
-    previous = wheel_command(drive, wheel);
-
-    /*
-     * L298N braking requires EN active while IN1 == IN2.
-     * Do not zero PWM before selecting the equal-input brake state:
-     * doing so would disable the bridge and produce coast instead.
-     * The current PWM duty is retained; at zero duty there is no active brake.
-     */
+    if (RobotStm32PwmOutput_SetDutyPermille(wheel_pwm(drive, wheel), 0U) !=
+        ROBOT_STM32_PWM_OUTPUT_OK)
+        return ROBOT_L298N_PWM_ERROR;
     write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_SET);
-    *previous = 0;
+    *wheel_command(drive, wheel) = 0;
     return ROBOT_L298N_OK;
 }
 

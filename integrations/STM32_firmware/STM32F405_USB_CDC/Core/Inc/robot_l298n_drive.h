@@ -14,8 +14,6 @@ typedef enum {
     ROBOT_L298N_BAD_ARGUMENT,
     ROBOT_L298N_BAD_STATE,
     ROBOT_L298N_PWM_ERROR,
-    /* Retained for source compatibility; current driver completes reversal
-       synchronously and does not return this status. */
     ROBOT_L298N_DIRECTION_CHANGE_REQUIRED
 } RobotL298nStatus;
 
@@ -39,7 +37,7 @@ typedef struct {
     RobotStm32PwmOutput right_pwm;
 } RobotL298nDrive;
 
-/* Bind configured timer channels and force all four bridge inputs low.
+/* Bind configured timer channels and force all bridge inputs low.
  * Does not start PWM and does not energize either motor. */
 RobotL298nStatus RobotL298nDrive_Init(RobotL298nDrive *drive,
                                       TIM_HandleTypeDef *left_timer,
@@ -52,23 +50,20 @@ RobotL298nStatus RobotL298nDrive_Init(RobotL298nDrive *drive,
 /* Explicitly starts both PWM channels at zero duty. */
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive);
 
-/* Signed command: -1000 reverse, 0 coast, +1000 forward.
- * A sign change disables PWM, changes INx, then restores new duty in this
- * call. No encoder-stop handshake or extra SetWheel call is required. */
+/* Signed command: -1000 reverse, 0 coast, +1000 forward. */
 RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
                                           RobotL298nWheel wheel,
                                           int16_t command_permille);
 
-/* Selects IN1=IN2 (or IN3=IN4) while retaining current EN PWM duty.
- * Active braking therefore requires a nonzero duty already applied. */
+/* Both bridge inputs high: electrical brake state for L298N. */
 RobotL298nStatus RobotL298nDrive_Brake(RobotL298nDrive *drive,
                                        RobotL298nWheel wheel);
 
-/* PWM zero then bridge inputs low: mechanical coast. */
+/* PWM zero then bridge inputs low. Software stop, not a safety-rated E-stop. */
 RobotL298nStatus RobotL298nDrive_Coast(RobotL298nDrive *drive,
                                        RobotL298nWheel wheel);
 
-/* Coast both wheels. Software stop, not a safety-rated E-stop. */
+/* Coast both wheels. */
 RobotL298nStatus RobotL298nDrive_Stop(RobotL298nDrive *drive);
 
 #ifdef __cplusplus

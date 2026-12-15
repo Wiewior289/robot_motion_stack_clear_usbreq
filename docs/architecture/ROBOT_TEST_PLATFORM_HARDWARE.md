@@ -123,7 +123,7 @@ Logical output allocation is selected, while the MCU pin map remains provisional
 | PA9 | Unassigned / available for a future function (e.g. USART1_TX, subject to configuration) |
 | PB12–PB15 | L298N IN1–IN4 GPIO |
 | PC0 | Shared side-brush channel (CH2) |
-| PC1 | Unassigned spare GPIO |
+| PC1 | E-STOP relay permit output (LOW=de-energized, HIGH=request permit) |
 | PC2 | Main-brush channel (CH1) |
 | PC6 / TIM8_CH1 | Vacuum PWM (CH3) |
 
@@ -198,8 +198,17 @@ The following require the final schematic or physical measurements and must not 
 - motor no-load, nominal, startup and stall current;
 - L298N voltage drop and thermal margin at the selected motor load;
 - MOSFET board topology, channel current rating, PWM limits and thermal margin;
-- INA226 I2C addresses, bus topology and calibration values; (Zworka na A0 (A1 = GND, A0 = VS): 0x41, Zworka na A1 (A1 = VS, A0 = GND): 0x44)
+- INA226 physical A0/A1 straps and calibration values; recorded strap variants are A1=GND/A0=VS (A0 jumper): 7-bit 0x41 and A1=VS/A0=GND (A1 jumper): 7-bit 0x44. Confirm which physical board is INA226 #1/#2 by continuity and I2C scan.
 - validated stop mode and stop-time threshold;
 - physical emergency isolation implementation.
 
 The hardware contract is ready for schematic completion only when these values are measured or explicitly marked as not yet commissioned.
+
+
+## 12. E-STOP relay permit (current update, 2026-12-15)
+
+PC1 is assigned to `ESTOP_RELAY_EN`; it is no longer spare. LOW means relay de-energized and actuator power permission removed. HIGH requests relay energization only when local ARM and safety interlocks are valid. The MCU output drives an external coil driver with a hardware pull-down and coil suppression; it must not drive the coil directly.
+
+The physical normally-closed E-STOP contact must interrupt the relay coil supply independently of STM32. The relay's normally-open power contact interrupts the actuator power feed. The contact insertion point must be checked against the actual N-MOSFET switching topology, load wiring and DC contact ratings. PC1 output state does not prove contact state. Contact feedback and welded-contact detection are not yet implemented. No automatic re-arm after STOP/E-STOP/reset/watchdog.
+
+The INA226 address strap variants are 7-bit addresses 0x41 and 0x44. Planned logical assignment is #1 main-brush monitor=0x41 and #2 reserve=0x44, conditional on confirming the corresponding physical straps and I2C scan.

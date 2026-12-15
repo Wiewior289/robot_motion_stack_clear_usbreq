@@ -190,3 +190,27 @@ Keep application logic in independent `.c/.h` modules. `main.c` should remain a 
 - `RobotFirmwareApp_Service()`
 
 Do not move application logic into CubeMX-owned generated regions outside USER CODE markers. After any CubeMX regeneration, inspect the lifecycle braces/markers and rebuild before flashing.
+
+
+## 10. Current selected test-platform map update (2026-12-15)
+
+The current selected allocation is maintained in `docs/architecture/NOTATKA_STM32_HARDWARE.md` and `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`. This update supersedes earlier proposal text in this baseline that assigns PC1 to a separate side-brush output or PA9/TIM1_CH2 as a traction PWM output.
+
+| Pin | Current selected function |
+|---|---|
+| PA0/TIM5_CH1 | Left wheel optical encoder |
+| PA1/TIM5_CH2 | Right wheel optical encoder |
+| PA8/TIM1_CH1 | L298N ENA PWM |
+| PA7/TIM3_CH2 | L298N ENB PWM |
+| PB12–PB15 | L298N IN1–IN4 |
+| PC0 | MOSFET CH2, shared side-brush pair |
+| PC1 | ESTOP_RELAY_EN, default LOW |
+| PC2 | MOSFET CH1, main brush |
+| PC6/TIM8_CH1 | MOSFET CH3, vacuum PWM |
+| PB10/PB11 | I2C2 |
+| PA11/PA12 | USB FS CDC |
+| TIM2 | 1 MHz 32-bit monotonic clock |
+
+INA226 #1 is assigned to the main-brush current path; INA226 #2 remains unassigned as a measurement channel. The hardware contract records strap variants A1=GND/A0=VS -> 7-bit 0x41 and A1=VS/A0=GND -> 7-bit 0x44. Planned device assignment is #1=0x41 and #2=0x44, conditional on physical strap verification and I2C scan.
+
+The firmware now includes PC1 GPIO initialization and a dedicated relay-permit module. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware still has no local ARM source, complete platform adapter, relay-contact feedback or runtime permit request, so the relay remains de-energized. The physical E-STOP contact must interrupt relay coil power independently of firmware.

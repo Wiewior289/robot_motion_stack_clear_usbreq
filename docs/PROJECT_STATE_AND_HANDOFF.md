@@ -331,3 +331,47 @@ Do not write a planned change as completed. Do not leave an agreed decision in a
 ---
 
 **Audit limitation:** this is a repository/source audit of the stated commit and selected architecture, protocol, hardware and integration files. It is not a fresh local build, a physical hardware test, a complete line-by-line audit of every source file, or approval to energize hardware.
+
+
+## 11. Hardware-map update and E-STOP relay
+
+The 2026-12-15 uploaded hardware note is the current logical pin/channel allocation reference. PC1, previously spare, is now allocated as `ESTOP_RELAY_EN`. Current firmware changes add PC1 to the CubeMX pin configuration and GPIO initialization, and a dedicated relay-control module. The module forces PC1 LOW during firmware initialization and only permits HIGH when both `local_arm_valid` and `safety_interlocks_ok` are true. The active application does not yet provide a local ARM source or a commissioned platform safety predicate, so no runtime path currently requests relay energization.
+
+Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the actuator power feed. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
+
+### INA226 address records
+
+The hardware contract records two address strap configurations on I2C2 PB10/PB11:
+- A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
+- A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
+
+Planned assignment is INA226 #1 main-brush monitor = `0x41`; INA226 #2 reserve = `0x44`, conditional on confirming the corresponding physical A0/A1 straps and an I2C scan. The second monitor remains logically unassigned as a current channel. Addresses must not be frozen in code before this physical check.
+
+## 12. Local autonomy and command/event responsibility
+
+Android is a supervisor/operator and sensor/vision producer, not a motor-level controller. It sends bounded, versioned requests and timestamped observations. It does not write GPIO, PWM, direction pins or relay outputs directly.
+
+STM32 owns command validation, session/sequence/replay checks and lease expiry; the local command-to-action table and state transitions; deterministic motion control, encoder feedback and local current supervision; local E-STOP/relay permission, watchdog and fault latch; event confirmation, procedure execution, preemption and safe terminal state; and safe behavior when USB/Android disappears.
+
+The intended pipeline is:
+
+```text
+Android sensors / YOLO / operator
+  -> timestamp + sequence + validity
+  -> bounded priority scheduler
+  -> one USB TX owner / UsbRequest completion dispatcher
+  -> USB CDC / CZAR V1 framing, CRC and transaction ACK
+  -> STM32 parser + bounded ingress
+  -> ROBOT CONTROL LINK V1 validation / session / sequence / lease
+  -> local command/event table
+  -> deterministic STM32 state machine
+  -> motion controller / platform adapter / peripheral controller
+  -> local GPIO/PWM/relay/driver actions
+  -> feedback, status and timestamped telemetry
+```
+
+CZAR ACK means transport transaction receipt only. Application ACCEPTED means the local dispatcher accepted a request only. Neither proves physical motion or physical stop. Physical STOP completion must be based on local outputs and measured wheel state.
+
+When Android link is lost, STM32 does not wait for Android to decide what to do: command leases expire locally, traction command is invalidated, outputs transition to the locally defined safe state, peripheral leases expire, and the fault/stop state remains latched until the explicit local recovery/ARM procedure succeeds. No automatic re-arm or continuation from a stale command is allowed.
+
+The detailed policy table, service priority model and implementation stages are maintained in `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`.

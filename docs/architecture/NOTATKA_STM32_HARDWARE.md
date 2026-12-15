@@ -33,7 +33,7 @@ The MOSFET module is not an H-bridge. Confirm the module's actual output topolog
 | PB14 | GPIO output | L298N IN3 |
 | PB15 | GPIO output | L298N IN4 |
 | PC0 | GPIO output | MOSFET CH2, side brushes L+P |
-| PC1 | Unassigned | Spare GPIO |
+| PC1 | GPIO output | ESTOP_RELAY_EN, relay permit (default LOW) |
 | PC2 | GPIO output | MOSFET CH1, main brush |
 | PC6 | TIM8_CH1, AF3, PWM | MOSFET CH3, vacuum |
 | PB10 | I2C2_SCL | Shared I2C bus |
@@ -113,3 +113,16 @@ Preserve:
 The CubeMX file is a configuration source, not a place for application logic. Do not accept generated edits to `main.c`; platform initialization must be invoked through a dedicated platform/startup integration outside that file.
 
 No motor output is enabled merely because CubeMX generated peripheral initialization. Keep outputs in their safe OFF state until the physical commissioning sequence passes.
+
+
+## 7. E-STOP relay and INA226 I2C address additions
+
+The current CubeMX allocation uses PC1, previously spare, as `ESTOP_RELAY_EN`. LOW is the safe default and de-energizes the relay; HIGH requests permission only after a local ARM condition and safety interlocks are valid. PC1 must drive an external transistor/relay driver, not the coil directly. Add an external pull-down so reset/high-impedance states remain OFF.
+
+The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of the STM32. The relay's normally-open power contact interrupts the actuator power feed. Verify the exact contact insertion point against the N-MOSFET module topology, DC motor inrush/stall current and contact DC rating. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
+
+The existing hardware contract records the INA226 strap/address variants on I2C2 PB10/PB11:
+- A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
+- A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
+
+Planned mapping: INA226 #1 main-brush shunt at `0x41`, INA226 #2 reserve at `0x44`. Confirm which physical board has each strap and run an I2C scan before freezing the address constants. The second monitor remains unassigned as a measurement channel.

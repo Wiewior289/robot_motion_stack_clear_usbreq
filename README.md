@@ -68,3 +68,8 @@ Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or th
    payload-only golden vectors.
 
 See [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
+
+
+## Hardware safety and local autonomy
+
+Read [STM32 local autonomy and E-STOP](docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md) before connecting actuator power or adding Android command handling. Android sends bounded requests and timestamped observations; STM32 owns command policy, leases, local state machines, motion execution and safe behavior after link loss. The E-STOP relay output defaults OFF and is not a substitute for an independent physical E-STOP contact.

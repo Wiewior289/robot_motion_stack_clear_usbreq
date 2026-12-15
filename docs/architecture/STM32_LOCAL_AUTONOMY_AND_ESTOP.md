@@ -1,0 +1,200 @@
+# STM32 local autonomy, command policy and E-STOP
+
+Status: architecture contract for the test vacuum-robot platform. It defines responsibility and safety boundaries; timing values, relay wiring and actuator limits remain commissioning items.
+
+## 1. Ownership
+
+Android is not a motor controller. It is an operator/supervisor and a producer of timestamped sensor and vision observations. It may request a named motion preset or a bounded command with a lease. It must not directly control STM32 GPIO, PWM, bridge direction pins, MOSFET outputs or the E-STOP relay.
+
+STM32 is authoritative for physical behavior. It validates requests, owns command/session/sequence state, checks leases and interlocks, executes local state machines, closes the motion loop from local feedback and decides safe behavior without Android.
+
+## 2. Layered data path
+
+```text
+Android SensorManager / YOLO / operator
+  -> timestamp + sequence + validity metadata
+  -> bounded Android priority queues
+  -> one USB TX owner / UsbRequest completion dispatcher
+  -> USB CDC
+  -> CZAR V1 frame parser, CRC, session/sequence and transport ACK
+  -> bounded STM32 ingress and application decoder
+  -> ROBOT CONTROL LINK V1 dispatcher
+  -> local command/event policy table
+  -> RobotMotionController / vacuum-robot platform adapter
+  -> L298N / MOSFET peripheral backend / relay permit
+  -> encoder, current and output-state feedback
+  -> local status and timestamped telemetry back to Android
+```
+
+USB CDC owns byte transport only. CZAR V1 owns framing, integrity, transaction identity and transport-level ACK/retry. ROBOT CONTROL LINK V1 owns application message meaning and command policy inputs. RobotMotionController owns platform-independent motion state. The vacuum-robot adapter owns GPIO, PWM, encoder, current measurement and driver-specific behavior. STM32 local safety/event logic owns interlocks, event confirmation, latches, preemption and recovery. Android displays and requests; it does not own physical actuator state.
+
+## 3. Acknowledgements and timestamps
+
+Do not collapse these into one “success”:
+1. USB transfer completion: host/device transfer completed.
+2. CZAR ACK: matching transport transaction received.
+3. Application ACCEPTED/REJECTED: STM32 decoded and evaluated the application request.
+4. EXECUTING: local state machine began a defined procedure.
+5. COMPLETED: local completion criteria were observed.
+6. PHYSICALLY_STOPPED: local output disable plus measured wheel-speed/standstill criteria satisfied.
+
+Preserve Android sensor event timestamp separately from Android callback time and STM32 receive time. Do not compare timestamps across clock domains without an explicit synchronization/offset model. STM32 TIM2 is the local monotonic timebase; use wrap-safe unsigned elapsed-time arithmetic.
+
+## 4. Priority and queue policy
+
+| Priority | Class | Policy |
+|---|---|---|
+| P0 | Hardware E-STOP / local fault / STOP | Never queued behind telemetry; latch immediately; preempt procedures and motion |
+| P1 | Motion command, DISARM, peripheral OFF | Bounded control slot; stale requests rejected |
+| P2 | HEARTBEAT / lease renewal | Small bounded slot; cannot overwrite STOP |
+| P3 | IMU batches / vision observations | Bounded, age-checked; drop stale/oldest according to explicit policy |
+| P4 | Diagnostics / LCD / bulk telemetry | Best effort; must never delay control |
+
+An in-flight USB transfer cannot be preempted by an Android software queue. STOP must also be acted on locally by STM32 as soon as its valid frame is parsed. Hardware E-STOP is independent of USB.
+
+## 5. STM32 local command/event table
+
+| Input | Acceptance conditions | STM32-local action | Loss/failure behavior |
+|---|---|---|---|
+| HEARTBEAT | Valid session, increasing sequence, fresh receive timestamp | Refresh link watchdog only | Watchdog expiry locally invalidates remote motion authority |
+| MOTION_COMMAND | Valid session/sequence, allowed state, bounded lease, controller ready, local ARM and interlocks true | Store setpoint/target in local controller; execute at fixed control tick | Lease expiry, stale feedback, watchdog or interlock loss causes local safe stop and fault latch |
+| DRIVE_PRESET | Known preset ID, valid lease, state permits it | Resolve ID through local table; Android cannot supply raw GPIO/PWM | Unknown preset rejected; no output changes |
+| STOP / DISARM | Valid or locally asserted safety input; STOP path is not delayed by ordinary work | Latch stop, invalidate active motion lease, stop traction, disable peripherals as policy requires, de-energize relay permit | Remains latched until local recovery sequence |
+| PERIPHERAL_COMMAND | Known actuator ID, lease, interlock, range and local policy | Apply local output request; report readback state | Link loss/lease expiry/interlock loss requests OFF locally |
+| IMU_BATCH | Valid schema, timestamp/sequence, bounded size and age | Update local detector only; no direct actuator write | Stale or discontinuous batch discarded; local safety remains independent |
+| VISION_EVENT | Only after a complete versioned contract and freshness policy exist | Update local observation/event candidate; never direct motor output | Stale/lost camera data expires; no automatic unsafe action |
+| Local encoder/current fault | Local validity and threshold rules | Latch fault; invalidate motion authority; disable affected outputs | Recovery requires explicit local policy and valid feedback |
+| Physical E-STOP loop opens | Independent relay-coil circuit opens | Relay drops without MCU cooperation; firmware observes fault if a separate feedback input is later provided | No automatic re-energization after loop restoration |
+
+Unknown, stale, malformed or replayed events cannot cause output transitions. Event detection, confirmation and procedure execution are separate stages.
+
+## 6. Deterministic STM32 service model
+
+This is a priority model, not yet a verified scheduler implementation. Measure WCET and period on target.
+
+1. Hardware E-STOP path and immediate relay disable.
+2. Encoder capture ISR bookkeeping and fixed-rate motion-control tick.
+3. STOP latch, command lease, heartbeat watchdog and session validity.
+4. Event procedure engine and preemption.
+5. Peripheral output state and INA226 acquisition/processing.
+6. USB CDC parsing and application command decode.
+7. Diagnostic observer, LCD and telemetry.
+
+ISRs capture minimal state, timestamps and ring entries only. No blocking I2C, USB sends, printf, heap allocation or procedure execution in ISR context. Each periodic service needs a period, WCET budget, overrun counter, input-age limit and defined overrun response.
+
+Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wheel pulse capture timer.
+
+## 7. E-STOP relay allocation
+
+- MCU pin: PC1, `ESTOP_RELAY_EN`.
+- LOW: relay de-energized / actuator power permission removed.
+- HIGH: request relay energization only after local ARM and all safety interlocks are valid.
+- Reset/startup: PC1 is driven LOW before runtime services.
+- PC1 drives an external coil driver, never the coil directly; provide a hardware pull-down and coil suppression.
+- Physical button: normally-closed contact in series with relay coil supply, independent of MCU firmware.
+- Power contact: normally-open contact interrupts the actuator power feed. Verify placement against the N-MOSFET module topology and affected load paths.
+- Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.
+- No automatic re-arm after E-STOP, MCU reset, watchdog or link loss.
+
+This is a functional emergency power-permit design proposal, not a certified safety circuit. Relay DC contact rating must exceed measured motor startup/stall current and be suitable for DC interruption. A welded contact is not detected by current GPIO state.
+
+## 8. Hardware mapping
+
+| Pin | Role |
+|---|---|
+| PA0 / TIM5_CH1 | Left wheel optical encoder |
+| PA1 / TIM5_CH2 | Right wheel optical encoder |
+| PA8 / TIM1_CH1 | L298N ENA PWM |
+| PA7 / TIM3_CH2 | L298N ENB PWM |
+| PB12–PB15 | L298N IN1–IN4 |
+| PC0 | MOSFET CH2, side-brush pair |
+| PC1 | E-STOP relay permit output |
+| PC2 | MOSFET CH1, main brush |
+| PC6 / TIM8_CH1 | MOSFET CH3, vacuum PWM |
+| PB10 / PB11 | I2C2 SCL/SDA |
+| PA11 / PA12 | USB FS CDC |
+| TIM2 | 1 MHz 32-bit monotonic timebase |
+
+MOSFET CH4 is spare. It is not a battery disconnect. The N-MOSFET module is not an H-bridge. Confirm its actual switching topology before choosing relay contact insertion point.
+
+## 9. INA226 addresses and policy
+
+I2C2 is PB10/PB11 and currently configured at 100 kHz. The hardware contract records:
+- A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
+- A1=VS, A0=GND (A1 jumper): 7-bit address `0x44`.
+
+Planned assignment: INA226 #1 main-brush shunt at `0x41`; INA226 #2 reserve at `0x44`. Confirm actual board straps and I2C scan before freezing this mapping in code. The second device remains unassigned as a measurement channel.
+
+R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is supervisory and must include validity, age, filtering, startup blanking, persistence and latched overload policy. Keep independent branch protection.
+
+## 10. Implementation sequence and exit gates
+
+### Stage 0 — Contract and hardware reconciliation
+- Make this document and hardware contract agree with CubeMX and firmware.
+- Remove obsolete Core/Inc/Backup and Core/Src/Backup test snapshots.
+- Freeze logical peripheral channels: CH1 main brush, CH2 side-brush pair, CH3 vacuum, CH4 spare.
+- Assign PC1 to relay permit and document the independent NC E-STOP coil circuit.
+- Record INA226 strap/address mapping as planned; verify physically before code constants are frozen.
+- Preserve USB, I2C2, TIM2 and encoder allocations.
+
+Exit: one canonical map, no contradictory active pin map, relay remains default OFF.
+
+### Stage 1 — Safe outputs and relay integration
+- Verify PC1 LOW at reset/startup and external pull-down.
+- Verify relay driver polarity with motor power disconnected.
+- Verify NC E-STOP opens coil current independently of STM32.
+- Verify relay contact disconnects intended actuator supply path and can interrupt DC inrush/stall current.
+- Add separate contact feedback if the system must diagnose welded contacts.
+
+Exit: E-STOP chain tested with a current-limited, disconnected-load setup; no automatic re-arm.
+
+### Stage 2 — Platform adapter and feedback
+- Build wheel speed estimator from TIM5 captures with sample-age validity.
+- Calibrate pulses/revolution, wheel circumference and track width.
+- Connect differential kinematics, PI and L298N through platform ops.
+- Keep reusable controller independent of HAL and pin definitions.
+
+Exit: one wheel lifted/current limited, direction, coast, stop and feedback-age behavior measured.
+
+### Stage 3 — Controller integration and local autonomy
+- Instantiate RobotMotionController in firmware-owned static storage.
+- Add explicit local ARM/DISARM policy and gate relay permit.
+- Run fixed-rate motion tick with measured period/WCET.
+- Connect dispatcher readiness to actual adapter validity, not a constant.
+- Test command leases, heartbeat timeout, replay, STOP, E-STOP, reset and recovery.
+
+Exit: link loss stops locally; no stale command restart; STOP is proven by feedback.
+
+### Stage 4 — Peripherals and INA226
+- Implement CH1/CH2/CH3 physical backend.
+- Implement INA226 #1 acquisition and overload latch.
+- Keep INA226 #2 reserved until a measurement path is assigned.
+- Test readback and independent branch protection.
+
+Exit: enabled outputs have truthful readback, current/thermal limits and local lease behavior.
+
+### Stage 5 — Event procedure engine
+- Define event candidate, confirmation, classification, latch/rearm and action phases.
+- Map each event to a local procedure ID and explicit transition table.
+- Add bounded preemption, timeout, cancellation and safe terminal state.
+- Keep final action local to STM32.
+
+Exit: deterministic replay and injected communication-loss/STOP/fault tests.
+
+### Stage 6 — Android operator console and telemetry
+- Display transport ACK, application acceptance, execution and physical completion separately.
+- Expose valid/stale sensor and actuator feedback with timestamps.
+- Keep Android command production behind one scheduler and one USB TX owner.
+
+### Stage 7 — Vision integration
+- Complete VISION_EVENT contract, codec and golden vectors.
+- Define capture timestamp, coordinate frame, confidence, age and sequence loss.
+- Treat YOLO as an observation source, never as direct actuator authority.
+
+Exit: measured freshness under full IMU/control load; camera/Android loss is safe.
+
+## 11. Current implementation boundary
+
+The current commit adds PC1 to CubeMX pin configuration and GPIO initialization and introduces `robot_estop_relay.c/.h`. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware has not yet connected a physical local ARM source, complete platform adapter, contact feedback or runtime permit request. Therefore the relay remains OFF in the current running application.
+
+No physical relay, contact, motor or INA226 address test is claimed by this document.

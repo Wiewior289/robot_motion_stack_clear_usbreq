@@ -8,6 +8,7 @@ static TIM_TypeDef g_tim2_instance;
 TIM_HandleTypeDef htim2 = { &g_tim2_instance };
 static uint8_t g_fail_set_wheel = 0U;
 static uint8_t g_fail_start_zero = 0U;
+static uint8_t g_fail_coast = 0U;
 
 
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
@@ -54,6 +55,8 @@ RobotL298nStatus RobotL298nDrive_Coast(
 {
     if ((drive == NULL) || (drive->started == 0U))
         return ROBOT_L298N_BAD_STATE;
+    if (g_fail_coast != 0U)
+        return ROBOT_L298N_PWM_ERROR;
     if (wheel == ROBOT_L298N_WHEEL_LEFT)
         drive->left_command_permille = 0;
     else
@@ -452,6 +455,52 @@ static void test_l298n_output_failure_latches_fault_and_stops(void)
 }
 
 
+
+static void test_coast_failure_latches_fault_and_requests_stop(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_fail_set_wheel = 0U;
+    g_fail_start_zero = 0U;
+    g_fail_coast = 0U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(
+        &adapter) == 1U);
+
+    adapter.control.target_valid = 1U;
+    adapter.control.control_valid = 1U;
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 250;
+    g_tim2_instance.CNT = 1000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 1U);
+    assert(drive.left_command_permille == 250);
+
+    adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = -250;
+    g_fail_coast = 1U;
+    g_tim2_instance.CNT = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 0U);
+    g_fail_coast = 0U;
+}
+
 static void test_pwm_start_failure_latches_adapter_output_fault(void)
 {
     RobotWheelEncoder encoder;
@@ -556,6 +605,7 @@ int main(void)
     test_differential_targets_and_pi_are_feedback_gated();
     test_l298n_binding_and_nonblocking_reversal();
     test_l298n_output_failure_latches_fault_and_stops();
+    test_coast_failure_latches_fault_and_requests_stop();
     test_pwm_start_failure_latches_adapter_output_fault();
     test_stale_pi_duty_expires_to_l298n_coast();
     test_invalid_configuration_and_arguments();

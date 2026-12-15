@@ -557,3 +557,66 @@ PC13 is now allocated and generated, but local ARM behavior is still not impleme
 
 Next implementation stage remains the concrete STM32F405 vacuum-platform adapter (Stage 1 in `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md`). Before enabling any controller readiness or ARM path, close the adapter feedback contract: age-qualified wheel-speed estimates, stale/no-pulse semantics, differential kinematics, PI integration, L298N output sequencing and coherent platform feedback. The local PC13 ARM path belongs in the subsequent controller-integration stage and must remain a permission input, not a direct actuator/relay output.
 
+## 21. Stage 1 slice: HAL-independent wheel-speed estimator (2026-12-15)
+
+### Repository implementation
+
+Added:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_wheel_speed_estimator.h`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_speed_estimator.c`
+- `docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c`
+
+The estimator consumes a HAL-independent projection of one wheel's encoder snapshot. It uses
+the existing `RobotWheelEncoderMath_ComputeSpeedMmS()` primitive with one pulse per measured
+period, then applies age qualification using TIM2's 1 MHz timestamp domain.
+
+Statuses:
+- `NO_EDGE`: no edge since capture initialization.
+- `NO_PERIOD`: first edge received, no complete pulse interval yet.
+- `VALID`: fresh edge, nonzero period and known inferred direction.
+- `DIRECTION_UNKNOWN`: pulse magnitude available, but direction was passed as zero.
+- `STALE`: edge age exceeded the caller-supplied threshold; speed outputs are zero.
+- `INVALID`: capture inactive or no usable estimate.
+
+The estimator never reports physical STOP. No-edge/stale feedback must remain invalid for
+closed-loop control and stop-completion proof. Direction is not measured by the single-channel
+optical sensor; the future adapter must pass a sign only when the applied H-bridge direction is
+known to have remained stable throughout the measured pulse interval. During coast/reversal or
+an uncertain direction epoch, pass zero.
+
+Configuration requires caller-supplied counts/revolution, wheel circumference in micrometres,
+and maximum edge age. The 720 counts/revolution / 191640 um scale remains nominal hardware-note
+data; the 100000 us value in the host fixture is test-only. No production speed scale, freshness
+timeout, minimum pulse rate or stop threshold has been commissioned.
+
+### Verification
+
+Host test command is recorded in `tests/README.md`. The estimator source and test were compiled
+with `cc -std=c99 -Wall -Wextra -Werror -pedantic`; the recorded run output was:
+
+```
+ROBOT WHEEL SPEED ESTIMATOR tests: PASS
+```
+
+The test covers no-edge startup, first edge/no period, forward/reverse inferred sign, active
+pulse with unknown direction, stale rejection, age boundary across TIM2 uint32 wrap, invalid
+configuration/arguments and inactive capture.
+
+The CubeIDE project has recursive `Core` source entries and the repository build script discovers
+all `.c` files under `Core/Src`, so the new source is in the existing source-tree inclusion
+pattern. No CubeIDE rebuild of this new commit, ARM cross-build, firmware flash or physical
+encoder test has yet been performed.
+
+### Remaining Stage 1 work
+
+1. Build per-wheel estimator inputs from the atomic TIM5 snapshot.
+2. Define how the adapter proves direction stability across each pulse interval, especially
+   during coast and reversal.
+3. Select measured/commissioned geometry and freshness parameters; keep nominal values separate.
+4. Implement differential target generation, PI state, bounded control cadence and L298N output
+   sequencing with non-blocking coast/quiet/deadtime handling.
+5. Produce coherent feedback validity, interlocks, faults and measured stopped-state semantics.
+
+No adapter is instantiated, no PWM is started, no motion controller is integrated, and no traction
+output behavior changed in this slice.
+

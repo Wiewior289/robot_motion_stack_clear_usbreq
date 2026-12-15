@@ -250,4 +250,4 @@ The four-channel MOSFET actuator board is powered directly from the 4S1P battery
 
 Prototype wiring: module + receives STM32 USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; module S connects directly to STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 switches the coil. The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. STM32 and INA226 logic remain USB/always-on powered so post-relay VBUS can still be observed.
 
-No external transistor stage is used. Verify the marked + / - / S header and COM/NO/NC screw terminals during bench hookup. This closes the relay module interface decision for the prototype; load suitability and physical E-STOP operation remain commissioning checks.
+No external transistor stage is used. The module interface decision is closed for the prototype. At bench hookup, verify the marked + / - / S header and COM/NO/NC screw terminals, then test 3.3 V activation, NC interruption and the post-relay VBUS behavior. Load suitability remains a separate commissioning check.

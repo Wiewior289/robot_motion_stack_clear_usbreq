@@ -118,7 +118,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 | PA7 / TIM3_CH2 | L298N ENB PWM |
 | PB12–PB15 | L298N IN1–IN4 |
 | PC0 | MOSFET CH2, side-brush pair |
-| PC1 | E-STOP relay permit output |\n| PC13 | LOCAL_ARM_BTN, onboard USER KEY input, active HIGH |
+| PC1 | E-STOP relay permit output |
 | PC2 | MOSFET CH1, main brush |
 | PC6 / TIM8_CH1 | MOSFET CH3, vacuum PWM |
 | PC13 | LOCAL_ARM_BTN, onboard USER KEY input, active HIGH, pull-down |

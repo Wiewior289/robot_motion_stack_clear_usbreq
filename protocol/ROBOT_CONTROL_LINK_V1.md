@@ -1,9 +1,9 @@
 # ROBOT CONTROL LINK V1
 ## Kontrakt komunikacji Android / Exynos ↔ STM32
 
-**Status:** kontrakt aplikacyjny V1; zakres komunikatów i implementacji pozostaje częściowo weryfikowany  
+**Status:** kontrakt aplikacyjny V1; komunikaty sterujące są zdefiniowane, integracja wykonawcza pozostaje częściowa  
 **Warstwa transportowa:** CZAR V1  
-**Warstwa aplikacyjna:** ROBOT MOTION PAYLOAD V1 + komunikaty sterujące  
+**Warstwa aplikacyjna:** wspólny nagłówek ROBOT MOTION PAYLOAD V1 + komunikaty sterujące + PLATFORM TELEMETRY V1  
 **Interfejs:** USB CDC-ACM  
 **Węzły:** Android / Exynos oraz STM32F405
 
@@ -87,11 +87,13 @@ Wspólny nagłówek aplikacyjny pozostaje zgodny z ROBOT MOTION PAYLOAD V1.
 | 0x12 | PERIPHERAL_COMMAND | Android → STM32 | Żądanie stanu lokalnego aktuatora |
 | 0x13 | PERIPHERAL_STATUS | STM32 → Android | Wynik żądania i stan wyjścia |
 | 0x14 | DRIVE_PRESET | Android → STM32 | Żądanie lokalnego presetu ruchu |
-| 0x20 | VISION_EVENT | Android → STM32 | Obserwacja z systemu wizyjnego (kontrakt niekompletny; proposal) |
+| 0x15 | PLATFORM_TELEMETRY_REQUEST | Android → STM32 | Żądanie aktualnego snapshotu telemetrii |
+| 0x16 | PLATFORM_TELEMETRY | STM32 → Android | Skorelowana odpowiedź z telemetrią platformy |
+| 0x20 | VISION_EVENT | Android → STM32 | Rezerwacja/proposal; brak kompletnego kontraktu |
 
 Istniejące typy 0x01 i 0x02 pozostają bez zmian.
 
-Nowe typy otrzymują osobne definicje pól i semantyki. Nie zmieniają wspólnego nagłówka ani istniejących golden vectors. Typy 0x12, 0x13 i 0x14 mają opisane body i istniejące implementacje codeców; VISION_EVENT (0x20) pozostaje propozycją do czasu kompletnego body contract, codeców, golden vectors i ścieżki producent/odbiorca.
+Typy 0x03 oraz 0x10–0x14 mają definicje body w tym dokumencie i/lub istniejące kodeki. Typy 0x15/0x16 są zdefiniowane w [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md); ich kodeki, golden vectors i runtime pozostają do wykonania. Żaden z tych dodatków nie zmienia wspólnego nagłówka ani istniejących golden vectors. VISION_EVENT (0x20) pozostaje propozycją do czasu kompletnego body contract, codeców, golden vectors i ścieżki producent/odbiorca.
 
 ---
 
@@ -152,29 +154,27 @@ Command Producer i IMU Producer mogą działać niezależnie. Producenci nie wyk
 
 ### Stan bieżący transportu Android
 
-Dotychczasowy Android USB Probe korzystał z `UsbDeviceConnection.bulkTransfer()`. Aplikacja była asynchroniczna względem UI i producenta próbek, ponieważ operacje RX wykonywał osobny worker. Nie oznacza to jednak, że sam transfer był nieblokujący: wywołanie `bulkTransfer()` blokowało wątek workera do zakończenia transferu albo upływu timeoutu.
+Aktualna aplikacja USB Probe używa asynchronicznego `UsbRequest`, a nie dawnej ścieżki
+`bulkTransfer()`. Jeden TX Owner jest jedynym właścicielem zapisów OUT. Jeden USB
+Completion Dispatcher odbiera completion requestów IN i OUT przez `requestWait()`.
+RX Delivery Worker przekazuje odebrane porcje do parsera; nie wywołuje samodzielnie
+`requestWait()`. Bufor aktywnego requestu pozostaje własnością transferu do completion.
 
-W bazowej implementacji `bulkTransfer()` występowały dwa różne parametry:
+Aplikacja utrzymuje jeden oczekujący CZAR request/response. Scheduler P0/P1/P2 wybiera
+następny komunikat przed wysłaniem. STOP może wyprzedzić komunikaty oczekujące w kolejce,
+ale nie przerywa transferu USB już będącego w toku. Nie należy utożsamiać priorytetu
+kolejki z gwarantowanym czasem fizycznego zatrzymania.
 
-- `USB_TIMEOUT_MS = 2500`: timeout używany dla operacji USB TX.
-- `RX_TIMEOUT_MS = 1200`: timeout używany przez dotychczasową ścieżkę odbioru RX.
+Starsze pomiary `USB_TIMEOUT_MS` i `RX_TIMEOUT_MS` dotyczyły poprzedniej implementacji
+`bulkTransfer()`; nie są parametrami obecnej ścieżki `UsbRequest` ani wymaganiami
+protokołu. Aktualne budżety completion, odpowiedzi CZAR i ACK są osobnymi parametrami
+implementacji i wymagają pomiarów.
 
-Wartości te opisują aktualną implementację diagnostyczną, a nie wymagania protokołu ani docelowy budżet opóźnienia.
+### Kierunek rozwoju
 
-### Kierunek docelowej zmiany
-
-Planowana jest migracja transportu Android na asynchroniczne żądania `UsbRequest`. Projekt Android ma `minSdk = 24`; używana implementacja korzysta z wariantu `queue(ByteBuffer, int)`. To zmiana mechanizmu realizacji transferów, nie zmiana CZAR V1 ani semantyki komunikatów aplikacyjnych.
-
-- RX: Completion Dispatcher utrzymuje jedno żądanie IN, po jego zakończeniu kopiuje gotowe bajty do ograniczonej kolejki RX i ponownie kolejkuje request; RX Delivery Worker odbiera porcje z tej kolejki i przekazuje je do parsera.
-- TX: dedykowany właściciel pobiera wybrany przez scheduler komunikat i kolejkuje transfer OUT.
-- Na początek utrzymujemy pojedynczy aktywny request TX oraz pojedynczy request RX. Rozszerzenie liczby requestów wymaga osobnego pomiaru i uzasadnienia.
-- Bufor przekazany do aktywnego `UsbRequest` pozostaje własnością transferu do chwili jego zakończenia. Nie wolno go nadpisywać, odczytywać jako gotowych danych ani ponownie kolejkować przed completion.
-- `requestWait()` jest oczekiwaniem blokującym i działa wyłącznie w dedykowanym Completion Dispatcher, nigdy na UI, producerach ani w workerze dostarczającym dane do parsera.
-- `requestWait()` jest wspólnym punktem odbioru completion dla requestów IN i OUT danego `UsbDeviceConnection`; dlatego musi istnieć dokładnie jeden dispatcher completion, który rozpoznaje typ zakończonego requestu i przekazuje wynik do właściwej ścieżki.
-- Worker dostarczający dane RX do parsera nie wywołuje `requestWait()`; odbiera porcje bajtów z ograniczonej kolejki wypełnianej przez dispatcher.
-- Asynchroniczne kolejkowanie nie jest gwarancją deterministycznego czasu zakończenia transferu. Opóźnienia hosta, sterownika, kontrolera USB i urządzenia nadal wymagają pomiaru.
-
-Migracja ma zostać wykonana etapami: najpierw zastąpienie obecnego transportu w aplikacji IMU i pomiary, następnie dodanie kolejek sterujących, schedulera oraz komend STOP/MOTION i UI. Nie należy jednocześnie zmieniać protokołu i transportu, ponieważ utrudniłoby to izolowanie regresji.
+Dodawanie komend ruchu i telemetrii nie może tworzyć drugiego writera USB. Wszystkie
+komunikaty, w tym PLATFORM_TELEMETRY_REQUEST, przechodzą przez istniejący scheduler
+i TX Owner. Polling telemetrii jest P2 i nie może opóźniać STOP ani P1.
 
 ### STM32
 
@@ -375,6 +375,24 @@ Ponowne pojawienie się komunikacji nie może automatycznie wznowić poprzednieg
 
 ---
 
+## 9A. Local ARM and manual reset policy
+
+V1 has no Android ARM message and no remote path that can set the controller to ARMED.
+The current controller exposes a local `RobotMotionController_Arm()` API; the firmware
+application does not yet instantiate or call it.
+
+For the first physical motion stage, re-arming is a deliberate local operator action
+after a manual reset/rearm procedure. The exact physical control and GPIO are not allocated
+by this protocol document. A reset, USB reconnect, new CZAR session, HEARTBEAT or cleared
+event latch must not automatically resume motion or energize the drive. The controller
+must start in SAFE_STANDBY/DISARMED, require fresh local readiness/interlock checks, and
+accept a fresh motion command only after a separate successful local ARM action.
+
+A latched FAULT is not cleared by an Android command. The recovery/reset procedure and
+which fault classes may be reset without power cycling must be specified in the local
+controller/platform contract before implementation. No automatic re-arm is permitted
+after STOP, E-STOP, MCU reset, watchdog expiry, link loss or fault.
+
 ## 10. Obsługa STOP i potwierdzanie
 
 STOP jest komendą o priorytecie P0.
@@ -400,7 +418,7 @@ Brak odpowiedzi, niepoprawna odpowiedź lub niezgodność identyfikatora nie mog
 
 Dodatkowy limit potwierdzenia fizycznego przejścia do STOPPED może być określony jako osobny parametr.
 
-Fizyczny tor odcięcia jest poza protokołem CZAR i poza komunikatem MOTION_COMMAND. W aktualnej architekturze PC1 STM32 steruje wejściem MOSFET CH4, które przełącza cewkę przekaźnika; styk NO przekaźnika rozłącza baterię od MAINBOARD. Fizyczny przycisk E-STOP ma styk NC w szeregu z zasilaniem cewki i działa niezależnie od MCU.
+Fizyczny tor odcięcia jest poza protokołem CZAR i poza komunikatem MOTION_COMMAND. Aktualna architektura prototypu: moduł przekaźnika Songle SRD-05VDC-SL-C otrzymuje +5 V z domeny USB/STM32 przez fizyczny styk NC E-STOP; jego GND jest wspólną masą logiki, a PC1 STM32 steruje bezpośrednio wejściem S (3,3 V). Wbudowany tranzystor Q1 modułu steruje cewką. Styk NO przekaźnika rozłącza zasilanie baterii MAINBOARD. MOSFET CH4 nie uczestniczy w E-STOP. PC1 jest żądaniem zezwolenia, nie sprzężeniem zwrotnym położenia styku.
 
 STM32 realizuje lokalne zatrzymanie na podstawie własnych warunków, niezależnie od komunikacji z Android. Utrata USB/Android nie może utrzymywać ani przywracać zezwolenia wykonawczego.
 
@@ -453,8 +471,8 @@ Po zmianie SESSION_ID stare komendy i ich retransmisje nie mogą zostać wykonan
 STM32 nie oczekuje na Android w przypadku lokalnych zdarzeń wymagających reakcji.
 
 Do lokalnej oceny należą:
-- prąd silników z ADC;
-- prędkości kół z Hall;
+- prądy nadzorowane przez przypisane kanały INA226 (aktualnie brak aktywnej ścieżki akwizycji w firmware);
+- prędkości kół estymowane z jednokanałowych optycznych czujników impulsowych;
 - dane IMU;
 - aktualny stan ruchu;
 - błędy sterowników;
@@ -506,7 +524,8 @@ Istniejący 100 ms timeout ACK w STM32 dotyczy potwierdzenia wysłanej CZAR RESP
 ## 15. Zasady zgodności i wersjonowania
 
 - CZAR V1 pozostaje zamrożony.
-- ROBOT MOTION PAYLOAD V1 pozostaje zamrożony dla istniejących komunikatów.
+- Wspólny nagłówek ROBOT MOTION V1 oraz istniejące IMU_BATCH/MOTION_RESULT pozostają zamrożone.
+- Dodatkowe rodziny wiadomości V1 mają osobne kontrakty: ROBOT_CONTROL_LINK_V1.md oraz PLATFORM_TELEMETRY_V1.md.
 - Nowe komunikaty korzystają z istniejącego wspólnego nagłówka aplikacyjnego.
 - Nowe typy otrzymują własne definicje pól i golden vectors.
 - Java i C muszą używać identycznych offsetów, długości, endianowości i semantyki.
@@ -529,7 +548,8 @@ Aktualny stan repozytorium obejmuje:
 - bounded sample queue Android oraz rozdzielony collector/TX worker z dwoma buforami batchy N/N+1;
 - monotoniczne znaczniki czasu próbki od SensorEvent przez callback i kolejkę Android do completion USB IN oraz feedback STM32;
 - pomiary USB OUT completion, USB IN completion, RX queue residence i przekazania do parsera;
-- C i Java codecs dla MOTION_COMMAND, MOTION_STATUS i HEARTBEAT;
+- C i Java codecs dla MOTION_COMMAND, MOTION_STATUS, HEARTBEAT, DRIVE_PRESET, PERIPHERAL_COMMAND i PERIPHERAL_STATUS;
+- osobny kontrakt polled PLATFORM_TELEMETRY_REQUEST (0x15) / PLATFORM_TELEMETRY (0x16); kodeki, golden vectors i runtime pozostają do wykonania;
 - Android runtime response dispatch dla HEARTBEAT i MOTION_COMMAND: odpowiedź musi mieć typ MOTION_STATUS, dokładną długość 32 B oraz zgodne IN_REPLY_TO_MESSAGE_ID i COMMAND_ID; dla HEARTBEAT oczekiwany COMMAND_ID wynosi zero;
 - runtime HEARTBEAT producer w Android: osobny scheduler czasowy oferuje P1 do wspólnego RobotControlPriorityScheduler, a pojedynczy TX Owner nadaje go przez istniejącą transakcję CZAR; MESSAGE_ID i HEARTBEAT_COUNTER są przydzielane dopiero przy wysyłaniu;
 - HEARTBEAT producer pracuje niezależnie od IMU collector i częstotliwości analizy; oczekujące heartbeat są koaleskowane przez scheduler, nie tworzą nieograniczonej kolejki;
@@ -558,7 +578,7 @@ Golden vectors nowych komunikatów: `protocol/ROBOT_CONTROL_LINK_V1_GOLDEN_VECTO
 
 ## 17. Notatka techniczna: ustalenia transportowe Android USB
 
-### 17.1. Co zostało ustalone
+### 17.1. Obserwacje z dawnej implementacji bulkTransfer (nie opisują aktualnego transportu)
 
 1. Dotychczasowa aplikacja była asynchroniczna na poziomie architektury aplikacji: odbiór działał w osobnym workerze, więc UI i producent IMU nie musiały czekać na `bulkTransfer()`.
 2. Sama operacja `bulkTransfer()` pozostawała synchronicznym, blokującym wywołaniem wewnątrz workera RX.
@@ -566,8 +586,8 @@ Golden vectors nowych komunikatów: `protocol/ROBOT_CONTROL_LINK_V1_GOLDEN_VECTO
 4. Zmniejszenie `RX_TIMEOUT_MS` do 100 ms skróciło maksymalny czas pojedynczego oczekiwania RX, ale nie usunęło sporadycznych zatrzymań.
 5. W testowanej serii nie odnotowano utraty pakietów. Jednocześnie nadal pojawiały się sporadyczne zatrzymania co około 300–400 batchy. Przyczyna nie została zlokalizowana.
 6. Wcześniejsza częstość zatrzymań przy RX timeout 1200 ms wynosiła około jednego zdarzenia na 600–1000 batchy.
-7. Docelowy kierunek to `UsbRequest`, ponieważ pozwala jawnie kolejkować transfery asynchroniczne i oddzielić cykl życia requestu od wywołania blokującego `bulkTransfer()`. Nie zakładamy z góry, że samo przejście na `UsbRequest` usunie obserwowane zatrzymania.
-8. Następnym etapem jest przepisanie istniejącej aplikacji IMU i odtworzenie testów na nowym transporcie. Dopiero po stabilizacji RX/TX należy dobudować scheduler i ścieżkę sterowania ruchem.
+7. Migracja na `UsbRequest` została już wykonana w aktualnej aplikacji USB Probe. Obecna architektura i jej właściciele są opisani w sekcji 5 oraz README aplikacji.
+8. Historyczne obserwacje zachowano dla śledzenia pochodzenia problemu; nie są aktualnym opisem runtime.
 
 ### 17.2. Schemat logiczny docelowej architektury Android
 

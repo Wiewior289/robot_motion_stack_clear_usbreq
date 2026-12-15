@@ -192,7 +192,7 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
 5. The current peripheral backend rejects all actuator channels as unavailable.
 6. No INA226 acquisition/threshold path was found in the active firmware.
-7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
+7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
 9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
 
@@ -393,7 +393,7 @@ The detailed policy table, service priority model and implementation stages are 
 
 SUPERSEDED inventory assumption: the earlier unidentified Omron relay was replaced by the photographed Songle SRD-05VDC-SL-C relay module. Its printed DC ratings and inductive-load suitability require separate verification.
 
-The relay path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module. The active firmware still lacks the local ARM source, complete FB/interlock predicate, transistor-stage integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
+The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, transistor-stage integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
 
@@ -402,11 +402,11 @@ Android supplies bounded requests and timestamped observations only. STM32 makes
 
 The following documents were updated on this branch to carry the accepted hardware and ownership decisions consistently: `README.md`, `docs/PROJECT_STATE_AND_HANDOFF.md`, `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`, `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`, `docs/architecture/NOTATKA_STM32_HARDWARE.md`, `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md`, `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md`, `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md`, `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `protocol/ROBOT_CONTROL_LINK_V1.md`.
 
-The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 ESTOP_RELAY_EN to the external transistor stage in the USB-side +5 V relay-control path; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
+The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 ESTOP_RELAY_EN directly to relay-module S; onboard Q1 drives the coil; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
 
 Accepted INA226 assignment is `0x41` (A1=GND, A0=VS) main brush and `0x44` (A1=VS, A0=GND) vacuum. These logical assignments are accepted; physical strap confirmation and I2C scan remain commissioning checks.
 
-SUPERSEDED: E-STOP topology is no longer PC1 -> MOSFET CH4 -> bare relay coil. Current block-level path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> Songle relay module. The relay NO contact remains in series with the battery feed to MAINBOARD; STM32 remains USB-powered; physical NC E-STOP interrupts relay energization independently.
+SUPERSEDED: E-STOP topology is no longer PC1 -> MOSFET CH4 -> bare relay coil. Current prototype path is USB-side +5 V through physical NC E-STOP to module +, module - to common GND, and PC1 directly to S. The onboard Q1 drives the relay coil. The relay NO contact remains in series with the battery feed to MAINBOARD; STM32 remains USB-powered; physical NC E-STOP interrupts relay energization independently.
 
 Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
 
@@ -425,7 +425,7 @@ The intended topology is:
 
 ### Relay module identification
 
-A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected block-level topology is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module. MOSFET CH4 is not used. The independent physical NC E-STOP interruption requirement remains; detailed transistor/module wiring still requires verification. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected block-level topology is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. MOSFET CH4 is not used. The independent physical NC E-STOP interruption requirement remains; detailed transistor/module wiring still requires verification. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
 
 ### Lift, impact and vision anomaly policy
 
@@ -467,7 +467,7 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 - Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
 - Re-read the updated files after the first write batch and reconciled the old Omron/bare-coil statements in the README and canonical hardware/local-autonomy documents.
 - No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
-- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted block-level decision is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> relay module; CH4 is not used. Exact transistor pinout and switched node remain electrical verification items.
+- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted block-level decision is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. Exact transistor pinout and switched node remain electrical verification items.
 
 The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.
 ## 17. Corrected E-STOP relay-control topology (2026-12-15)

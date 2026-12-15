@@ -453,6 +453,8 @@ static void test_pwm_start_failure_latches_adapter_output_fault(void)
     assert(RobotStm32VacuumPlatformAdapter_StartDrive(
         &adapter) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 0U);
     g_fail_start_zero = 0U;

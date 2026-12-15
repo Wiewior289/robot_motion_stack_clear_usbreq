@@ -9,6 +9,7 @@
 #include "robot_differential_drive.h"
 #include "robot_l298n_drive.h"
 #include "robot_wheel_output_sequencer.h"
+#include "robot_motion_controller.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -136,6 +137,29 @@ uint8_t RobotStm32VacuumPlatformAdapter_GetOutputFault(
     const RobotStm32VacuumPlatformAdapter *adapter);
 
 /* Copy the last coherent pair of wheel estimates. */
+/*
+ * RobotMotionPlatformOps bridge. These callbacks are source-level adapters only:
+ * readiness/interlocks/stopped remain false until their physical contracts are
+ * implemented and commissioned. apply_body_velocity stores a target; the
+ * deterministic platform service must run feedback, PI and output steps.
+ */
+const RobotMotionPlatformOps *
+RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps(void);
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
+    void *context,
+    RobotMotionPlatformFeedback *out_feedback);
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_ApplyBodyVelocity(
+    void *context,
+    int32_t linear_velocity_mm_s,
+    int32_t angular_velocity_mrad_s);
+
+RobotMotionPlatformResult
+RobotStm32VacuumPlatformAdapter_RequestStop(void *context);
+
 uint8_t RobotStm32VacuumPlatformAdapter_GetFeedback(
     const RobotStm32VacuumPlatformAdapter *adapter,
     RobotStm32VacuumPlatformFeedback *out_feedback);

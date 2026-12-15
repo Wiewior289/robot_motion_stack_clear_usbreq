@@ -106,7 +106,7 @@ Obowiązuje następująca hierarchia:
 | P0 | STOP | MOTION_COMMAND / STOP |
 | P1 | Sterowanie | MOTION_COMMAND / SET_MOTION |
 | P1 | Żywotność łącza | HEARTBEAT |
-| P2 | Telemetria | IMU_BATCH, VISION_EVENT |
+| P2 | Telemetria | IMU_BATCH, PLATFORM_TELEMETRY_REQUEST; VISION_EVENT remains reserved/proposal |
 
 P0 ma pierwszeństwo przed wszystkimi oczekującymi komunikatami.
 
@@ -461,6 +461,7 @@ Po zmianie SESSION_ID stare komendy i ich retransmisje nie mogą zostać wykonan
 - Jest ograniczona pojemnościowo.
 - Nie blokuje kolejki sterującej.
 - Przy przeciążeniu może odrzucać najstarsze oczekujące IMU_BATCH na rzecz nowszych danych.
+- Oczekujące PLATFORM_TELEMETRY_REQUEST mogą być koaleskowane do najnowszego żądania; odpowiedź zawsze pozostaje skorelowana z wysłanym MESSAGE_ID.
 - Każde odrzucenie musi zwiększać odpowiedni licznik.
 - MESSAGE_ID i SAMPLE_SEQUENCE zachowują semantykę istniejącego V1, dzięki czemu utrata danych pozostaje wykrywalna.
 

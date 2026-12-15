@@ -116,7 +116,7 @@ Current CubeMX target:
 
 These existing assignments are reserved. Do not move or repurpose them as part of the platform pinout exercise.
 
-Logical output allocation is selected, while the MCU pin map remains provisional pending assembled-board wiring verification. The current candidate map is:
+Logical output allocation and MCU GPIO assignment below are accepted as the production logical map for this test platform. This status freezes signal ownership and pin selection in the project; it does not claim that connector-level wiring, electrical polarity, supply isolation or load behavior has been physically commissioned. The accepted map is:
 
 | MCU pin | Function |
 |---|---|
@@ -196,7 +196,7 @@ The following require the final schematic or physical measurements and must not 
 - battery chemistry, series count, voltage range and available fault current;
 - regulator topology, rails and current budgets;
 - exact connector pinout and cable colors;
-- final physical verification of the provisional STM32 GPIO and timer-channel map;
+- connector-level wiring and electrical verification of the accepted STM32 GPIO/timer-channel map;
 - encoder output type, voltage, pull-up and conditioning;
 - actual wheel track width and loaded rolling circumference;
 - motor no-load, nominal, startup and stall current;

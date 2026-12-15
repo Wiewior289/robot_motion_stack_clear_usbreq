@@ -46,7 +46,7 @@ Current hardware notes report:
 
 This gives approximately 751 pulses for 200 mm only as an uncalibrated geometric estimate. It is not a valid production target until rolling distance is measured on the assembled chassis under load. Wheel slip, tire compression, gearbox play and missed edges change the result.
 
-The present `.ioc` configures TIM5 CH1/CH2 as falling-edge input capture on PA0/PA1 with a 1 MHz timer counter. It does not currently start capture interrupts or consume pulse measurements in a speed estimator. The single-channel sensors do not independently measure wheel direction. The adapter may infer direction from the commanded H-bridge state, while encoder pulses provide magnitude only.
+The present `.ioc` configures TIM5 CH1/CH2 as falling-edge input capture on PA0/PA1 with a 1 MHz timer counter. It starts capture interrupts through `RobotWheelEncoder_Init()` during firmware initialization; it still does not feed an age-qualified wheel-speed estimator or closed-loop motion controller in the active runtime path. The single-channel sensors do not independently measure wheel direction. The adapter may infer direction from the commanded H-bridge state, while encoder pulses provide magnitude only.
 
 A 45-degree in-place turn cannot be converted into wheel pulse targets until wheel track width and effective rolling circumference have been measured. Do not derive a turn distance from a guessed chassis width.
 
@@ -109,11 +109,11 @@ An IMU peak is a candidate, not confirmation of a collision. A fault or STOP pre
 ## 8. Remaining implementation slices
 
 1. Add ARM/DISARM command semantics or a separate local hardware ARM input. The existing controller requires explicit arming; direction preset must not implicitly arm it.
-2. Start TIM5 input capture in interrupt mode, add pulse counting/period measurement and encoder age/validity.
+2. Extend the existing TIM5 input-capture interrupt path with pulse-count/period age validity and a wheel-speed estimator.
 3. Build the closed-loop differential-drive adapter on `RobotL298nDrive`, including speed control and direction reversal sequencing.
 4. Populate calibrated counts/mm, max speeds, turn rate and stop thresholds only after measurement.
 5. Connect controller to the firmware service schedule while keeping the platform unavailable until feedback and interlocks are commissioned.
-6. Add peripheral command/status messages and a separate per-channel manager with leases; do not map two side-brush commands to the single current PC0 output.
+6. The PERIPHERAL_COMMAND/PERIPHERAL_STATUS messages and manager already exist. Implement the physical CH1/CH2/CH3 backend and CH4 relay-coil switch under STM32-local lease/interlock policy; keep the two side-brush motors as one PC0/CH2 actuator.
 7. Add event sequence engine using explicit platform-specific policies; eight-sector XY classification is later and must have physical sign validation.
 
 
@@ -124,3 +124,10 @@ The STM32 firmware path now decodes PERIPHERAL_COMMAND in RobotMotionBench, runs
 The default bench backend deliberately reports all four actuators unavailable. Therefore commands return OUTPUT_STATE=UNKNOWN / REJECTED_BAD_STATE and no GPIO is toggled. This is intentional until main brush, left/right side brush and vacuum outputs have separate, verified MCU mappings and active polarities. The PC0 shared side-brush output is not treated as two independent channels.
 
 The bench uses provisional software limits of 5 seconds maximum ON lease and 1.5 seconds link-watchdog timeout. They are bench defaults, not commissioned safety values. Review and measure them before enabling any physical channel.
+
+
+## Hardware allocation update (2026-12-15)
+
+The accepted production logical map assigns MOSFET CH1 main brush (PC2), CH2 side-brush pair (PC0), CH3 vacuum PWM (PC6/TIM8_CH1), and CH4 E-STOP relay-coil switching commanded by PC1 `ESTOP_RELAY_EN`. CH4 is not a normal peripheral actuator. The relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB; a physical NC E-STOP contact interrupts coil supply independently.
+
+INA226 `0x41` (A1=GND, A0=VS) measures main-brush current. INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. These are accepted logical assignments; physical strap/I2C scan and acquisition-driver integration remain open.

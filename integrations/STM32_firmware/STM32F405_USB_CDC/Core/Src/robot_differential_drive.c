@@ -124,6 +124,25 @@ static int64_t proportional_correction(
     return (error * (int64_t)config->kp_q8) / 256LL;
 }
 
+static int64_t compute_integral_delta(
+    int64_t error,
+    uint16_t ki_q8,
+    uint32_t elapsed_us)
+{
+    const int64_t scale = 256000000LL;
+    int64_t weighted_error = error * (int64_t)ki_q8;
+    int64_t whole = weighted_error / scale;
+    int64_t remainder = weighted_error % scale;
+
+    /*
+     * Keep the exact truncation semantics of (error * ki * dt) / scale
+     * without forming the potentially overflowing three-factor product.
+     * With the public types and dt <= INT32_MAX, both terms fit int64_t.
+     */
+    return (whole * (int64_t)elapsed_us) +
+           ((remainder * (int64_t)elapsed_us) / scale);
+}
+
 static int64_t clamp_integral(int64_t integral, int64_t limit)
 {
     if (integral > limit)
@@ -242,9 +261,8 @@ uint8_t RobotDifferentialDrive_UpdateWheelPI(
     ff = feedforward_permille(
         config, target_magnitude(target_speed_mm_s));
     proportional = proportional_correction(config, error);
-    integral_delta =
-        (error * (int64_t)config->ki_q8 * (int64_t)elapsed_us) /
-        256000000LL;
+    integral_delta = compute_integral_delta(
+        error, config->ki_q8, elapsed_us);
 
     integral_limit = config->integral_limit_permille;
     candidate_integral = clamp_integral(

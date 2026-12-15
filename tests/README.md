@@ -211,7 +211,7 @@ encoder measurement is projected onto the target direction, output sign cannot r
 of PI overspeed correction, and the integral state can be seeded to track the active startup duty.
 
 \`\`\`sh
-cc -std=c99 -Wall -Wextra -Werror -pedantic \\
+cc -std=c99 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all \\
   -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \\
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \\
   docs/STM32_INTEGRATIONS/test_robot_differential_drive.c \\
@@ -254,3 +254,6 @@ would leave the bridge direction pins configured despite the wheel being inactiv
 The stop qualifier derives its required quiet interval as the maximum of the geometry/speed
 pulse interval and `min_coast_quiet_us`. Its host test checks the configured quiet floor immediately
 below and at the threshold; a value that is merely validated but not applied is a regression.
+
+
+The PI test is compiled with UndefinedBehaviorSanitizer and includes an extreme-but-valid public configuration to check that integral time scaling does not overflow signed 64-bit arithmetic before division.

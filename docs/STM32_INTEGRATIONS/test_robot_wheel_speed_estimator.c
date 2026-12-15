@@ -43,7 +43,7 @@ static void test_first_edge_has_no_period_yet(void)
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 1100U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_NO_PERIOD);
-    assert(estimate.edge_age_us == 100000U);
+    assert(estimate.edge_age_us == 100U);
 }
 
 static void test_valid_speed_and_inferred_sign(void)
@@ -65,7 +65,7 @@ static void test_valid_speed_and_inferred_sign(void)
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 1050000U, -1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_VALID);
-    assert(estimate.speed_magnitude_mm_s == 1U);
+    assert(estimate.speed_magnitude_mm_s == 13U);
     assert(estimate.signed_speed_mm_s == -13);
 }
 
@@ -114,7 +114,7 @@ static void test_age_boundary_and_uint32_wrap(void)
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 99950U, 1, &estimate) == 1U);
     assert(estimate.status == ROBOT_WHEEL_SPEED_VALID);
-    assert(estimate.edge_age_us == 100U);
+    assert(estimate.edge_age_us == 100000U);
 
     assert(RobotWheelSpeedEstimator_Estimate(
         &k_config, &input, 99951U, 1, &estimate) == 1U);

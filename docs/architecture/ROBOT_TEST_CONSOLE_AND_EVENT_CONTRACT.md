@@ -108,7 +108,7 @@ Display the physical actuators separately:
 - side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
 - vacuum (MOSFET CH3, STM32 PC6/TIM8_CH1).
 
-MOSFET-module CH4 is not an E-STOP actuator or operator control. STM32 PC1 `ESTOP_RELAY_EN` controls a dedicated external transistor stage in the USB-side +5 V relay-control path. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
+MOSFET-module CH4 is not an E-STOP actuator or operator control. STM32 PC1 `ESTOP_RELAY_EN` connects directly to relay-module S; the module contains its own NPN coil driver. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 
 Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is not assigned to E-STOP and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 
@@ -201,7 +201,7 @@ Use the existing P0 MOTION_COMMAND / STOP:
 
 STOP acceptance is not physical stop completion. Android must continue displaying STOPPING until STM32 reports the commissioned stopped condition or a fault. A transport ACK is not a motion acknowledgement, and a MOTION_STATUS ACCEPTED result is not proof that the wheels have stopped.
 
-Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted block-level power path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> Songle relay module; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact interrupts relay energization independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
+Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted block-level power path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact interrupts relay energization independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
 
 ### 5.3 HEARTBEAT and command lease
 

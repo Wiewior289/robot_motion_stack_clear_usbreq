@@ -120,3 +120,19 @@ validity, direction-epoch rejection and snapshot-read failure. The actual TIM5 c
 interrupt-masked snapshot implementation remain target-side code. The adapter currently has no
 wheel-target, PI, L298N/PWM or `RobotMotionPlatformOps` execution path and is not called by
 `RobotFirmwareApp_Service()`. It does not enable any motor output or claim a stopped state.
+
+## Differential targets and feedback-gated PI slice
+
+The adapter now accepts body-velocity targets and uses
+`RobotDifferentialDrive_ComputeWheelTargets()` to produce left/right wheel speed targets.
+It retains separate `RobotDifferentialDriveWheelState` instances and updates each PI controller
+only when both wheel estimates are valid and a nonzero elapsed interval is within the configured
+`max_update_interval_us`.
+
+The first valid feedback sample establishes the PI time origin; it does not generate a duty
+request. Invalid/stale/direction-ambiguous feedback resets both integrators and clears both duty
+requests. A wheel target sign change resets that wheel's integrator. The adapter exposes signed
+duty requests and a `control_valid` qualifier, but does not apply them to L298N/PWM. No startup
+open-loop kick or breakaway strategy is defined, so the PI path deliberately cannot initiate
+motion from invalid standstill feedback yet. All differential geometry, speed, PI gain, duty and
+update-interval values remain caller-supplied; tests use fixture values only.

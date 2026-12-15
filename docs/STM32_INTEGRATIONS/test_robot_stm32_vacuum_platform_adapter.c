@@ -14,8 +14,8 @@ RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
     if ((drive == NULL) || (drive->initialized == 0U))
         return ROBOT_L298N_BAD_STATE;
     drive->started = 1U;
-    drive->command[ROBOT_L298N_WHEEL_LEFT] = 0;
-    drive->command[ROBOT_L298N_WHEEL_RIGHT] = 0;
+    drive->left_command_permille = 0;
+    drive->right_command_permille = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -25,20 +25,23 @@ RobotL298nStatus RobotL298nDrive_SetWheel(
     int16_t command_permille)
 {
     int16_t previous;
+    int16_t *command;
     if ((drive == NULL) || (drive->started == 0U))
         return ROBOT_L298N_BAD_STATE;
     if (g_fail_set_wheel != 0U)
         return ROBOT_L298N_PWM_ERROR;
 
-    previous = drive->command[wheel];
+    command = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
+              &drive->left_command_permille : &drive->right_command_permille;
+    previous = *command;
     if ((previous != 0) && (command_permille != 0) &&
         (((previous < 0) != (command_permille < 0))))
     {
-        drive->command[wheel] = 0;
+        *command = 0;
         return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
     }
 
-    drive->command[wheel] = command_permille;
+    *command = command_permille;
     return ROBOT_L298N_OK;
 }
 
@@ -48,7 +51,10 @@ RobotL298nStatus RobotL298nDrive_Coast(
 {
     if ((drive == NULL) || (drive->started == 0U))
         return ROBOT_L298N_BAD_STATE;
-    drive->command[wheel] = 0;
+    if (wheel == ROBOT_L298N_WHEEL_LEFT)
+        drive->left_command_permille = 0;
+    else
+        drive->right_command_permille = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -56,8 +62,8 @@ RobotL298nStatus RobotL298nDrive_Stop(RobotL298nDrive *drive)
 {
     if ((drive == NULL) || (drive->started == 0U))
         return ROBOT_L298N_BAD_STATE;
-    drive->command[ROBOT_L298N_WHEEL_LEFT] = 0;
-    drive->command[ROBOT_L298N_WHEEL_RIGHT] = 0;
+    drive->left_command_permille = 0;
+    drive->right_command_permille = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -351,8 +357,8 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     g_tim2_instance.CNT = 1000U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == 250);
-    assert(drive.command[ROBOT_L298N_WHEEL_RIGHT] == 250);
+    assert(drive.left_command_permille == 250);
+    assert(drive.right_command_permille == 250);
 
     /* A left reversal coasts first; right wheel may keep its current sign. */
     adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = -300;

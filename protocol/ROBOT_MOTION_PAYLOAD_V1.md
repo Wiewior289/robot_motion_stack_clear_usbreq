@@ -1,10 +1,11 @@
 # ROBOT MOTION application payload V1
 
-Status: FROZEN APPLICATION CONTRACT V1
+Status: FROZEN V1 COMMON HEADER AND CORE MESSAGES; ADDITIVE V1 MESSAGE FAMILIES ARE DEFINED IN COMPANION CONTRACTS.
 
-Canonical source for application messages exchanged by Android and the motion controller.
-This contract is independent of USB, CDC-ACM, CZAR framing, Android classes, STM32 HAL,
-compiler structure packing and any specific transport.
+Canonical source for the common application header and the original IMU_BATCH / MOTION_RESULT
+core messages. The complete application message registry is shared with the companion
+control-link and platform-telemetry contracts. This contract is independent of USB, CDC-ACM,
+CZAR framing, Android classes, STM32 HAL, compiler structure packing and any specific transport.
 
 ## 1. Layer boundary
 

@@ -6,11 +6,13 @@ on:
       - main
       - feature/lcd2004-observer-v1
       - feature/modular-motion-controller-v1
+      - work/repository-contract-audit-2026-12-15
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"
       - "tests/test_lcd2004_static.py"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c"
       - ".github/workflows/stm32-firmware-build.yml"
   pull_request:
     paths:
@@ -48,6 +50,15 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c \
             -o "$RUNNER_TEMP/test_robot_wheel_speed_estimator"
           "$RUNNER_TEMP/test_robot_wheel_speed_estimator"
+
+      - name: Wheel direction tracker host tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c \
+            docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c \
+            -o "$RUNNER_TEMP/test_robot_wheel_direction_tracker"
+          "$RUNNER_TEMP/test_robot_wheel_direction_tracker"
 
       - name: Compile and link STM32F405 firmware
         env:

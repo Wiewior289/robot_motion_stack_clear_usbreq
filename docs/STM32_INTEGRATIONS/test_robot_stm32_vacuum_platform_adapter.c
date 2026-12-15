@@ -427,6 +427,11 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     g_tim2_instance.CNT = 52000U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+
+    g_tim2_instance.CNT = 52001U;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+        &adapter) == 1U);
     assert(drive.left_command_permille == -300);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == -1);
 

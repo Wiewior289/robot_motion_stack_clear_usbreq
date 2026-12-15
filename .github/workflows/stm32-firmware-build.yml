@@ -58,7 +58,6 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -pedantic \
             -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c \
-            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \
             docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c \
             -o "$RUNNER_TEMP/test_robot_wheel_direction_tracker"
           "$RUNNER_TEMP/test_robot_wheel_direction_tracker"
@@ -71,6 +70,7 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_encoder_math.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_speed_estimator.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
             docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
             -o "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"

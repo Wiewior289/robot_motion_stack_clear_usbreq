@@ -66,7 +66,9 @@ typedef struct
 /*
  * Binds the already-running TIM5 capture owner and caller-supplied,
  * commissioned wheel estimator configuration. This function does not
- * initialize PWM, touch the L298N, or enable any actuator output.
+ * initialize PWM, touch the L298N, or enable any actuator output. The caller
+ * must zero-initialize the adapter object and call Init only once; re-init is
+ * rejected so an attached/started drive cannot be orphaned.
  */
 uint8_t RobotStm32VacuumPlatformAdapter_Init(
     RobotStm32VacuumPlatformAdapter *adapter,

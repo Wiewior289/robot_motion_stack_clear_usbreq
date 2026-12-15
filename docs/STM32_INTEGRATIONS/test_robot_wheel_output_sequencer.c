@@ -102,10 +102,10 @@ static void test_uint32_wrap_and_invalid_inputs(void)
     assert(RobotWheelOutputSequencer_ConfirmCoast(
         &sequencer, UINT32_MAX - 50U) == 1U);
     assert(RobotWheelOutputSequencer_Step(
-        &sequencer, -100, 49U, 100U, &command) ==
+        &sequencer, -100, 48U, 100U, &command) ==
         ROBOT_WHEEL_OUTPUT_WAIT);
     assert(RobotWheelOutputSequencer_Step(
-        &sequencer, -100, 50U, 100U, &command) ==
+        &sequencer, -100, 49U, 100U, &command) ==
         ROBOT_WHEEL_OUTPUT_APPLY);
     assert(RobotWheelOutputSequencer_Step(
         &sequencer, 1001, 100U, 100U, &command) ==

@@ -57,19 +57,19 @@ Android SensorEvent timestamps, Android callback timestamps and Android send tim
 the Android elapsed-realtime time base. STM32 TIM2 is an independent 1 MHz local clock.
 Retain both domains. Never subtract Android timestamps from STM32 timer readings.
 
-## First integration profile
+## Existing verified diagnostic integration profile
 
 - Three Android streams: uncalibrated accelerometer, uncalibrated gyroscope and game rotation
   vector.
 - Initial batch window target: 20 ms; the current Android USB probe implementation uses 25 ms (`BATCH_WINDOW_NS`). This is a runtime tuning parameter, not a payload field. See [ANDROID_USB_CDC_QUEUE_LATENCY.md](ANDROID_USB_CDC_QUEUE_LATENCY.md).
 - One outstanding CZAR request at a time for the first USB bench.
 - STM32 synthetic detector: IMPACT -> one LED pulse; LIFT_Z -> two LED pulses; NONE -> no LED.
-- No motor outputs, safety functions, vision or YOLO in this integration.
+- This diagnostic path does not execute motor outputs, physical safety functions, vision or YOLO. A separate, unfinished control path uses ROBOT CONTROL LINK messages.\n\n## Planned traction telemetry path\n\nAndroid USB Probe manual-control tab -> P2 PLATFORM_TELEMETRY_REQUEST (0x15) -> CZAR V1 -> STM32 telemetry snapshot -> PLATFORM_TELEMETRY (0x16) -> CZAR V1 -> Android telemetry view. The wire contract exists in `protocol/PLATFORM_TELEMETRY_V1.md`; codecs, snapshot producer, runtime routing and UI remain unimplemented. The poll shares the existing single TX Owner and cannot bypass P0/P1 scheduling.
 
 ## Contract references
 
 - Transport: protocol/CZAR_V1.md
-- Application bytes: protocol/ROBOT_MOTION_PAYLOAD_V1.md
+- Common header and core application bytes: protocol/ROBOT_MOTION_PAYLOAD_V1.md\n- Control plane: protocol/ROBOT_CONTROL_LINK_V1.md\n- Platform telemetry: protocol/PLATFORM_TELEMETRY_V1.md
 - Application fixtures: protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md
 - STM32 implementation brief: docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md
 

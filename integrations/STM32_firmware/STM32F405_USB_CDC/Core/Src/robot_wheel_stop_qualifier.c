@@ -106,7 +106,7 @@ RobotWheelStopQualifierStatus RobotWheelStopQualifier_Update(
     }
 
     if ((coast_age_us >= qualifier->required_no_pulse_us) &&
-        (coast_age_us >= qualifier->required_no_pulse_us))
+        (pulse_age_us >= qualifier->required_no_pulse_us))
         qualifier->status = ROBOT_WHEEL_STOP_QUIET;
     else
         qualifier->status = ROBOT_WHEEL_STOP_NOT_QUIET;

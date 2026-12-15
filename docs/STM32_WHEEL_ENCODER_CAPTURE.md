@@ -132,10 +132,10 @@ only when both wheel estimates are valid and a nonzero elapsed interval is withi
 The first valid feedback sample establishes the PI time origin; it does not generate a duty
 request. Invalid/stale/direction-ambiguous feedback resets both integrators and clears both duty
 requests. A wheel target sign change resets that wheel's integrator. The adapter exposes signed
-duty requests and a `control_valid` qualifier, but does not apply them to L298N/PWM. No startup
-open-loop kick or breakaway strategy is defined, so the PI path deliberately cannot initiate
-motion from invalid standstill feedback yet. All differential geometry, speed, PI gain, duty and
-update-interval values remain caller-supplied; tests use fixture values only.
+duty requests and a `control_valid` qualifier, but does not apply them to L298N/PWM. The startup policy is now defined by docs/STM32_WHEEL_STARTUP_ACQUISITION.md; the portable
+per-wheel helper exists, but adapter integration and bumpless PI handoff remain pending. All
+differential geometry, speed, PI gain, startup duty/timeouts and update-interval values remain
+caller-supplied; tests use fixture values only.
 
 ## Non-blocking wheel-output reversal sequencer
 
@@ -171,8 +171,8 @@ the deadtime again. Other driver errors latch the adapter output fault and reque
 The adapter samples TIM2 after each successful output operation for the direction epoch
 timestamp. It never waits in a delay loop; repeated calls advance the per-wheel sequencers.
 This is source-level integration only. The adapter is still not instantiated in
-`RobotFirmwareApp_Service()`, no startup/breakaway policy exists for acquiring the first valid
-encoder feedback from standstill, and no production deadtime or PI parameters are selected.
+`RobotFirmwareApp_Service()`, the startup helper is not yet integrated into the adapter, and no production deadtime, startup
+duty/timeouts or PI parameters are selected.
 The deadtime does not prove physical zero speed.
 
 ## Control-output freshness and invalid-feedback coast

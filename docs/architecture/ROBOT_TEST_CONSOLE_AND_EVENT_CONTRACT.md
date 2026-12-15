@@ -353,7 +353,7 @@ New application message types or incompatible field changes require their own pr
 
 ## 8. Accepted hardware ownership update (2026-12-15)
 
-The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> external transistor stage in the USB-side +5 V relay-control path; PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. MOSFET-module CH4 is not used for E-STOP or exposed as an actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
+The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> relay-module S directly (onboard Q1 drives the coil); PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. MOSFET-module CH4 is not used for E-STOP or exposed as an actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
 
 STM32 makes every final actuator acceptance decision using local FB, interlocks, local ARM, command/session freshness, lease and fault state. Android submits bounded requests and timestamped observations only. The relay's NO contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil power independently of MCU. The selected relay hardware is the Songle SRD-05VDC-SL-C module. Its onboard driver is controlled directly by PC1 on S; its DC/inductive-load suitability for the actual MAINBOARD feed remains a commissioning check.
 ## 9. Event confirmation and post-relay voltage feedback update (2026-12-15)

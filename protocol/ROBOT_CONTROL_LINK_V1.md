@@ -16,7 +16,7 @@ Komunikacja ma realizować dwa niezależne strumienie funkcjonalne:
 1. **Sterowanie ruchem:** komendy ruchu, zmiany kierunku, zatrzymanie i potwierdzanie przyjęcia komend.
 2. **Telemetria:** IMU_BATCH, wyniki analizy i diagnostyka.
 
-Oba strumienie korzystają z tego samego transportu USB CDC, ale mają oddzielne kolejki logiczne i priorytety.
+Oba strumienie korzystają z tego samego transportu USB CDC, ale mają oddzielne kolejki logiczne i priorytety. PLATFORM_TELEMETRY_REQUEST/PLATFORM_TELEMETRY jest polled request/response, P2; nie definiuje niezależnego asynchronicznego push.
 
 ### Android / Exynos
 
@@ -35,8 +35,8 @@ Android nie realizuje bezpośrednio regulacji PWM, komutacji silników ani lokal
 
 Odpowiada za:
 - sterowanie silnikami i wyjściami PWM;
-- pomiar prędkości kół z enkoderów Hall;
-- pomiar prądów silników przez ADC;
+- estymacja prędkości kół z jednokanałowych optycznych czujników impulsowych (kierunek jest wnioskowany z komendy H-bridge, nie mierzony kwadraturowo);
+- nadzór prądowy przez przypisane INA226: main brush i vacuum; brak przypisanego kanału prądu trakcji;
 - lokalną ocenę danych IMU;
 - kontrolę aktualnego stanu ruchu;
 - kontrolowane przejścia między kierunkami i trybami ruchu;
@@ -93,7 +93,7 @@ Wspólny nagłówek aplikacyjny pozostaje zgodny z ROBOT MOTION PAYLOAD V1.
 
 Istniejące typy 0x01 i 0x02 pozostają bez zmian.
 
-Typy 0x03 oraz 0x10–0x14 mają definicje body w tym dokumencie i/lub istniejące kodeki. Typy 0x15/0x16 są zdefiniowane w [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md); ich kodeki, golden vectors i runtime pozostają do wykonania. Żaden z tych dodatków nie zmienia wspólnego nagłówka ani istniejących golden vectors. VISION_EVENT (0x20) pozostaje propozycją do czasu kompletnego body contract, codeców, golden vectors i ścieżki producent/odbiorca.
+Typy 0x03 oraz 0x10–0x14 mają definicje body w tym dokumencie i/lub istniejące kodeki. Typy 0x15/0x16 są zdefiniowane w [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md), a ich literalne golden vectors znajdują się w [PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md](PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md); kodeki i runtime pozostają do wykonania. Żaden z tych dodatków nie zmienia wspólnego nagłówka ani istniejących golden vectors. VISION_EVENT (0x20) pozostaje propozycją do czasu kompletnego body contract, codeców, golden vectors i ścieżki producent/odbiorca.
 
 ---
 
@@ -549,7 +549,7 @@ Aktualny stan repozytorium obejmuje:
 - monotoniczne znaczniki czasu próbki od SensorEvent przez callback i kolejkę Android do completion USB IN oraz feedback STM32;
 - pomiary USB OUT completion, USB IN completion, RX queue residence i przekazania do parsera;
 - C i Java codecs dla MOTION_COMMAND, MOTION_STATUS, HEARTBEAT, DRIVE_PRESET, PERIPHERAL_COMMAND i PERIPHERAL_STATUS;
-- osobny kontrakt polled PLATFORM_TELEMETRY_REQUEST (0x15) / PLATFORM_TELEMETRY (0x16); kodeki, golden vectors i runtime pozostają do wykonania;
+- osobny kontrakt polled PLATFORM_TELEMETRY_REQUEST (0x15) / PLATFORM_TELEMETRY (0x16) oraz literalne golden vectors; C/Java codecs i runtime pozostają do wykonania;
 - Android runtime response dispatch dla HEARTBEAT i MOTION_COMMAND: odpowiedź musi mieć typ MOTION_STATUS, dokładną długość 32 B oraz zgodne IN_REPLY_TO_MESSAGE_ID i COMMAND_ID; dla HEARTBEAT oczekiwany COMMAND_ID wynosi zero;
 - runtime HEARTBEAT producer w Android: osobny scheduler czasowy oferuje P1 do wspólnego RobotControlPriorityScheduler, a pojedynczy TX Owner nadaje go przez istniejącą transakcję CZAR; MESSAGE_ID i HEARTBEAT_COUNTER są przydzielane dopiero przy wysyłaniu;
 - HEARTBEAT producer pracuje niezależnie od IMU collector i częstotliwości analizy; oczekujące heartbeat są koaleskowane przez scheduler, nie tworzą nieograniczonej kolejki;
@@ -839,7 +839,7 @@ RESULT: 1 ACCEPTED, 2 REJECTED_BAD_STATE, 3 REJECTED_RANGE, 4 REJECTED_EXPIRED, 
 
 Android jest źródłem ograniczonych żądań, obserwacji i interfejsem operatora. Nie jest właścicielem GPIO, PWM, wyjść MOSFET, przekaźnika E-STOP ani fizycznej decyzji o dopuszczeniu napędu. STM32 podejmuje decyzję ACCEPTED/REJECTED na podstawie lokalnego feedbacku (FB), aktualności i wiarygodności danych, interlocków, lokalnego ARM, stanu maszyny, command lease, watchdogów i aktywnych faultów. Każda komenda wykonawcza musi przejść lokalną walidację; Android nie może ominąć ani wyłączyć interlocków.
 
-E-STOP power path: STM32 PC1 `ESTOP_RELAY_EN` -> MOSFET-module CH4 -> relay coil. Relay NO power contact is in series with the battery feed to MAINBOARD. STM32 remains powered from Android USB while MAINBOARD battery feed is open. The physical NC E-STOP contact is in series with relay-coil supply and interrupts it independently of MCU/Android. No automatic re-arm after STOP, E-STOP, reset, watchdog, link loss or fault. Contact feedback and welded-contact detection are not yet implemented.
+E-STOP power path (accepted prototype): relay-module + receives STM32 USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; PC1 `ESTOP_RELAY_EN` connects directly to module S (3.3 V); onboard Q1 drives the coil. Relay NO power contact is in series with the battery feed to MAINBOARD. MOSFET-module CH4 is unused. STM32 remains powered from Android USB while MAINBOARD battery feed is open. PC1 is a permit command, not contact feedback. Contact feedback and welded-contact detection are not yet implemented. No automatic re-arm after STOP, E-STOP, reset, watchdog, link loss or fault.
 
 The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not part of this protocol contract. Do not infer a DC rating from the AC marking. Verify the manufacturer rating for the actual battery voltage and measured inrush/stall current in the hardware commissioning record.
 

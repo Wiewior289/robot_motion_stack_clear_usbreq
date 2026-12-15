@@ -30,6 +30,10 @@ static uint8_t compute_required_interval(
                   (uint64_t)config->max_qualified_speed_mm_s;
     interval = (numerator + denominator - 1ULL) / denominator;
 
+    /* The configured physical quiet floor is independent of pulse geometry. */
+    if (interval < (uint64_t)config->min_coast_quiet_us)
+        interval = config->min_coast_quiet_us;
+
     if ((interval == 0ULL) || (interval > (uint64_t)INT32_MAX))
         return 0U;
 

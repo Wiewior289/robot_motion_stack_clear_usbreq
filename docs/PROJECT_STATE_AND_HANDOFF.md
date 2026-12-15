@@ -1202,3 +1202,18 @@ electrical noise immunity on the assembled platform, measured deadtime, stop thr
 or hardware commissioning. Startup duty, acquisition timeouts, reversal deadtime, motor
 speed limits and PI parameters remain caller-supplied. Readiness, interlocks, ARM,
 physical stopped-state and motor enable remain fail-closed.
+
+
+### Stop-qualifier floor correction after CI failure (2026-12-15)
+
+The first integration-test run on commit 862d87b failed at the existing reversal test's
+50 ms boundary. Inspection found a real pre-existing contract defect in
+`RobotWheelStopQualifier`: `min_coast_quiet_us` was validated but not included in the
+computed required interval. The helper used only the geometry/speed-derived pulse interval,
+which could authorize a reversal earlier than the configured minimum quiet duration.
+
+The implementation now computes the required interval as the maximum of the geometry/speed
+pulse interval and `min_coast_quiet_us`. The host test asserts the interval equals the configured
+50 ms floor and checks immediately-before/at-threshold behavior. The updated CI run must
+confirm the fix and all subsequent target-build steps before HOST_TESTED / TARGET_BUILD_PASS
+is recorded.

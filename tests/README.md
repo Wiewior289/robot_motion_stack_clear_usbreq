@@ -249,3 +249,8 @@ The adapter service fixture also covers cancellation after direction preparation
 nonzero PWM. A zero target at this point must issue COAST, clear the driver's prepared-direction
 token and cancel the pending startup baseline; merely returning HOLD from the output sequencer
 would leave the bridge direction pins configured despite the wheel being inactive.
+
+
+The stop qualifier derives its required quiet interval as the maximum of the geometry/speed
+pulse interval and `min_coast_quiet_us`. Its host test checks the configured quiet floor immediately
+below and at the threshold; a value that is merely validated but not applied is a regression.

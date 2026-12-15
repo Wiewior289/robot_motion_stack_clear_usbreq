@@ -29,7 +29,7 @@ static void test_requires_coast_and_no_pulse_window(void)
 
     assert(RobotWheelStopQualifier_BeginCoast(
         &qualifier, &config, &snapshot, ROBOT_WHEEL_ENCODER_LEFT) == 1U);
-    assert(qualifier.required_no_pulse_us == 26617U);
+    assert(qualifier.required_no_pulse_us == 50000U);
     assert(RobotWheelStopQualifier_Update(
         &qualifier, &snapshot, ROBOT_WHEEL_ENCODER_LEFT) ==
         ROBOT_WHEEL_STOP_NOT_QUIET);
@@ -68,6 +68,12 @@ static void test_any_new_pulse_restarts_quiet_window(void)
         ROBOT_WHEEL_STOP_NOT_QUIET);
 
     snapshot.snapshot_timestamp_us = 146616U;
+    assert(RobotWheelStopQualifier_Update(
+        &qualifier, &snapshot, ROBOT_WHEEL_ENCODER_RIGHT) ==
+        ROBOT_WHEEL_STOP_NOT_QUIET);
+
+    /* The configured minimum quiet duration is a real lower bound. */
+    snapshot.snapshot_timestamp_us = 169999U;
     assert(RobotWheelStopQualifier_Update(
         &qualifier, &snapshot, ROBOT_WHEEL_ENCODER_RIGHT) ==
         ROBOT_WHEEL_STOP_NOT_QUIET);

@@ -69,3 +69,17 @@ This driver token is a software ordering interlock, not hardware deadtime, motor
 current protection, a physical zero-speed detector or a safety-rated disconnect.
 Physical polarity, coast/brake behavior, current and thermal limits still require
 bench validation on the actual hardware.
+
+
+## Coast quiet qualification
+
+The stop qualifier requires both (1) elapsed time since the confirmed COAST transition and
+(2) elapsed time since the last observed encoder pulse to reach the configured required
+interval. That interval is the maximum of the caller-configured `min_coast_quiet_us` floor
+and the geometry/speed-derived pulse interval:
+
+`ceil(wheel_circumference_um * 1000 / (counts_per_revolution * max_qualified_speed_mm_s))`.
+
+This floor is enforced by `RobotWheelStopQualifier`; it is not merely validated metadata.
+A pulse observed during the quiet window restarts the pulse-age requirement. This remains
+a software motion qualifier, not a sensor-backed proof of absolute physical zero speed.

@@ -191,3 +191,13 @@ confirmed from the corresponding workflow run. Startup duty, first-edge/period t
 reversal deadtime, speed limits and PI gains remain caller-supplied and uncommissioned.
 Firmware runtime motion is not connected; readiness, interlocks, ARM, physical stopped-state
 and motor enable remain fail-closed.
+
+
+## Reversal quiet-time lower bound
+
+For an output reversal, the stop qualifier's required no-pulse interval is
+`max(min_coast_quiet_us, ceil(circumference_um * 1000 / (counts_per_revolution * max_qualified_speed_mm_s)))`.
+Both elapsed time since COAST and elapsed time since the most recent pulse must reach this
+interval. Any new pulse restarts the latter. The configured minimum quiet duration is a real
+lower bound, not a validation-only parameter. This is still a software qualifier, not proof
+that the physical rotor has zero speed.

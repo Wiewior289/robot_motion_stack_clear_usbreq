@@ -236,3 +236,22 @@ These are documentation-level hardware observations and design intent only. No r
 PC1 remains ESTOP_RELAY_EN, but it no longer controls MOSFET-module CH4. The actuator MOSFET board is powered directly from the 4S1P pack; CH4 cannot be used as an independent relay-control supply and is removed from the E-STOP path. PC1's 3.3 V output connects directly to the module S input. The module's onboard NPN Q1 (J3Y) drives its coil; R1 marking 151 is 150 ohm and D1 is the flyback diode. Module + is powered from USB-side +5 V through the physical NC E-STOP; module - connects to common logic GND. A physical NC E-STOP contact interrupts relay energization independently of MCU firmware. The relay NO contact disconnects the battery feed to MAINBOARD while STM32 remains USB-powered.
 
 No external transistor stage is required. The module schematic identifies its onboard NPN Q1 and direct S input. Confirm the physical + / - / S markings and COM/NO/NC terminal order during bench hookup. PC1 remains default LOW; CH4 is not allocated as E-STOP control.
+
+## 14. PC13 CubeMX regeneration and follow-up firmware build (2026-12-15)
+
+The CubeMX project was regenerated after assigning the onboard WeAct USER KEY to PC13. The generated repository files are committed in `ebfd3a835e5759f29d6991c4b096624883ff6346` on `work/repository-contract-audit-2026-12-15`.
+
+Generated configuration:
+- `LOCAL_ARM_BTN_Pin = GPIO_PIN_13`, `LOCAL_ARM_BTN_GPIO_Port = GPIOC`.
+- PC13 is GPIO input with internal pull-down; no EXTI interrupt is configured.
+- The generated initialization sets PC0, PC1, PC2 and PB12–PB15 LOW before configuring those pins as push-pull outputs.
+
+User-reported STM32CubeIDE build:
+- `STM32F405_USB_CDC.elf`: 0 errors, 1 warning.
+- `.text` 88,480 B; `.data` 336 B; `.bss` 37,968 B; total 126,784 B.
+- The only warning is `robot_peripheral_controller.c:71`: static function `fill_status()` is defined but not used. Repository source inspection confirms no call site. This is dead-code cleanup, not a build failure.
+
+This milestone confirms CubeMX regeneration and compilation only. It does not confirm PC13 electrical behavior on the physical board, debounce/ARM behavior, motor control, E-STOP feedback or actuator commissioning. Firmware does not yet consume `LOCAL_ARM_BTN`.
+
+The next implementation stage is the concrete vacuum-platform adapter: encoder pulse-age/speed estimation, validity and stale/no-pulse policy, differential-drive targets, wheel PI, L298N sequencing and coherent platform feedback. Do not mark the motion controller ready or enable outputs until those feedback and safety contracts are implemented and tested.
+

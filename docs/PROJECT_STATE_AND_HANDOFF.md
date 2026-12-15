@@ -139,6 +139,7 @@ The firmware baseline records these current project allocations:
 | PA0 / TIM5_CH1 | Left single-channel wheel pulse input |
 | PA1 / TIM5_CH2 | Right single-channel wheel pulse input |
 | PC0 | Shared side-brush enable label |
+| PC1 | `ESTOP_RELAY_EN` command to MOSFET CH4 |
 | PC2 | Main-brush enable label |
 | TIM2 | 1 MHz application timebase |
 
@@ -168,10 +169,10 @@ These are confirmed reconciliation items. Do not silently choose a side without 
 |---|---|
 | `docs/architecture/REPOSITORY_LAYOUT.md` | Says the independent C codec, cross-language golden-vector parity and application integration are pending, although C/Java codecs and fixtures exist and the USB Probe runs the IMU/result path. |
 | `docs/architecture/ROBOT_MOTION_DATA_PATH.md` | Still labels end-to-end transport/application integration pending. The diagnostic IMU/result path is integrated; motor-control execution is not. |
-| `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md` | Its implementation inventory says heartbeat, command lease and motion payload work are absent. Dispatcher/lease logic and application payload codecs now exist, but are not fully connected to a physical motion controller. |
-| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Says the current control link has no peripheral-control message, while 0x12/0x13 codecs, fixtures and STM32 bench routing now exist. The Android operator UI and physical backend are still outstanding. |
+| `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md` | Updated to reference the current ROBOT CONTROL LINK V1 message contract and the accepted vacuum-platform GPIO, INA226 and E-STOP ownership. Motion controller/platform integration remains incomplete. |
+| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Updated to reference PERIPHERAL_COMMAND/PERIPHERAL_STATUS, the CH4 relay role, INA226 `0x41`/`0x44` assignments and STM32-local actuator authority. The Android operator UI and physical backend are still outstanding. |
 | `protocol/ROBOT_CONTROL_LINK_V1.md` | Header status and top message registry do not match later 0x12/0x13/0x14 sections and the C/Java codecs. VISION_EVENT is listed without a complete implemented contract. |
-| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Says TIM5 capture interrupts are not started; current firmware init calls `RobotWheelEncoder_Init()`, which starts CH1/CH2 with `HAL_TIM_IC_Start_IT()`. It also contains stale statements about four independent peripheral actuators and a not-yet-defined peripheral message. |
+| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Updated: TIM5 capture starts through `RobotWheelEncoder_Init()`, peripheral messages/manager already exist, CH4 is the relay-coil switch, and INA226 `0x41`/`0x44` assignments are recorded. The age-qualified speed estimator and physical backend remain outstanding. |
 | `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
 | `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
 | `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
@@ -399,7 +400,7 @@ Android supplies bounded requests and timestamped observations only. STM32 makes
 
 ## 14. Contract reconciliation update (2026-12-15)
 
-The following documents were updated on this branch to carry the accepted hardware and ownership decisions consistently: `README.md`, `docs/PROJECT_STATE_AND_HANDOFF.md`, `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`, `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`, `docs/architecture/NOTATKA_STM32_HARDWARE.md`, `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `protocol/ROBOT_CONTROL_LINK_V1.md`.
+The following documents were updated on this branch to carry the accepted hardware and ownership decisions consistently: `README.md`, `docs/PROJECT_STATE_AND_HANDOFF.md`, `docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md`, `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`, `docs/architecture/NOTATKA_STM32_HARDWARE.md`, `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md`, `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md`, `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md`, `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `protocol/ROBOT_CONTROL_LINK_V1.md`.
 
 The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left encoder; PA1/TIM5_CH2 right encoder; PA8/TIM1_CH1 L298N ENA; PA7/TIM3_CH2 L298N ENB; PB12-PB15 L298N IN1-IN4; PC0 MOSFET CH2 side-brush pair; PC1 `ESTOP_RELAY_EN` to MOSFET CH4; PC2 MOSFET CH1 main brush; PC6/TIM8_CH1 MOSFET CH3 vacuum; PB10/PB11 I2C2; PA11/PA12 USB FS; TIM2 1 MHz 32-bit timebase.
 
@@ -409,4 +410,4 @@ Accepted E-STOP topology is PC1 -> MOSFET CH4 -> relay coil; relay NO contact in
 
 Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
 
-Verification performed for this update: GitHub branch comparison and source-file readback for the seven documents listed above. No local build, host tests, firmware flash, I2C scan, relay test or physical commissioning was performed.
+Verification performed for this update: GitHub branch comparison and source-file readback for the ten documents listed above. No local build, host tests, firmware flash, I2C scan, relay test or physical commissioning was performed.

@@ -308,6 +308,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_AttachDrive(
     uint32_t reversal_deadtime_us)
 {
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (adapter->drive_attached != 0U) || (adapter->output_fault != 0U) ||
         (drive == NULL) || (drive->initialized == 0U) ||
         (drive->started != 0U) ||
         (reversal_deadtime_us == 0U) ||
@@ -318,7 +319,6 @@ uint8_t RobotStm32VacuumPlatformAdapter_AttachDrive(
     adapter->reversal_deadtime_us = reversal_deadtime_us;
     adapter->drive_attached = 1U;
     adapter->drive_started = 0U;
-    adapter->output_fault = 0U;
     RobotWheelOutputSequencer_Init(
         &adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT]);
     RobotWheelOutputSequencer_Init(

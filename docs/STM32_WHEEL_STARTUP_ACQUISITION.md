@@ -70,3 +70,100 @@ When an active wheel loses valid feedback after PI handoff, the adapter latches 
 feedback_valid exposed to odometry means a complete valid pair, not merely that the active wheel(s) can be controlled. Keep valid_mask as the per-wheel evidence. The control gate must be represented separately and must never be used as odometry validity.
 
 This decision supersedes earlier working wording in this file and in adapter handoff notes that required both wheel estimates for PI unconditionally. It does not relax physical-stop qualification or authorize firmware runtime motor enablement.
+
+
+## Global per-wheel control-mode policy (DECIDED 2026-12-15)
+
+This is the primary adapter control policy. It supersedes any design that scatters
+startup exceptions or feedback-validity exceptions across individual functions.
+
+Each wheel is managed by the adapter with one explicit control mode:
+
+```c
+typedef enum
+{
+    WHEEL_CONTROL_INACTIVE,
+    WHEEL_CONTROL_STARTUP,
+    WHEEL_CONTROL_CLOSED_LOOP,
+    WHEEL_CONTROL_FAULT
+} WheelControlMode;
+```
+
+Mode semantics:
+
+- `WHEEL_CONTROL_INACTIVE`: target is exactly zero. The adapter requests PWM=0/COAST;
+  startup acquisition and PI are skipped for this wheel. Its estimator continues to
+  report the actual encoder state. INACTIVE does not mean physically stopped.
+- `WHEEL_CONTROL_STARTUP`: target is nonzero, but this wheel has not yet qualified
+  closed-loop feedback. The adapter performs the existing per-wheel startup-acquisition
+  procedure and applies only caller-configured, bounded startup duty with the requested
+  direction. This is the one intentional open-loop phase.
+- `WHEEL_CONTROL_CLOSED_LOOP`: the shared handoff has completed. This wheel is driven
+  by its own PI controller using its own valid, fresh, direction-qualified estimate.
+- `WHEEL_CONTROL_FAULT`: this wheel has entered a terminal control fault. The common
+  adapter fault policy coasts both wheels and prevents automatic restart.
+
+The adapter owns both wheel modes and the shared transition policy. The startup helper
+remains a passive per-wheel qualification state machine; it does not own PWM, direction,
+fault arbitration or recovery. It is not replaced or duplicated by the mode enum.
+
+### Entry, progression and shared handoff
+
+- A transition from a zero target pair to a pair containing one or two nonzero targets
+  enters STARTUP independently for each nonzero-target wheel. A zero-target wheel enters
+  INACTIVE and is coasted.
+- A new commanded start after an explicit STOP follows the same acquisition path.
+- Each active wheel independently establishes its direction epoch, captures a fresh
+  atomic pulse-count baseline after direction preparation, applies bounded startup duty,
+  and advances its own startup helper.
+- A wheel may become individually acquisition-ready before the other. It remains in
+  STARTUP at bounded startup duty; it must not enter PI early.
+- The adapter opens one shared handoff gate only when every currently nonzero-target
+  wheel is acquisition-ready. All active wheels then transition to CLOSED_LOOP in the
+  same service cycle.
+- The handoff must seed/track each PI state against its currently applied startup duty
+  and latest measured speed. It must not insert a zero-duty gap or reset a valid
+  direction epoch.
+- If a target becomes zero during acquisition, that wheel transitions to INACTIVE and
+  is coasted; the shared gate is evaluated against the remaining active wheels.
+- If all targets become zero, startup is cancelled and both wheels are coasted.
+
+### Fault boundary and no implicit recovery
+
+The open-loop phase is a bounded startup exception only. It is not a general fallback
+for loss of feedback during normal closed-loop motion.
+
+After the shared handoff, invalid, stale or direction-ambiguous feedback from any
+nonzero-target wheel transitions the common traction controller to FAULT, requests
+COAST on both wheels, and latches the fault. Do not return that wheel to STARTUP and
+do not retry automatically. A subsequent start requires the explicit manager-level
+fault recovery/reset and re-arm policy; that recovery policy remains separately
+specified and must not be inferred from clearing a helper.
+
+The zero-target exception remains limited to traction control. Complete-pair odometry
+still requires two valid wheel estimates. The enum mode is not estimator validity,
+odometry validity, physical STOP, readiness or interlock evidence.
+
+### Required adapter implementation and acceptance tests
+
+The adapter must expose one deterministic continuous service cycle with this ownership
+order: atomic encoder-pair snapshot; both estimator updates; per-wheel mode evaluation;
+per-wheel startup-helper progression; shared handoff decision and PI seeding/update;
+both output-sequencer steps; L298N output application; coherent feedback publication.
+
+No application-level or per-wheel secondary PWM writer is allowed. The firmware service
+scheduler must call this adapter cycle at a bounded cadence; the cycle must reject or
+fault on invalid timing according to the adapter contract rather than silently reuse
+stale duty.
+
+Required host tests include: one active/one inactive wheel; both active; mixed-sign
+targets; in-place turn; independent acquisition progress; shared handoff barrier;
+bounded startup duty; bumpless handoff; target-zero during startup; STOP cancellation;
+one active-wheel acquisition timeout coasting both; post-handoff feedback loss latching
+common FAULT; no automatic retry; and odometry remaining invalid when either estimate
+is unavailable.
+
+This policy is DECIDED. The mode manager, continuous service cycle, startup-to-PI
+handoff, PI seeding and common post-handoff traction-fault path are NOT YET IMPLEMENTED
+in the adapter. Caller-supplied startup duty/timeouts remain uncommissioned. Firmware
+runtime motion, readiness, interlocks and physical stopped-state remain fail-closed.

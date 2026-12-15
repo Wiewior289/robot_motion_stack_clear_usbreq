@@ -809,5 +809,21 @@ omitted the existing `robot_differential_drive.c` implementation, producing unre
 references to the differential target and PI functions. The source was initially added to the
 direction-tracker test command by an imprecise workflow edit. The workflow and
 `tests/README.md` were corrected so `robot_differential_drive.c` is linked by the adapter test
-only. A new STM32 workflow run (`49601411660`) is pending; no pass is claimed yet for the
-differential-target/PI adapter slice.
+only. Corrected run `49601411660` completed the wheel-speed estimator, direction-tracker and adapter
+target/PI host tests successfully and passed the STM32F405 compile/link step. The same unrelated
+LCD observer contract test then failed after the build, so artifact upload was skipped. This
+verifies the differential-target/PI code compiles for the STM32 target and its host test passes;
+it does not verify motor behavior or commissioning.
+
+## 27. Differential/PI adapter verification result (2026-12-15)
+
+GitHub Actions run `49601411660`:
+- wheel-speed estimator host test: PASS;
+- wheel direction tracker host test: PASS;
+- vacuum-platform adapter host test, including differential targets and feedback-gated PI: PASS;
+- STM32F405 compile/link: PASS;
+- static LCD observer contract tests: FAIL on the two previously identified stale assertions;
+- firmware artifact upload: skipped because the later static test failed.
+
+The adapter and firmware compile successfully. The remaining CI failure is isolated to the unrelated
+LCD static test; no LCD source or test was modified in this motion-control task.

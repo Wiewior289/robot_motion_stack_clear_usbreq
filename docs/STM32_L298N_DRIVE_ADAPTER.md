@@ -23,9 +23,7 @@ lead orientation is a mechanical wiring fact, not inferable from GPIO names.
 The driver first writes zero duty, then changes the bridge inputs, then applies
 the requested magnitude. A zero command selects coast (both inputs low).
 
-`RobotL298nDrive_Brake()` selects both bridge inputs high after setting PWM to
-zero. This is the L298N electrical brake state. It is not the same as coast.
-`RobotL298nDrive_Stop()` coasts both wheels.
+`RobotL298nDrive_Brake()` remains a low-level electrical capability but is not used by the vacuum-platform adapter. The platform's normal stop/reversal policy is COAST: PWM zero and both bridge inputs low. `RobotL298nDrive_Stop()` coasts both wheels.
 
 ## Boundaries and safety
 

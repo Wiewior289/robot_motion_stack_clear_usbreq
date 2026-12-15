@@ -397,9 +397,9 @@ static void adapter_latch_output_fault(
 
 static uint8_t adapter_wheel_quiet_qualified(
     RobotStm32VacuumPlatformAdapter *adapter,
-    RobotWheelEncoderId wheel)
+    RobotWheelEncoderId wheel,
+    const RobotWheelEncoderSnapshot *snapshot)
 {
-    RobotWheelEncoderSnapshot snapshot;
     RobotWheelStopQualifier *qualifier = &adapter->stop_qualifier[wheel];
     RobotWheelOutputSequencer *sequence = &adapter->output_sequence[wheel];
     RobotWheelStopQualifierStatus status;
@@ -409,8 +409,7 @@ static uint8_t adapter_wheel_quiet_qualified(
         (sequence->coast_timestamp_valid == 0U))
         return 0U;
 
-    (void)memset(&snapshot, 0, sizeof(snapshot));
-    if (RobotWheelEncoder_GetSnapshot(adapter->encoder, &snapshot) == 0U)
+    if (snapshot == NULL)
     {
         qualifier->armed = 0U;
         qualifier->status = ROBOT_WHEEL_STOP_UNKNOWN;
@@ -421,11 +420,11 @@ static uint8_t adapter_wheel_quiet_qualified(
     {
         if (RobotWheelStopQualifier_BeginCoast(
                 qualifier, &adapter->config.stop[wheel],
-                &snapshot, wheel) == 0U)
+                snapshot, wheel) == 0U)
             return 0U;
     }
 
-    status = RobotWheelStopQualifier_Update(qualifier, &snapshot, wheel);
+    status = RobotWheelStopQualifier_Update(qualifier, snapshot, wheel);
     return (status == ROBOT_WHEEL_STOP_QUIET) ? 1U : 0U;
 }
 
@@ -434,6 +433,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
 {
     uint8_t wheel;
     uint32_t now_us;
+    RobotWheelEncoderSnapshot encoder_snapshot;
+    uint8_t encoder_snapshot_valid;
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->drive_attached == 0U) || (adapter->drive_started == 0U) ||
@@ -441,6 +442,9 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         return 0U;
 
     now_us = adapter_now_us();
+    (void)memset(&encoder_snapshot, 0, sizeof(encoder_snapshot));
+    encoder_snapshot_valid = RobotWheelEncoder_GetSnapshot(
+        adapter->encoder, &encoder_snapshot);
 
     for (wheel = 0U; wheel < 2U; ++wheel)
     {
@@ -452,7 +456,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
             ROBOT_L298N_WHEEL_LEFT : ROBOT_L298N_WHEEL_RIGHT;
         RobotL298nStatus status;
         uint8_t quiet_qualified = adapter_wheel_quiet_qualified(
-            adapter, (RobotWheelEncoderId)wheel);
+            adapter, (RobotWheelEncoderId)wheel,
+            (encoder_snapshot_valid != 0U) ? &encoder_snapshot : NULL);
 
         if ((adapter->control.control_valid != 0U) &&
             ((now_us - adapter->control.updated_at_us) <=

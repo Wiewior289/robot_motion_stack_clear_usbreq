@@ -272,6 +272,10 @@ static void test_invalid_configuration_and_arguments(void)
 
     assert(RobotStm32VacuumPlatformAdapter_Init(
         &adapter, &encoder, &config) == 0U);
+    config = make_config();
+    config.differential_drive.max_update_interval_us = UINT32_MAX;
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_Init(
         NULL, &encoder, &config) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(

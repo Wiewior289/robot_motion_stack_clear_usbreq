@@ -1112,3 +1112,22 @@ and this handoff.
 No C source/header, CubeMX file, protocol, hardware pin map or test source was changed.
 No host test, Android build, STM32 target build, firmware flash or physical test was run.
 Do not infer CI PASS or motor readiness from this documentation update.
+
+
+### Verification harness findings for the next implementation
+
+The current adapter host test replaces `RobotL298nDrive_StartZero()`,
+`PrepareDirection()`, `SetWheel()`, `Coast()` and `Stop()` with test-local
+mocks. It therefore verifies adapter sequencing against the mock contract, not the
+real L298N driver implementation or GPIO/PWM ordering. The existing CI workflow
+builds the STM32 firmware and runs adapter/helper/sequencer host tests, but it has no
+dedicated host test for `robot_l298n_drive.c`. The current CI adapter test also does
+not exercise per-wheel control modes, startup duty, shared PI handoff, PI seeding or
+common post-handoff traction fault because those adapter features do not exist yet.
+
+The workflow's push path filter includes the STM32 firmware tree and selected test
+sources, but not the Markdown contract files changed in this documentation batch.
+Therefore this docs-only commit does not itself imply that the firmware workflow ran.
+Before implementation, add a real-driver host harness with mock HAL/PWM observations,
+then extend the adapter harness for the accepted mode/handoff/fault cases. The
+workflow should explicitly cover the new driver test and relevant adapter tests.

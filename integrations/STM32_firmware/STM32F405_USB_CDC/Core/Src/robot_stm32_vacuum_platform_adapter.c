@@ -338,7 +338,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_StartDrive(
         return 1U;
 
     if (RobotL298nDrive_StartZero(adapter->drive) != ROBOT_L298N_OK)
+    {
+        adapter->output_fault = 1U;
         return 0U;
+    }
 
     adapter->drive_started = 1U;
     return 1U;

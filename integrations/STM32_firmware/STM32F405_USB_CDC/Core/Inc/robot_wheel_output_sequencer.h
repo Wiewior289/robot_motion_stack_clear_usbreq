@@ -30,13 +30,14 @@ void RobotWheelOutputSequencer_Init(RobotWheelOutputSequencer *sequencer);
 /*
  * Plan one bounded output action. The function never waits or touches hardware.
  * A nonzero sign reversal first returns COAST; APPLY is returned only after
- * ConfirmCoast() and the caller-supplied deadtime has elapsed.
+ * ConfirmCoast(), caller-supplied deadtime, and external quiet qualification.
  */
 RobotWheelOutputAction RobotWheelOutputSequencer_Step(
     const RobotWheelOutputSequencer *sequencer,
     int16_t requested_duty_permille,
     uint32_t now_us,
     uint32_t reversal_deadtime_us,
+    uint8_t quiet_qualified,
     int16_t *out_command_permille);
 
 /* Call only after the hardware driver confirms that coast was applied. */

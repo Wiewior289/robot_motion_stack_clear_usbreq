@@ -184,3 +184,26 @@ PI result against `max_update_interval_us`. An expired duty pair is treated as z
 energized wheel is coasted through its output sequencer. This bounds stale duty while the
 cooperative service continues to run; it is not an independent hardware watchdog if the service
 task itself stops executing.
+
+## Encoder-derived low-speed qualification before reversal
+
+The L298N driver's contract requires the adapter to coast first and wait for both a
+commissioned reversal deadtime and a low-speed/quiet qualification before applying the opposite
+sign. The output sequencer now accepts an explicit `quiet_qualified` input; elapsed deadtime
+alone cannot authorize reversal.
+
+`robot_wheel_stop_qualifier.c/.h` implements a per-wheel, parameterized qualification:
+- it can begin only after a successful coast and an atomic encoder snapshot with at least one
+  previously observed pulse;
+- it derives the no-pulse interval from the configured wheel circumference, counts/revolution
+  and maximum qualified speed:
+  `ceil(circumference_um * 1000 / (counts_per_revolution * max_qualified_speed_mm_s))`;
+- it requires both that interval since the latest pulse and `min_coast_quiet_us` since the
+  qualification window began;
+- any new pulse restarts the pulse-age part of the window;
+- missing capture, missing edge history or ambiguous timer age returns `UNKNOWN`, never QUIET.
+
+This is an encoder-derived bound on wheel speed under the assumption that the optical pulse path
+is functioning and does not miss edges. It is not proof of mathematical zero speed, a redundant
+safety channel, or a certified E-STOP. The production threshold and quiet duration remain
+uncommissioned caller inputs. The adapter will not reverse if the qualifier remains UNKNOWN.

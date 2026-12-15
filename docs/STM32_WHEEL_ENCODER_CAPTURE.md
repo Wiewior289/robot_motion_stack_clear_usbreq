@@ -106,7 +106,10 @@ owner and caller-supplied estimator configurations. Each update calls
 interrupt-masked snapshot. The adapter then projects separate inputs for each wheel, asks its
 independent direction tracker for a stable inferred sign, and calls the wheel-speed estimator.
 
-The adapter publishes both wheel estimates together with a per-wheel validity mask and an
+The encoder snapshot now also captures `snapshot_timestamp_us` from TIM2 inside the same
+interrupt-masked critical section as the left/right fields. The adapter uses that timestamp for
+both wheel age calculations, avoiding a caller timestamp sampled before a capture ISR updates
+one channel. The adapter publishes both wheel estimates together with a per-wheel validity mask and an
 aggregate `feedback_valid` flag. `snapshot_valid` means a coherent capture snapshot was read;
 it does not mean either wheel estimate is valid. `feedback_valid` is true only when both wheel
 estimates have status `VALID`. A stale/no-edge/no-period/direction-unknown wheel remains invalid;

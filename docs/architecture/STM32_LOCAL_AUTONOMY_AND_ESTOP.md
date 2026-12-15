@@ -84,7 +84,7 @@ ISRs capture minimal state, timestamps and ring entries only. No blocking I2C, U
 
 Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wheel pulse capture timer.
 
-## 7. E-STOP relay allocation
+## 7. Local ARM input allocation\n\n- MCU pin: PC13, label `LOCAL_ARM_BTN`, GPIO input with internal pull-down.\n- Physical control: the WeAct STM32F4 64-pin CoreBoard V1.1 onboard USER KEY. Its schematic connects PC13 to VDD33 through R5=330 Ω when pressed.\n- Electrical semantics: released=LOW; pressed=HIGH. The 330 Ω resistor is in series with the switch; the MCU's internal pull-down defines the released state.\n- PC13 is input-only for this application. Do not drive an LED, relay or other load from PC13. ST specifies a 3 mA limit and restricted output use for PC13-PC15; this design uses PC13 only as a logic input.\n- Firmware must debounce in software, require a stable released state after boot, and accept only a new debounced press edge. A button held during reset/startup must not arm.\n- The input is an operator request, not an E-STOP and not a direct relay control. It may call the local ARM/re-arm policy only after the controller and platform predicates pass.\n- This `.ioc` assignment does not yet implement button sampling, debounce, ARM invocation, fault recovery or relay-permit logic.\n\n## 8. E-STOP relay allocation
 
 - MCU pin: PC1, `ESTOP_RELAY_EN`.
 - LOW: relay de-energized / actuator power permission removed.
@@ -98,7 +98,7 @@ SUPERSEDED: an earlier proposal used a separate external transistor stage betwee
 
 SUPERSEDED inventory assumption: the available relay was previously described as an unidentified Omron 5 V AC/DC coil relay. The photographed candidate is now identified as a complete Songle SRD-05VDC-SL-C relay module; see §13. The old bare-coil wiring statement is not a current wiring instruction. The functional architecture remains de-energize-to-isolate and is not a certified safety circuit.
 
-## 8. Hardware mapping
+## 9. Hardware mapping
 
 | Pin | Role |
 |---|---|
@@ -108,7 +108,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 | PA7 / TIM3_CH2 | L298N ENB PWM |
 | PB12–PB15 | L298N IN1–IN4 |
 | PC0 | MOSFET CH2, side-brush pair |
-| PC1 | E-STOP relay permit output |
+| PC1 | E-STOP relay permit output |\n| PC13 | LOCAL_ARM_BTN, onboard USER KEY input, active HIGH |
 | PC2 | MOSFET CH1, main brush |
 | PC6 / TIM8_CH1 | MOSFET CH3, vacuum PWM |
 | PB10 / PB11 | I2C2 SCL/SDA |
@@ -117,7 +117,7 @@ SUPERSEDED inventory assumption: the available relay was previously described as
 
  The Songle module is powered from STM32 USB-side +5 V. PC1 (3.3 V) connects directly to S; onboard NPN Q1 (J3Y) is the low-side coil driver, R1 marked 151 is 150 ohm in the LED/base path, and D1 is the flyback diode. Module - connects to common logic GND. The physical NC E-STOP interrupts the module +5 V feed. The relay NO contact remains in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB.
 
-## 9. INA226 addresses and policy
+## 10. INA226 addresses and policy
 
 I2C2 is PB10/PB11 and currently configured at 100 kHz. The hardware contract records:
 - A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.
@@ -127,7 +127,7 @@ Accepted logical assignment: INA226 `0x41` (A1=GND, A0=VS) measures main-brush c
 
 R100 is 0.1 ohm; ±81.92 mV corresponds to ±0.8192 A. INA226 sampling is supervisory and must include validity, age, filtering, startup blanking, persistence and latched overload policy. Keep independent branch protection.
 
-## 10. Implementation sequence and exit gates
+## 11. Implementation sequence and exit gates
 
 ### Stage 0 — Contract and hardware reconciliation
 - Make this document and hardware contract agree with CubeMX and firmware.
@@ -158,7 +158,7 @@ Exit: one wheel lifted/current limited, direction, coast, stop and feedback-age 
 
 ### Stage 3 — Controller integration and local autonomy
 - Instantiate RobotMotionController in firmware-owned static storage.
-- Add explicit local ARM/DISARM policy and gate relay permit.
+- Read/debounce PC13 LOCAL_ARM_BTN and add explicit local ARM/DISARM policy; gate relay permit only after all local predicates pass.
 - Run fixed-rate motion tick with measured period/WCET.
 - Connect dispatcher readiness to actual adapter validity, not a constant.
 - Test command leases, heartbeat timeout, replay, STOP, E-STOP, reset and recovery.

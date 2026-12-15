@@ -24,6 +24,22 @@ RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
     return ROBOT_L298N_OK;
 }
 
+RobotL298nStatus RobotL298nDrive_PrepareDirection(
+    RobotL298nDrive *drive,
+    RobotL298nWheel wheel,
+    int8_t direction)
+{
+    int16_t *command;
+    if ((drive == NULL) || (drive->started == 0U) ||
+        ((direction != -1) && (direction != 1)))
+        return ROBOT_L298N_BAD_STATE;
+    command = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
+              &drive->left_command_permille : &drive->right_command_permille;
+    if (*command != 0)
+        return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
+    return ROBOT_L298N_OK;
+}
+
 RobotL298nStatus RobotL298nDrive_SetWheel(
     RobotL298nDrive *drive,
     RobotL298nWheel wheel,

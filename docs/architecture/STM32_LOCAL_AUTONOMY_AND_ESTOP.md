@@ -90,7 +90,7 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - LOW: relay de-energized / actuator power permission removed.
 - HIGH: request relay energization only after local ARM and all safety interlocks are valid.
 - Reset/startup: PC1 is driven LOW before runtime services.
-SUPERSEDED: PC1 `ESTOP_RELAY_EN` controls the dedicated transistor stage in the USB-side +5 V relay-control domain. MOSFET-module CH4 is not used for E-STOP. Provide a default-OFF bias and appropriate suppression.
+SUPERSEDED: an earlier proposal used a separate external transistor stage between PC1 and the relay-control domain. The selected Songle relay module already has onboard Q1; current prototype wiring is direct PC1 -> module S, with module + supplied from USB-side +5 V through the physical NC E-STOP and module - connected to common logic GND. MOSFET-module CH4 is unused.
 - Physical button: normally-closed contact in series with relay-coil supply, independent of MCU firmware.
 - Power contact: normally-open relay contact interrupts the battery feed to MAINBOARD. STM32 remains USB-powered independently. Verify the contact is in series with the intended battery feed.
 - Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.

@@ -244,3 +244,14 @@ The photographed board is a single-channel relay-driver module fitted with a Son
 Record as identified hardware, not yet commissioned. Before assigning it to the battery isolation path, verify the board's VCC/GND/IN pin order, active trigger polarity, supply/current requirements, driver topology, opto-isolation (if claimed), screw-terminal COM/NO/NC order and actual contact wiring by schematic/continuity tests. Do not infer the board pinout from connector orientation or a generic relay-module photograph. The previous Omron-specific coil description is superseded as an inventory assumption; the final module control topology must be decided explicitly. Do not assume the earlier PC1 -> MOSFET CH4 -> bare relay coil connection remains applicable.
 
 The visible relay marking provides DC resistive ratings at 28/30 VDC, but it does not by itself establish the module's safe interruption capability for this robot's inductive battery/motor load. Confirm the manufacturer's load category/rating, battery voltage, measured inrush and stall current, suppression, contact life and board thermal limits. Keep the physical NC E-STOP in the relay energization path independently of MCU software. No physical relay test or commissioning is claimed.
+## 9. E-STOP relay-control power domain (2026-12-15)
+
+The four-channel MOSFET actuator board is powered directly from the 4S1P battery pack. Its CH4 cannot provide an independent relay-control supply and is not used for E-STOP relay switching. The selected relay module is controlled from the STM32 USB-side +5 V domain through a dedicated external transistor stage:
+
+- STM32 PC1 ESTOP_RELAY_EN supplies the 3.3 V logic command to the transistor gate/control input.
+- The external transistor switches the +5 V relay-control feed from the STM32 USB-side supply to the relay module/control circuit.
+- The relay module's own onboard driver operates its Songle SRD-05VDC-SL-C coil.
+- A physical NC E-STOP contact interrupts relay energization independently of MCU software.
+- The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. STM32 and INA226 logic remain powered from the USB/always-on side so post-relay VBUS can still be observed.
+
+This supersedes the earlier PC1 -> MOSFET CH4 -> bare relay coil topology. CH4 is not assigned to the relay path. The exact external transistor type/pinout, switched module node, gate/base bias, module header pinout/trigger behavior, USB 5 V current budget and physical NC contact placement remain to be verified against the actual schematic and continuity measurements. Ensure default-off behavior and no backfeed between the switched battery domain and USB logic. The block-level power-domain decision is accepted; no assembled circuit has been commissioned.

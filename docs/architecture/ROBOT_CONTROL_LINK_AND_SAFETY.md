@@ -140,9 +140,9 @@ It already provides:
 - CRC-32/ISO-HDLC over VERSION through the last payload byte;
 - little-endian fields and byte-exact golden vectors.
 
-Important current limitation: the repository's CZAR V1 diagnostic integration uses one outstanding request at a time (stop-and-wait). The present payload is a diagnostic pattern/echo. The existing wire contract does not define motion commands, command validity, heartbeat semantics, IMU batches, vision events, or asynchronous telemetry.
+Important current boundary: CZAR V1 defines transport framing, transaction identity, integrity and ACK only. Application semantics are defined separately in ROBOT MOTION PAYLOAD V1 and ROBOT CONTROL LINK V1. The current control-link contract includes HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET and PERIPHERAL_COMMAND/PERIPHERAL_STATUS. VISION_EVENT remains incomplete and is not an actuator command. The diagnostic bench path and physical motion execution path remain separate.
 
-Do not insert undocumented meanings into the existing diagnostic payload and do not change its golden vectors. The next step is a separately versioned application payload contract carried inside the existing CZAR V1 PAYLOAD field. The outer framing and CRC remain unchanged.
+Do not insert undocumented meanings into the existing diagnostic payload and do not change its golden vectors. The application payload contracts are already maintained separately inside the CZAR V1 PAYLOAD field. Do not modify the frozen CZAR envelope or existing payload golden vectors when adding application semantics.
 
 ## 7. Requirements already captured by the application payload contract (reference)
 

@@ -127,6 +127,24 @@ public class RobotControlLinkV1Test {
     }
 
     @Test
+    public void sharedSideBrushPairUsesSingleActuatorId() {
+        byte[] golden = hex(
+                "01 12 00 00 08 00 00 00 44 33 22 11 " +
+                "88 77 66 55 02 01 E8 03");
+        RobotControlLinkV1.PeripheralCommand command =
+                new RobotControlLinkV1.PeripheralCommand(
+                        0x11223344, 0x55667788,
+                        RobotControlLinkV1.ACTUATOR_SIDE_BRUSH_PAIR,
+                        RobotControlLinkV1.ACTUATOR_ON, 1000);
+        assertArrayEquals(golden, RobotControlLinkV1.encodePeripheralCommand(command));
+        assertEquals(RobotControlLinkV1.ACTUATOR_SIDE_BRUSH_PAIR,
+                RobotControlLinkV1.decodePeripheralCommand(golden).actuatorId);
+        expectInvalid(() -> RobotControlLinkV1.encodePeripheralCommand(
+                new RobotControlLinkV1.PeripheralCommand(
+                        1, 1, 0x04, RobotControlLinkV1.ACTUATOR_ON, 1000)));
+    }
+
+    @Test
     public void peripheralCommandRejectsBadLease() {
         expectInvalid(() -> RobotControlLinkV1.encodePeripheralCommand(
                 new RobotControlLinkV1.PeripheralCommand(

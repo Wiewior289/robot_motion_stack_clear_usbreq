@@ -46,9 +46,8 @@ public final class RobotControlLinkV1 {
     public static final int DRIVE_PRESET_TURN_RIGHT = 0x04;
 
     public static final int ACTUATOR_MAIN_BRUSH = 0x01;
-    public static final int ACTUATOR_SIDE_BRUSH_LEFT = 0x02;
-    public static final int ACTUATOR_SIDE_BRUSH_RIGHT = 0x03;
-    public static final int ACTUATOR_VACUUM = 0x04;
+    public static final int ACTUATOR_SIDE_BRUSH_PAIR = 0x02;
+    public static final int ACTUATOR_VACUUM = 0x03;
     public static final int ACTUATOR_OFF = 0x00;
     public static final int ACTUATOR_ON = 0x01;
     public static final int ACTUATOR_UNKNOWN = 0xFF;

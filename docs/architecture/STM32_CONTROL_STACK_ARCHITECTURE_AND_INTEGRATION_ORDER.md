@@ -85,7 +85,7 @@ Legend:
 | Differential kinematics + wheel PI | Portable wheel-target math and integer PI primitive with host tests | Implemented as math/control primitives | Not connected to encoder estimator or L298N; tune/commission gains and limits |
 | Physical motion feedback | No complete adapter feedback implementation | Not implemented | Validity/age, wheel speeds, body velocity, interlocks, faults and measured stopped state |
 | Peripheral controller | Per-channel leases, replay handling, interlocks, readback, service step | Implemented as generic manager | Replace unavailable bench callbacks with a commissioned hardware backend; preserve truthful output readback |
-| Side-brush pair | Hardware contract confirms both side-brush motors in parallel on MOSFET CH2, controlled by PC0 (SIDE_BRUSHES_EN) | <strong>GPIO allocation confirmed</strong>; one logical actuator | Keep one shared command/state for the pair; no independent left/right controls or IDs |
+| Side-brush pair | Hardware contract confirms both side-brush motors in parallel on MOSFET CH2, controlled by PC0 (SIDE_BRUSHES_EN) | <strong>GPIO allocation confirmed</strong>; one logical actuator | Keep one shared command/state for the pair |
 | Event detection | Existing IMU detector V1/V2 and diagnostic event/latch traces | Partial: detection only | Detection candidate must be correlated with motion/encoder/current/platform context and validated |
 | Event Procedure Engine | No production bounded procedure state machine found | Not implemented | Add priority arbitration, bounded phases, feedback completion, timeout, cancellation, terminal safe state and event records |
 | Platform-specific policy | Vacuum behavior draft and separate mower safety direction documented | Policy draft only | Convert approved policies into explicit tables/configuration and tests; do not reuse vacuum policy for mower blade |
@@ -258,5 +258,5 @@ This plan does not authorize:
 - changing CZAR V1 or frozen ROBOT CONTROL LINK V1 layouts;
 - enabling uncommissioned motor or peripheral outputs;
 - treating the current bench detector as an autonomous recovery engine;
-- introducing separate left/right side-brush commands or states;
+
 - changing existing L298N coast/brake/reversal semantics as an incidental refactor.

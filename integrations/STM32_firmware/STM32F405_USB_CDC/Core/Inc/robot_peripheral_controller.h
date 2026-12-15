@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define ROBOT_PERIPHERAL_ACTUATOR_COUNT 4U
+#define ROBOT_PERIPHERAL_ACTUATOR_COUNT 3U
 
 typedef enum
 {

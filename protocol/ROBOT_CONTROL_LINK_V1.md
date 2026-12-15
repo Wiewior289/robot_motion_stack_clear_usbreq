@@ -784,7 +784,7 @@ Body, 8 bytes:
 | 5 | 1 | u8 | REQUESTED_STATE |
 | 6 | 2 | u16 | VALID_FOR_MS |
 
-ACTUATOR_ID: 1 MAIN_BRUSH, 2 SIDE_BRUSH_LEFT, 3 SIDE_BRUSH_RIGHT, 4 VACUUM.
+ACTUATOR_ID: 1 MAIN_BRUSH, 2 SIDE_BRUSH_PAIR (both side-brush motors driven together), 3 VACUUM.
 
 REQUESTED_STATE: 0 OFF, 1 ON. OFF requires VALID_FOR_MS=0. ON requires a nonzero bounded lease. COMMAND_ID is monotonic per actuator within the CZAR session. A duplicate COMMAND_ID must not refresh the lease.
 

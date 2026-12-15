@@ -98,6 +98,8 @@ static void test_interlock_and_unavailable_output(void)
     memset(&fake, 0, sizeof(fake));
     fake.available[ROBOT_CONTROL_ACTUATOR_VACUUM] = 1U;
     fake.interlocked[ROBOT_CONTROL_ACTUATOR_VACUUM] = 0U;
+    fake.available[ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR] = 1U;
+    fake.interlocked[ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR] = 1U;
     assert(RobotPeripheralController_Init(
         &controller, &fake_ops, &fake, 5000000U) == 1U);
 
@@ -108,12 +110,17 @@ static void test_interlock_and_unavailable_output(void)
     assert(status.result == ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_INTERLOCK);
     assert(status.output_state == ROBOT_CONTROL_ACTUATOR_OFF);
 
-    command = make_command(1U, ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_RIGHT,
+    command = make_command(2U, ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR,
                            ROBOT_CONTROL_ACTUATOR_ON, 1000U);
     assert(RobotPeripheralController_Process(
-        &controller, &command, 100U, 1U, &status) == ROBOT_PERIPHERAL_BAD_STATE);
-    assert(status.result == ROBOT_CONTROL_PERIPHERAL_RESULT_REJECTED_BAD_STATE);
-    assert(status.output_state == ROBOT_CONTROL_ACTUATOR_UNKNOWN);
+        &controller, &command, 200U, 1U, &status) == ROBOT_PERIPHERAL_OK);
+    assert(status.result == ROBOT_CONTROL_PERIPHERAL_RESULT_ACCEPTED);
+    assert(status.output_state == ROBOT_CONTROL_ACTUATOR_ON);
+    assert(fake.state[ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR] == ROBOT_CONTROL_ACTUATOR_ON);
+
+    command = make_command(3U, 0x04U, ROBOT_CONTROL_ACTUATOR_ON, 1000U);
+    assert(RobotPeripheralController_Process(
+        &controller, &command, 300U, 1U, &status) == ROBOT_PERIPHERAL_BAD_ARGUMENT);
 }
 
 static void test_link_loss_and_interlock_loss_turn_outputs_off(void)

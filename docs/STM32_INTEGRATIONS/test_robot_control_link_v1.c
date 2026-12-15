@@ -214,6 +214,37 @@ static void test_peripheral_command_and_status_golden(void)
         &command, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_BAD_RESULT);
 }
 
+static void test_shared_side_brush_pair_id(void)
+{
+    static const uint8_t golden[] = {
+        0x01,0x12,0x00,0x00,0x08,0x00,0x00,0x00,
+        0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55,
+        0x02,0x01,0xE8,0x03
+    };
+    RobotControlPeripheralCommand command;
+    RobotControlPeripheralCommand decoded;
+    uint8_t out[sizeof(golden)];
+    size_t out_length = 0U;
+
+    (void)memset(&command, 0, sizeof(command));
+    command.message_id = 0x11223344U;
+    command.command_id = 0x55667788U;
+    command.actuator_id = ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR;
+    command.requested_state = ROBOT_CONTROL_ACTUATOR_ON;
+    command.valid_for_ms = 1000U;
+    assert(RobotControlLinkV1_EncodePeripheralCommand(
+        &command, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_OK);
+    assert(out_length == sizeof(golden));
+    assert(memcmp(out, golden, sizeof(golden)) == 0);
+    assert(RobotControlLinkV1_DecodePeripheralCommand(
+        golden, sizeof(golden), &decoded) == ROBOT_MOTION_STATUS_OK);
+    assert(decoded.actuator_id == ROBOT_CONTROL_ACTUATOR_SIDE_BRUSH_PAIR);
+
+    command.actuator_id = 0x04U;
+    assert(RobotControlLinkV1_EncodePeripheralCommand(
+        &command, out, sizeof(out), &out_length) == ROBOT_MOTION_STATUS_BAD_RESULT);
+}
+
 static void test_rejects_invalid_semantics_and_reserved_fields(void)
 {
     RobotControlMotionCommand command;
@@ -262,6 +293,7 @@ int main(void)
     test_heartbeat_golden();
     test_drive_preset_golden();
     test_peripheral_command_and_status_golden();
+    test_shared_side_brush_pair_id();
     test_rejects_invalid_semantics_and_reserved_fields();
     puts("ROBOT CONTROL LINK V1 C codec tests passed");
     return 0;

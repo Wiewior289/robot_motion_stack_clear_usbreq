@@ -144,7 +144,7 @@ The new files have not yet been built in the user's CubeIDE workspace or tested 
 
 1. Confirm the connector-level wiring, signal polarity, MOSFET module topology, L298N inputs and which of the currently allocated timer channels are physically connected. Keep USB, I2C2 and TIM2 reserved.
 2. Add a low-level L298N traction driver with explicit left/right direction states and a controlled reversal sequence. Do not map channels until the physical wiring is confirmed.
-3. Add separate MOSFET peripheral outputs for main brush, side brush left/right and vacuum. The current CubeMX GPIO map has only one shared side-brush enable, so that map cannot yet represent all four actuators independently.
+3. Implement the three logical peripheral outputs: main brush, shared side-brush pair, and vacuum. Both side-brush motors are wired in parallel to one MOSFET channel and controlled by the single PC0 SIDE_BRUSHES_EN output. They have one command ID, one requested/applied state and one shared feedback state. No independent left/right control exists.
 4. Implement single-channel encoder pulse acquisition and speed estimation; report direction as inferred from the commanded H-bridge state, not as measured quadrature direction.
 5. Add INA226 acquisition and validity/age handling; its I2C measurement path is supervisory, not a fast short-circuit trip.
 6. Implement a concrete vacuum-platform adapter for `RobotMotionPlatformOps` and a coherent feedback snapshot.

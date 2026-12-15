@@ -86,7 +86,7 @@ These fixtures are literal references. Do not regenerate them from the codecs un
 
 - MESSAGE_ID: 0x11223344
 - COMMAND_ID: 0x55667788
-- ACTUATOR_ID: VACUUM (0x04)
+- ACTUATOR_ID: VACUUM (0x03)
 - REQUESTED_STATE: ON (0x01)
 - VALID_FOR_MS: 1000
 - Total length: 20 bytes

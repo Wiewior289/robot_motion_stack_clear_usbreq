@@ -152,9 +152,9 @@ substitute a plausible zero.
 SNAPSHOT_TIMESTAMP_US is in the STM32 TIM2 clock domain. Android timestamps must not be
 subtracted from it. SNAPSHOT_AGE_MS and per-wheel feedback ages are calculated locally by STM32.
 
-FAULT_FLAGS is the same aggregate mask exposed by MOTION_STATUS. Its bit registry is not
-expanded by this document; consumers may display the raw mask but must not invent meanings
-for undocumented bits.
+FAULT_FLAGS is the same aggregate mask exposed by MOTION_STATUS. Its shared bit assignments
+are defined in `ROBOT_FAULT_FLAGS_V1.md`. Android may label controller-owned bits from that
+registry; platform-adapter bits remain raw until the active platform contract defines them.
 
 ## 4. Transport and scheduling rules
 

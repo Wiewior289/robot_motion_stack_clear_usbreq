@@ -1,0 +1,201 @@
+#include "robot_stm32_vacuum_platform_adapter.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static RobotWheelEncoderSnapshot g_snapshot;
+static uint8_t g_snapshot_available = 1U;
+
+uint8_t RobotWheelEncoder_GetSnapshot(
+    const RobotWheelEncoder *encoder,
+    RobotWheelEncoderSnapshot *out_snapshot)
+{
+    if ((encoder == NULL) || (out_snapshot == NULL) ||
+        (g_snapshot_available == 0U))
+        return 0U;
+    *out_snapshot = g_snapshot;
+    return 1U;
+}
+
+static RobotStm32VacuumPlatformAdapterConfig make_config(void)
+{
+    RobotStm32VacuumPlatformAdapterConfig config;
+    memset(&config, 0, sizeof(config));
+    config.wheel[ROBOT_WHEEL_ENCODER_LEFT].counts_per_revolution = 720U;
+    config.wheel[ROBOT_WHEEL_ENCODER_LEFT].wheel_circumference_um = 191640U;
+    config.wheel[ROBOT_WHEEL_ENCODER_LEFT].max_edge_age_us = 100000U;
+    config.wheel[ROBOT_WHEEL_ENCODER_RIGHT] =
+        config.wheel[ROBOT_WHEEL_ENCODER_LEFT];
+    return config;
+}
+
+static void test_atomic_pair_projection_and_independent_estimates(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformFeedback feedback;
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 10U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 20U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 20000U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 10000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 100000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 100000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_RIGHT, -1, 1000U) == 1U);
+
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter, 101000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
+        &adapter, &feedback) == 1U);
+
+    assert(feedback.snapshot_valid == 1U);
+    assert(feedback.feedback_valid == 1U);
+    assert(feedback.valid_mask == ROBOT_STM32_VACUUM_WHEELS_VALID);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].pulse_count == 10U);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].pulse_count == 20U);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].signed_speed_mm_s == 13);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].signed_speed_mm_s == -26);
+}
+
+static void test_direction_transition_invalidates_only_affected_wheel(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformFeedback feedback;
+
+    memset(&encoder, 0, sizeof(encoder));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    g_snapshot.capture_active = 1U;
+    for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
+    {
+        g_snapshot.edge_seen[wheel] = 1U;
+        g_snapshot.pulse_period_us[wheel] = 20000U;
+        g_snapshot.last_edge_timestamp_us[wheel] = 100000U;
+    }
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_RIGHT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, -1, 95000U) == 1U);
+
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter, 101000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
+        &adapter, &feedback) == 1U);
+    assert(feedback.feedback_valid == 0U);
+    assert(feedback.valid_mask == ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_SPEED_DIRECTION_UNKNOWN);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_SPEED_VALID);
+}
+
+static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformFeedback feedback;
+
+    memset(&encoder, 0, sizeof(encoder));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    g_snapshot.capture_active = 1U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 50000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 100U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter, 102000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
+        &adapter, &feedback) == 1U);
+    assert(feedback.feedback_valid == 0U);
+    assert(feedback.valid_mask == 0U);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_SPEED_STALE);
+    assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_SPEED_NO_EDGE);
+}
+
+static void test_snapshot_failure_invalidates_published_feedback(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformFeedback feedback;
+
+    memset(&encoder, 0, sizeof(encoder));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    g_snapshot.capture_active = 1U;
+    g_snapshot_available = 1U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter, 1000U) == 1U);
+    g_snapshot_available = 0U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter, 2000U) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_GetFeedback(
+        &adapter, &feedback) == 0U);
+    g_snapshot_available = 1U;
+}
+
+static void test_invalid_configuration_and_arguments(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter;
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    config.wheel[ROBOT_WHEEL_ENCODER_RIGHT].max_edge_age_us = 0U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        NULL, &encoder, &config) == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 0U) == 0U);
+}
+
+int main(void)
+{
+    test_atomic_pair_projection_and_independent_estimates();
+    test_direction_transition_invalidates_only_affected_wheel();
+    test_stale_and_no_edge_are_not_valid_zero_speed();
+    test_snapshot_failure_invalidates_published_feedback();
+    test_invalid_configuration_and_arguments();
+    puts("ROBOT STM32 VACUUM ADAPTER ENCODER FEEDBACK tests: PASS");
+    return 0;
+}

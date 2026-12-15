@@ -20,6 +20,7 @@ on:
       - "tools/build_stm32f405.sh"
       - "tests/test_lcd2004_static.py"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c"
       - ".github/workflows/stm32-firmware-build.yml"
   workflow_dispatch:
 

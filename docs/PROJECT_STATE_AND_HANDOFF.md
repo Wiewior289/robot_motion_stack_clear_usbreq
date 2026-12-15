@@ -172,7 +172,7 @@ The following conflicts were reconciled in the current work branch:
 | Telemetry | Added `PLATFORM_TELEMETRY_V1.md` with request 0x15 / response 0x16 and a 72-byte response body; added literal payload vectors. C/Java codecs and runtime routing remain outstanding. |
 | Transport ownership | Control-link docs now describe the active UsbRequest implementation, one TX Owner and one completion dispatcher. The old bulkTransfer latency note is explicitly historical. |
 | Android console | The manual-control UI is an additional tab in the existing USB Probe app, not a separate APK or a second USB writer. |
-| ARM | No Android ARM command. First-stage re-arm is a deliberate local operator reset/re-arm action; physical control and GPIO are not allocated. Reset/re-arm never resumes motion automatically. |
+| ARM | No Android ARM command. First-stage re-arm is a deliberate local operator reset/re-arm action; physical control is allocated to the WeAct onboard USER KEY on PC13 (`LOCAL_ARM_BTN`, active HIGH, input with pull-down); firmware integration remains pending. Reset/re-arm never resumes motion automatically. |
 | E-STOP | PC1 connects directly to the Songle relay module S input; the onboard Q1 drives the coil. Module + is fed from USB-side +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. The external-transistor-stage proposal is superseded. |
 | Feedback terminology | The first platform uses single-channel optical pulse sensors, not quadrature/Hall feedback. Direction is inferred from H-bridge command. INA226 assignments cover main-brush and vacuum current only; no traction-current channel is assigned. |
 
@@ -346,7 +346,7 @@ Do not write a planned change as completed. Do not leave an agreed decision in a
 
 ## 11. Hardware-map update and E-STOP relay
 
-The 2026-12-15 hardware allocation is the accepted production logical pin/channel map for the current test platform. PC1 is allocated as `ESTOP_RELAY_EN`. Current firmware changes add PC1 to the CubeMX pin configuration and GPIO initialization, and a dedicated relay-control module. The module forces PC1 LOW during firmware initialization and only permits HIGH when both `local_arm_valid` and `safety_interlocks_ok` are true. The active application does not yet provide a local ARM source or a commissioned platform safety predicate, so no runtime path currently requests relay energization.
+The 2026-12-15 hardware allocation is the accepted production logical pin/channel map for the current test platform. PC1 is allocated as `ESTOP_RELAY_EN`. Current firmware uses PC1 as the relay permit output. The `.ioc` now additionally assigns PC13 as `LOCAL_ARM_BTN`, using the WeAct onboard USER KEY. The pin is configured as an input with pull-down; the application does not yet sample/debounce it or connect it to `RobotMotionController_Arm()`. No runtime path currently uses the button to request relay energization.
 
 Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered independently from Android USB. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
 
@@ -404,7 +404,7 @@ The detailed policy table, service priority model and implementation stages are 
 
 SUPERSEDED inventory assumption: the earlier unidentified Omron relay was replaced by the photographed Songle SRD-05VDC-SL-C relay module. Its printed DC ratings and inductive-load suitability require separate verification.
 
-The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The active firmware still lacks the local ARM source, complete FB/interlock predicate, runtime relay-permit integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
+The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The `.ioc` now assigns PC13 as the local ARM input, but active firmware still lacks button sampling/debounce and the ARM source integration, complete FB/interlock predicate, runtime relay-permit integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
 
@@ -522,7 +522,7 @@ This supersedes the earlier external-transistor-stage proposal. The prototype in
 The user approved the following implementation decisions:
 
 1. Extend the existing Android USB Probe with a separate motion-control tab. Do not put motion controls on the existing diagnostic screen and do not create a second USB transport owner.
-2. First-stage ARM/re-arm is local and manual. There is no Android ARM message. The exact local physical control and GPIO remain unallocated. Reset, reconnect, HEARTBEAT and event-latch clear must not automatically resume movement.
+2. First-stage ARM/re-arm is local and manual. There is no Android ARM message. The local physical control is the onboard WeAct USER KEY on PC13 (`LOCAL_ARM_BTN`); firmware debounce and ARM integration remain pending. Reset, reconnect, HEARTBEAT and event-latch clear must not automatically resume movement.
 3. Add detailed traction telemetry as an additive application message family. Because the current CZAR adapter is stop-and-wait, telemetry is polled: PLATFORM_TELEMETRY_REQUEST (0x15, Android -> STM32) and PLATFORM_TELEMETRY (0x16, STM32 -> Android). P2 polling shares the existing TX Owner. The 72-byte telemetry body reports command/state, requested and estimated velocities, pulse counts, wheel velocities, feedback ages, validity, interlocks and aggregate fault flags.
 4. Keep the existing CZAR V1 frame and core IMU_BATCH/MOTION_RESULT bytes unchanged. The shared registry now includes control/peripheral types 0x03 and 0x10–0x14, polled telemetry 0x15/0x16, configuration 0x30/0x31 and result V2 0x32/0x33. VISION_EVENT 0x20 remains a proposal. See `protocol/README.md` for the canonical index.
 5. The shared FAULT_FLAGS bit registry is defined in `protocol/ROBOT_FAULT_FLAGS_V1.md`; controller-owned bits are mapped and platform-specific lower 24 bits remain reserved for the future adapter.

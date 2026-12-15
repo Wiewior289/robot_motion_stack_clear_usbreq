@@ -24,10 +24,14 @@ are not implemented yet. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path h
 flashed and verified on the physical board (2026-12-14); see
 `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
 pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
-exists. The vacuum-platform adapter now contains atomic encoder feedback projection, differential
-wheel targets, feedback-gated PI, non-blocking L298N coast/quiet/deadtime sequencing and a
-fail-closed `RobotMotionPlatformOps` bridge. It is not instantiated in the firmware runtime. A HAL-independent per-wheel startup-acquisition helper and its contract now exist; coordinated
-adapter startup-duty/bumpless-PI handoff is not yet integrated. Local interlocks, physically
+exists. The vacuum-platform adapter contains atomic encoder feedback projection, differential
+wheel targets, PI primitives, non-blocking L298N coast/quiet/deadtime sequencing and a
+fail-closed `RobotMotionPlatformOps` bridge. The accepted primary design is an adapter-owned
+per-wheel control-mode manager (INACTIVE / STARTUP / CLOSED_LOOP / FAULT) with a shared,
+bumpless startup-to-PI handoff and common post-handoff traction fault. The passive per-wheel
+startup-acquisition helper remains the qualification mechanism. This manager and the
+continuous adapter service cycle are not implemented yet; the current adapter API still
+splits feedback, PI and output steps. Local interlocks, physically
 qualified stopped-state feedback and commissioning remain incomplete; no motion is enabled by
 the current application.
 
@@ -93,4 +97,4 @@ motion-controller integration and physical stop qualification remain incomplete;
 
 
 
-The 2026-12-15 wheel-control decision distinguishes active-wheel traction feedback from complete-pair odometry: zero-target wheels are coasted and excluded from PI feedback gating, while odometry remains invalid unless both wheel estimates are valid. Mixed-sign nonzero targets require both encoders. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md and docs/PROJECT_STATE_AND_HANDOFF.md. This contract is DECIDED; the adapter implementation and continuous service integration remain pending and no motion runtime is enabled.
+The 2026-12-15 wheel-control decision distinguishes active-wheel traction feedback from complete-pair odometry: zero-target wheels are coasted and excluded from PI feedback gating, while odometry remains invalid unless both wheel estimates are valid. Mixed-sign nonzero targets require both encoders. The primary adapter policy now assigns each wheel an explicit INACTIVE / STARTUP / CLOSED_LOOP / FAULT mode and coordinates one shared startup-to-PI handoff. Post-handoff feedback loss on any active wheel latches common FAULT and coasts both; no automatic retry. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md, docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md and docs/PROJECT_STATE_AND_HANDOFF.md. The policy is DECIDED; mode management, continuous service, PI seeding and fault integration remain pending. No motion runtime is enabled.

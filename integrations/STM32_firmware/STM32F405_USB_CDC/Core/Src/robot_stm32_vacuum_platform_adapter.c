@@ -3,6 +3,11 @@
 #include <stddef.h>
 #include <string.h>
 
+static int8_t sign_i32(int32_t value)
+{
+    return (value > 0) ? 1 : ((value < 0) ? -1 : 0);
+}
+
 static uint8_t wheel_id_is_valid(RobotWheelEncoderId wheel)
 {
     return ((wheel == ROBOT_WHEEL_ENCODER_LEFT) ||
@@ -16,6 +21,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
 {
     RobotWheelSpeedInput validation_input;
     RobotWheelSpeedEstimate validation_output;
+    RobotDifferentialDriveWheelState validation_pi_state = {0};
+    int16_t validation_duty = 0;
+    int32_t validation_left_target = 0;
+    int32_t validation_right_target = 0;
     uint8_t wheel;
 
     if (adapter == NULL)
@@ -30,6 +39,14 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
 
     (void)memset(&validation_input, 0, sizeof(validation_input));
     validation_input.capture_active = 1U;
+
+    if ((RobotDifferentialDrive_ComputeWheelTargets(
+             &config->differential_drive, 0, 0,
+             &validation_left_target, &validation_right_target) == 0U) ||
+        (RobotDifferentialDrive_UpdateWheelPI(
+             &config->differential_drive, &validation_pi_state,
+             0, 0, 1U, &validation_duty) == 0U))
+        return 0U;
 
     for (wheel = 0U; wheel < 2U; ++wheel)
     {
@@ -134,6 +151,143 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
 
     /* Publish both wheel estimates as one main-context feedback snapshot. */
     adapter->feedback = next_feedback;
+    return 1U;
+}
+
+
+uint8_t RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    int32_t linear_velocity_mm_s,
+    int32_t angular_velocity_mrad_s)
+{
+    int32_t left_target;
+    int32_t right_target;
+    int32_t previous_left;
+    int32_t previous_right;
+
+    if ((adapter == NULL) || (adapter->initialized == 0U))
+        return 0U;
+
+    if (RobotDifferentialDrive_ComputeWheelTargets(
+            &adapter->config.differential_drive,
+            linear_velocity_mm_s,
+            angular_velocity_mrad_s,
+            &left_target,
+            &right_target) == 0U)
+        return 0U;
+
+    previous_left = adapter->control.target_wheel_speed_mm_s[
+        ROBOT_WHEEL_ENCODER_LEFT];
+    previous_right = adapter->control.target_wheel_speed_mm_s[
+        ROBOT_WHEEL_ENCODER_RIGHT];
+
+    if (sign_i32(previous_left) != sign_i32(left_target))
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
+    if (sign_i32(previous_right) != sign_i32(right_target))
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
+
+    adapter->control.requested_linear_velocity_mm_s = linear_velocity_mm_s;
+    adapter->control.requested_angular_velocity_mrad_s = angular_velocity_mrad_s;
+    adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] =
+        left_target;
+    adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] =
+        right_target;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    adapter->control.target_valid = 1U;
+    adapter->control.control_valid = 0U;
+    adapter->pi_clock_valid = 0U;
+    return 1U;
+}
+
+uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
+    RobotStm32VacuumPlatformAdapter *adapter)
+{
+    uint32_t now_us;
+    uint32_t elapsed_us;
+    int16_t left_duty = 0;
+    int16_t right_duty = 0;
+
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (adapter->control.target_valid == 0U))
+        return 0U;
+
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    adapter->control.control_valid = 0U;
+
+    if ((adapter->feedback.snapshot_valid == 0U) ||
+        (adapter->feedback.feedback_valid == 0U))
+    {
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
+        adapter->pi_clock_valid = 0U;
+        return 0U;
+    }
+
+    now_us = adapter->feedback.sampled_at_us;
+    if (adapter->pi_clock_valid == 0U)
+    {
+        adapter->last_pi_update_us = now_us;
+        adapter->pi_clock_valid = 1U;
+        return 0U;
+    }
+
+    elapsed_us = now_us - adapter->last_pi_update_us;
+    adapter->last_pi_update_us = now_us;
+
+    if ((elapsed_us == 0U) ||
+        (elapsed_us > adapter->config.differential_drive.max_update_interval_us))
+    {
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
+        return 0U;
+    }
+
+    if ((RobotDifferentialDrive_UpdateWheelPI(
+             &adapter->config.differential_drive,
+             &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT],
+             adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT],
+             adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].signed_speed_mm_s,
+             elapsed_us,
+             &left_duty) == 0U) ||
+        (RobotDifferentialDrive_UpdateWheelPI(
+             &adapter->config.differential_drive,
+             &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT],
+             adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT],
+             adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].signed_speed_mm_s,
+             elapsed_us,
+             &right_duty) == 0U))
+    {
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
+        RobotDifferentialDrive_ResetWheel(
+            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
+        return 0U;
+    }
+
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = left_duty;
+    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = right_duty;
+    adapter->control.updated_at_us = now_us;
+    adapter->control.control_valid = 1U;
+    return 1U;
+}
+
+uint8_t RobotStm32VacuumPlatformAdapter_GetControlOutput(
+    const RobotStm32VacuumPlatformAdapter *adapter,
+    RobotStm32VacuumPlatformControlOutput *out_control)
+{
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (out_control == NULL) || (adapter->control.target_valid == 0U))
+        return 0U;
+
+    *out_control = adapter->control;
     return 1U;
 }
 

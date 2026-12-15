@@ -254,16 +254,18 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 **Exit gate:** each logical channel has verified OFF/ON/PWM behavior as applicable, truthful readback, local lease/interlock handling, measured current range and independent branch protection.
 
-### Stage 4 — Build the Android operator/test console
+### Stage 4 — Build the Android operator console and close telemetry runtime
 
 - Add motion control as a separate tab in the existing USB Probe app. Reuse its USB session, service, scheduler, TX Owner and response dispatcher; do not create a second writer or USB connection. Keep Motion Probe and YOLO apps separate.
 - Reuse the canonical CZAR V1 transport owner and transport-independent codecs.
-- Add/finish Android producers and UI for DRIVE_PRESET and PERIPHERAL_COMMAND using the reconciled contracts/codecs; route all traffic through the existing scheduler and single TX Owner. Add P2 PLATFORM_TELEMETRY_REQUEST polling only after telemetry codecs/runtime exist.
-- Keep one TX owner and the existing completion ownership rules.
+- Add/finish Android producers and UI for DRIVE_PRESET and PERIPHERAL_COMMAND using the reconciled contracts/codecs; route all traffic through the existing scheduler and single TX Owner.
+- Implement C/Java codecs and tests for PLATFORM_TELEMETRY_REQUEST (0x15) and PLATFORM_TELEMETRY (0x16) against the literal vectors.
+- Implement a coherent STM32 telemetry snapshot producer and the correlated P2 poll/response path. Polling must never delay P0 STOP or P1 control/heartbeat.
 - Display transport completion, application acceptance and physical execution as separate states.
-- Display only fields present in the active telemetry contract with validity and age. PLATFORM_TELEMETRY V1 does not yet carry INA226 current/peripheral state; show those as unavailable until a separate contract and runtime path exist.
+- Display the fields defined by PLATFORM_TELEMETRY V1 with validity and age. Show INA226 current/peripheral state as unavailable until their own telemetry fields and acquisition paths exist. Display FAULT_FLAGS as a raw mask until its bit registry is frozen.
+- Keep one TX owner and the existing completion ownership rules.
 
-**Exit gate:** manual control, STOP priority, lease expiry, reconnect and status correlation pass with the physical platform on a constrained, accessible test setup.
+**Exit gate:** manual control, STOP priority, telemetry correlation/freshness, lease expiry and reconnect pass on a constrained test setup; no value is shown as valid without source feedback.
 
 ### Stage 5 — Implement STM32-local event procedures
 
@@ -276,14 +278,17 @@ Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_A
 
 **Exit gate:** deterministic host replay plus injected STOP/fault/communication loss tests; then controlled hardware validation with observable phase and feedback records.
 
-### Stage 6 — Implement detailed telemetry and event history
+### Stage 6 — Integrate YOLO/vision observations
 
-- The additive polled PLATFORM_TELEMETRY_REQUEST (0x15) / PLATFORM_TELEMETRY (0x16) wire contract and literal vectors now exist. Do not repurpose reserved fields or change frozen V1 bodies in place.
-- Implement independent Java/C codecs and tests against the literal vectors; then add the STM32 snapshot producer and Android P2 poll/display path.
-- Include validity, age, sequence/loss accounting and correlation semantics.
-- Keep diagnostic history bounded and never let it block control execution.
+- Keep the current YOLO detector independent while manual platform control is commissioned.
+- Define VISION_EVENT completely: class/track, confidence, coordinate frame, capture timestamp, observation age, sequence/loss policy and stale-data rejection.
+- Implement the same contract in the Android producer and STM32 consumer, with golden vectors and tests.
+- Route vision through the existing priority scheduler and one TX owner. Vision must never starve STOP/HEARTBEAT.
+- Vision observations are not direct actuator commands. STM32 owns the final state, interlocks and action.
 
-### Stage 7 — Integrate YOLO/vision observations
+**Exit gate:** measured vision freshness and bounded latency under full IMU/control load; local safe behavior when the camera, YOLO process or Android link disappears.
+
+
 
 - Keep the current YOLO detector independent while manual platform control is commissioned.
 - Define VISION_EVENT completely: class/track, confidence, coordinate frame, capture timestamp, observation age, sequence/loss policy and stale-data rejection.

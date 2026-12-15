@@ -7,6 +7,8 @@
 #include "robot_wheel_speed_estimator.h"
 #include "robot_wheel_direction_tracker.h"
 #include "robot_differential_drive.h"
+#include "robot_l298n_drive.h"
+#include "robot_wheel_output_sequencer.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,11 +49,17 @@ typedef struct
     RobotWheelEncoder *encoder;
     RobotStm32VacuumPlatformAdapterConfig config;
     RobotWheelDirectionTracker direction[2];
+    RobotWheelOutputSequencer output_sequence[2];
+    RobotL298nDrive *drive;
+    uint32_t reversal_deadtime_us;
     RobotStm32VacuumPlatformFeedback feedback;
     RobotDifferentialDriveWheelState pi_state[2];
     RobotStm32VacuumPlatformControlOutput control;
     uint32_t last_pi_update_us;
     uint8_t pi_clock_valid;
+    uint8_t drive_attached;
+    uint8_t drive_started;
+    uint8_t output_fault;
     uint8_t initialized;
 } RobotStm32VacuumPlatformAdapter;
 
@@ -100,6 +108,30 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
 uint8_t RobotStm32VacuumPlatformAdapter_GetControlOutput(
     const RobotStm32VacuumPlatformAdapter *adapter,
     RobotStm32VacuumPlatformControlOutput *out_control);
+
+/*
+ * Attach an initialized but not-started L298N driver. The reversal deadtime
+ * is required, bounded, and must be commissioned for the real motor/chassis.
+ * This call does not start PWM.
+ */
+uint8_t RobotStm32VacuumPlatformAdapter_AttachDrive(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    RobotL298nDrive *drive,
+    uint32_t reversal_deadtime_us);
+
+/* Explicitly starts both PWM channels at zero; never called by Init(). */
+uint8_t RobotStm32VacuumPlatformAdapter_StartDrive(
+    RobotStm32VacuumPlatformAdapter *adapter);
+
+/*
+ * Apply the latest valid PI duty pair through the non-blocking per-wheel
+ * reversal sequencers. Invalid control feedback requests coast. No waits.
+ */
+uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+    RobotStm32VacuumPlatformAdapter *adapter);
+
+uint8_t RobotStm32VacuumPlatformAdapter_GetOutputFault(
+    const RobotStm32VacuumPlatformAdapter *adapter);
 
 /* Copy the last coherent pair of wheel estimates. */
 uint8_t RobotStm32VacuumPlatformAdapter_GetFeedback(

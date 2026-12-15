@@ -17,6 +17,8 @@ the body layout and semantics for their message families.
 5. `ROBOT_MOTION_CONFIG_V1.md` defines configuration request/response messages.
 6. `ROBOT_MOTION_RESULT_V2.md` defines the additive adaptive-detector result V2 and diagnostic
    response formats.
+7. `ROBOT_FAULT_FLAGS_V1.md` defines the shared FAULT_FLAGS bitmask used by MOTION_STATUS and
+   PLATFORM_TELEMETRY.
 
 Do not change CZAR V1 or the existing core message bodies to add a new application feature.
 Use an additive message type with an explicit body contract and literal vectors, or introduce a
@@ -41,6 +43,8 @@ new schema version only when an existing message's bytes/semantics must change.
 | 0x31 | CONFIG_RESPONSE | STM32 -> Android | ROBOT_MOTION_CONFIG_V1.md | C/Java implementation exists; see its tests/vectors |
 | 0x32 | MOTION_RESULT_V2 | STM32 -> Android | ROBOT_MOTION_RESULT_V2.md | C encoder and Java decoder exist; diagnostic runtime path exists |
 | 0x33 | MOTION_RESULT_V2_DIAGNOSTIC | STM32 -> Android | ROBOT_MOTION_RESULT_V2.md | C diagnostic encoder/runtime exists; verify Java diagnostic consumer coverage separately |
+
+`FAULT_FLAGS` in 0x03 and 0x16 uses `ROBOT_FAULT_FLAGS_V1.md`.
 
 Types not listed are unassigned in this registry. Do not allocate a value based only on a
 search of one source file: update this registry, the shared message table, the owning contract,

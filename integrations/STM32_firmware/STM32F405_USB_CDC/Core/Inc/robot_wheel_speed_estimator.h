@@ -2,7 +2,6 @@
 #define ROBOT_WHEEL_SPEED_ESTIMATOR_H
 
 #include <stdint.h>
-#include "robot_wheel_encoder.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -17,6 +16,16 @@ typedef enum
     ROBOT_WHEEL_SPEED_STALE,
     ROBOT_WHEEL_SPEED_DIRECTION_UNKNOWN
 } RobotWheelSpeedStatus;
+
+/* HAL-independent projection of one wheel's encoder snapshot. */
+typedef struct
+{
+    uint32_t pulse_count;
+    uint32_t pulse_period_us;
+    uint32_t last_edge_timestamp_us;
+    uint8_t edge_seen;
+    uint8_t capture_active;
+} RobotWheelSpeedInput;
 
 typedef struct
 {
@@ -53,8 +62,7 @@ typedef struct
  */
 uint8_t RobotWheelSpeedEstimator_Estimate(
     const RobotWheelSpeedEstimatorConfig *config,
-    const RobotWheelEncoderSnapshot *snapshot,
-    uint8_t wheel,
+    const RobotWheelSpeedInput *input,
     uint32_t now_us,
     int8_t inferred_direction,
     RobotWheelSpeedEstimate *out_estimate);

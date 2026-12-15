@@ -14,7 +14,7 @@
 Komunikacja ma realizować dwa niezależne strumienie funkcjonalne:
 
 1. **Sterowanie ruchem:** komendy ruchu, zmiany kierunku, zatrzymanie i potwierdzanie przyjęcia komend.
-2. **Telemetria:** IMU_BATCH, wyniki analizy i diagnostyka.
+2. **Telemetria:** IMU_BATCH i wyniki analizy oraz polled PLATFORM_TELEMETRY_REQUEST/PLATFORM_TELEMETRY dla stanu napędu i sprzężenia zwrotnego.
 
 Oba strumienie korzystają z tego samego transportu USB CDC, ale mają oddzielne kolejki logiczne i priorytety. PLATFORM_TELEMETRY_REQUEST/PLATFORM_TELEMETRY jest polled request/response, P2; nie definiuje niezależnego asynchronicznego push.
 

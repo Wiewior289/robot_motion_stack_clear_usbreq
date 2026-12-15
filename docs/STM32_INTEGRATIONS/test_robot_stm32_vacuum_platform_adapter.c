@@ -573,6 +573,94 @@ static void test_stale_pi_duty_expires_to_l298n_coast(void)
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_RIGHT].applied_direction == 0);
 }
 
+
+static void test_motion_platform_ops_bridge_is_fail_closed(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotMotionPlatformFeedback motion_feedback;
+    const RobotMotionPlatformOps *ops =
+        RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_snapshot_available = 1U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 101000U;
+    for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
+    {
+        g_snapshot.edge_seen[wheel] = 1U;
+        g_snapshot.pulse_period_us[wheel] = 20000U;
+        g_snapshot.last_edge_timestamp_us[wheel] = 100000U;
+    }
+
+    assert(ops != NULL);
+    assert(ops->read_feedback != NULL);
+    assert(ops->apply_body_velocity != NULL);
+    assert(ops->request_stop != NULL);
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_RIGHT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+
+    assert(ops->read_feedback(&adapter, &motion_feedback) ==
+           ROBOT_MOTION_PLATFORM_OK);
+    assert(motion_feedback.feedback_valid == 1U);
+    assert(motion_feedback.platform_ready == 0U);
+    assert(motion_feedback.interlocks_ok == 0U);
+    assert(motion_feedback.stopped == 0U);
+
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+
+    /* Callback stores a bounded body target; it does not write PWM inline. */
+    assert(ops->apply_body_velocity(&adapter, 200, 0) ==
+           ROBOT_MOTION_PLATFORM_OK);
+    assert(adapter.control.target_valid == 1U);
+    assert(adapter.control.target_wheel_speed_mm_s[0] == 200);
+    assert(adapter.control.target_wheel_speed_mm_s[1] == 200);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+
+    /* Seed a valid output to prove request_stop coasts both wheels. */
+    adapter.control.control_valid = 1U;
+    adapter.control.updated_at_us = g_snapshot.snapshot_timestamp_us;
+    adapter.control.wheel_duty_permille[0] = 200;
+    adapter.control.wheel_duty_permille[1] = 200;
+    g_tim2_instance.CNT = g_snapshot.snapshot_timestamp_us;
+    assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
+
+    assert(ops->request_stop(&adapter) == ROBOT_MOTION_PLATFORM_OK);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(adapter.control.target_wheel_speed_mm_s[0] == 0);
+    assert(adapter.control.target_wheel_speed_mm_s[1] == 0);
+    assert(adapter.control.control_valid == 0U);
+
+    /* Stop request is not a physical stopped-state assertion. */
+    assert(ops->read_feedback(&adapter, &motion_feedback) ==
+           ROBOT_MOTION_PLATFORM_OK);
+    assert(motion_feedback.stopped == 0U);
+    assert(motion_feedback.platform_ready == 0U);
+    assert(motion_feedback.interlocks_ok == 0U);
+}
+
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
@@ -608,6 +696,7 @@ int main(void)
     test_coast_failure_latches_fault_and_requests_stop();
     test_pwm_start_failure_latches_adapter_output_fault();
     test_stale_pi_duty_expires_to_l298n_coast();
+    test_motion_platform_ops_bridge_is_fail_closed();
     test_invalid_configuration_and_arguments();
     puts("ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS");
     return 0;

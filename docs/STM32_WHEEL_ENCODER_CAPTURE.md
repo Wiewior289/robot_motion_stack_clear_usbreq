@@ -30,3 +30,47 @@ The encoder module does not start PWM or command the L298N. Starting TIM5 captur
 The capture ISR does minimal work: read CCR, increment 32-bit pulse count, update period and timestamp. Consumers use a short interrupt-masked snapshot. The application starts TIM2 before enabling captures.
 
 Host tests for the pure conversion math are in docs/STM32_INTEGRATIONS/test_robot_wheel_encoder_math.c. The HAL capture ISR itself requires STM32CubeIDE build and hardware verification.
+
+## Age-qualified wheel-speed estimator
+
+The portable estimator is implemented in:
+
+- `Core/Inc/robot_wheel_speed_estimator.h`
+- `Core/Src/robot_wheel_speed_estimator.c`
+
+It consumes a HAL-independent projection of one wheel's `RobotWheelEncoderSnapshot` and uses
+the latest pulse period plus TIM2 age. It reuses `RobotWheelEncoderMath_ComputeSpeedMmS()`.
+Current CubeMX configuration sets TIM5 and TIM2 to 1 MHz (PSC=83 from the 84 MHz APB1 timer
+clock), so both timing fields are interpreted as microseconds.
+
+The caller supplies calibrated `counts_per_revolution`, rolling circumference in micrometres,
+and `max_edge_age_us`. No production value for these is selected by the estimator. Host tests
+use the existing nominal 720 counts/revolution and 191640 um circumference only as fixture data,
+and 100000 us as a freshness boundary only for testing.
+
+Status meanings:
+
+- `NO_EDGE`: capture is active but this wheel has not produced an edge since initialization.
+- `NO_PERIOD`: one edge exists, but there is not yet a second edge to calculate a period.
+- `VALID`: edge age is within the configured limit, a nonzero period exists, and the caller
+  supplied a valid inferred direction (-1 or +1).
+- `DIRECTION_UNKNOWN`: pulse-period magnitude is available, but the caller supplied direction
+  zero. Signed speed is not valid.
+- `STALE`: last edge age exceeds the configured limit. Numeric speed outputs are zeroed.
+- `INVALID`: capture is inactive or the estimate cannot be produced.
+
+No status means “physically stopped”. In particular, `NO_EDGE` and `STALE` must not be
+converted into a valid zero-speed reading. A missing pulse can be a stationary wheel, a
+disconnected sensor, a failed sensor or a stalled acquisition path.
+
+Because the encoder is single-channel, direction is supplied by the adapter from the applied
+H-bridge state. The adapter may supply a nonzero direction only when it can establish that the
+direction was stable over the pulse interval represented by the period. During coast, reversal,
+or an uncertain transition, pass zero and treat the signed estimate as unavailable. The
+estimator does not independently measure wheel direction.
+
+Host test: see `docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c` and
+`tests/README.md`. This module is implemented and host-tested; it is not yet called by the
+firmware runtime or connected to PI/L298N. No hardware pulse validation or stopping threshold
+commissioning is claimed.
+

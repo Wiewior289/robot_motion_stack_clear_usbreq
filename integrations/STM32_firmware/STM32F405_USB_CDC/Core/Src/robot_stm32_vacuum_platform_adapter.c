@@ -18,7 +18,13 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
     RobotWheelSpeedEstimate validation_output;
     uint8_t wheel;
 
-    if ((adapter == NULL) || (encoder == NULL) || (config == NULL) ||
+    if (adapter == NULL)
+        return 0U;
+
+    /* Failed re-initialization must not leave a previously usable adapter. */
+    (void)memset(adapter, 0, sizeof(*adapter));
+
+    if ((encoder == NULL) || (config == NULL) ||
         (encoder->initialized == 0U) || (encoder->capture_active == 0U))
         return 0U;
 

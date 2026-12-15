@@ -211,7 +211,7 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 | INA226 `0x41` | Main-brush current |
 | INA226 `0x44` | Vacuum-motor current |
 
-The available Omron relay is reported as a 5 V AC/DC coil, 250 V AC / 10 A contact device. Exact part number and DC switching rating are not recorded. Do not infer a 10 A DC rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
+SUPERSEDED historical inventory note: the earlier unidentified Omron 5 V AC/DC relay assumption was replaced by the selected Songle SRD-05VDC-SL-C relay module. Do not use the Omron coil description as the current wiring contract. The selected module's actual battery-load suitability still requires verification.
 
 The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation or STOP/fault/watchdog handling. PC1 directly drives module S; the module's onboard Q1 drives the coil. INA226 VBUS observation is bus-voltage feedback, not mechanical relay-contact feedback. No physical E-STOP test is claimed.
 ## 13. Post-relay bus-voltage feedback and relay module update (2026-12-15)

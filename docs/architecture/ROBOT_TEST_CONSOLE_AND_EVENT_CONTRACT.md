@@ -110,7 +110,7 @@ Display the physical actuators separately:
 
 MOSFET CH4 is not an operator peripheral actuator. It is the relay-coil switch command for the E-STOP battery disconnect, controlled by STM32 PC1 `ESTOP_RELAY_EN`. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay-coil supply independently of MCU.
 
-Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is reserved for the E-STOP relay-coil switch and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
+Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is not assigned to E-STOP and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 
 A requested state and an actual output state are different values. The UI must not assume a relay/MOSFET changed state merely because the request was accepted.
 
@@ -201,7 +201,7 @@ Use the existing P0 MOTION_COMMAND / STOP:
 
 STOP acceptance is not physical stop completion. Android must continue displaying STOPPING until STM32 reports the commissioned stopped condition or a fault. A transport ACK is not a motion acknowledgement, and a MOTION_STATUS ACCEPTED result is not proof that the wheels have stopped.
 
-Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted power path is PC1 -> MOSFET CH4 -> relay coil; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact in series with relay-coil supply acts independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
+Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted block-level power path is PC1 -> external transistor stage -> USB-side +5 V relay-control feed -> Songle relay module; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact interrupts relay energization independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
 
 ### 5.3 HEARTBEAT and command lease
 
@@ -353,7 +353,7 @@ New application message types or incompatible field changes require their own pr
 
 ## 8. Accepted hardware ownership update (2026-12-15)
 
-The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 relay-coil switch; PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. CH4 is not a user-facing peripheral actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
+The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> external transistor stage in the USB-side +5 V relay-control path; PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. MOSFET-module CH4 is not used for E-STOP or exposed as an actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
 
 STM32 makes every final actuator acceptance decision using local FB, interlocks, local ARM, command/session freshness, lease and fault state. Android submits bounded requests and timestamped observations only. The relay's NO contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil power independently of MCU. The available Omron relay is reported as 5 V AC/DC coil and 250 V AC / 10 A contacts; exact part number and DC rating remain unrecorded and must be checked before commissioning.
 ## 9. Event confirmation and post-relay voltage feedback update (2026-12-15)

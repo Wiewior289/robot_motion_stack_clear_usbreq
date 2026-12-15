@@ -278,3 +278,59 @@ the PI/L298N sequence. It must not infer physical stopped state from no-edge/sta
 The motion adapter must expose three distinct layers: per-wheel estimator status, active-wheel traction-control validity, and complete-pair odometry validity. A zero-target wheel is PWM=0/COAST and excluded from PI feedback gating; no encoder edge on that inactive wheel is permitted for traction control but is not a zero-speed measurement or physical STOP. Odometry requires both wheel estimates and becomes unavailable when either is invalid. Every nonzero target, including mixed-sign commands and in-place turns, requires valid feedback from that wheel. The shared startup-to-PI handoff gate includes all nonzero-target wheels. Post-handoff loss on any active wheel latches a common traction fault and coasts both wheels. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md.
 
 Implementation status at this snapshot: DECIDED contract, adapter source not yet reconciled; do not treat this paragraph as runtime capability. Firmware runtime, readiness, interlocks and physical stopped-state remain disabled/fail-closed.
+
+
+## 2026-12-15 primary adapter policy: per-wheel control modes
+
+The primary motion-adapter design is a two-wheel control-mode manager, not a collection
+of function-local startup exceptions. The adapter owns one mode per wheel:
+
+```c
+typedef enum
+{
+    WHEEL_CONTROL_INACTIVE,
+    WHEEL_CONTROL_STARTUP,
+    WHEEL_CONTROL_CLOSED_LOOP,
+    WHEEL_CONTROL_FAULT
+} WheelControlMode;
+```
+
+The mode meanings and transition rules are normative in
+[Wheel startup acquisition contract](../STM32_WHEEL_STARTUP_ACQUISITION.md).
+In summary: zero target means INACTIVE + PWM=0/COAST; nonzero target without qualified
+feedback means bounded STARTUP using the existing passive startup-acquisition helper;
+qualified active wheels cross one shared, bumpless handoff into CLOSED_LOOP; any
+post-handoff feedback loss on an active wheel latches common FAULT and coasts both.
+No automatic STARTUP fallback/retry is permitted after a closed-loop feedback fault.
+
+The continuous adapter service is the single owner of the full cycle:
+atomic encoder pair snapshot -> both estimators -> per-wheel mode/state progression ->
+shared startup/PI handoff -> PI -> output sequencers -> L298N -> coherent feedback.
+Application code supplies bounded service cadence and configuration, but must not
+schedule separate per-wheel PWM writers or bypass the adapter.
+
+Control validity and odometry validity remain separate. The active-wheel control gate
+requires valid estimates only for nonzero targets; odometry requires a valid estimate
+from both wheels. A wheel mode must never be treated as an estimator status, physical
+stopped-state, readiness or interlock result.
+
+### Implementation status at this decision
+
+The repository contains the lower-level primitives and a partial adapter, but not this
+complete control-mode manager or continuous service cycle. The existing public API still
+splits feedback update, PI update and output application. The adapter currently requires
+both wheel estimates for PI, has no startup duty orchestration or bumpless PI seed, and
+does not yet latch the specified common traction feedback fault after handoff. The
+existing startup helper is passive and remains the selected qualification mechanism.
+
+Implementation order:
+1. Reconcile L298N direction preparation so direction is confirmed before a fresh
+   encoder baseline is captured and nonzero PWM is applied.
+2. Add and test the adapter-owned per-wheel mode state and shared handoff gate.
+3. Add bumpless PI seeding and preserve the applied startup duty across handoff.
+4. Add common post-handoff active-wheel feedback fault and latched COAST-both behavior.
+5. Close the deterministic continuous service API and update adapter host tests.
+6. Only after host verification, plan firmware service integration; keep runtime enable,
+   readiness, interlocks and physical STOP fail-closed until separately commissioned.
+
+This is an accepted architectural direction, not implemented runtime behavior.

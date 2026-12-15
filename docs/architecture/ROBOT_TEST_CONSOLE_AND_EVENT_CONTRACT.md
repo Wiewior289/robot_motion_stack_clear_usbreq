@@ -33,7 +33,7 @@ Android does not own:
 - final direction-change sequencing;
 - current-limit enforcement;
 - physical stopped-state determination;
-- local fault response or emergency stop execution;
+- local fault response or final emergency-stop decision;
 - autonomous event recovery.
 
 A UI command is a request. Its acceptance and execution state are reported by STM32.
@@ -44,6 +44,7 @@ STM32 owns:
 - command validation and state permission;
 - the motion state machine and platform adapter;
 - local stop behavior and stopped-state validation;
+- local ARM, feedback/interlock evaluation and E-STOP relay permit;
 - traction and peripheral outputs;
 - local interlocks and fault latching;
 - current/encoder acquisition and derived motion feedback;
@@ -103,11 +104,13 @@ Detailed telemetry requires a separately specified additive message type or a ne
 ### 3.3 Peripherals
 
 Display the physical actuators separately:
-- main brush (MOSFET CH1);
+- main brush (MOSFET CH1, STM32 PC2);
 - side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
-- vacuum (MOSFET CH3).
+- vacuum (MOSFET CH3, STM32 PC6/TIM8_CH1).
 
-Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is spare and is not exposed as an actuator control. Show current measurement validity/value only where a sensor exists; main-brush current is assigned to INA226 #1. Do not synthesize per-motor current values for the side-brush pair or vacuum.
+MOSFET CH4 is not an operator peripheral actuator. It is the relay-coil switch command for the E-STOP battery disconnect, controlled by STM32 PC1 `ESTOP_RELAY_EN`. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay-coil supply independently of MCU.
+
+Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is reserved for the E-STOP relay-coil switch and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 
 A requested state and an actual output state are different values. The UI must not assume a relay/MOSFET changed state merely because the request was accepted.
 
@@ -198,7 +201,7 @@ Use the existing P0 MOTION_COMMAND / STOP:
 
 STOP acceptance is not physical stop completion. Android must continue displaying STOPPING until STM32 reports the commissioned stopped condition or a fault. A transport ACK is not a motion acknowledgement, and a MOTION_STATUS ACCEPTED result is not proof that the wheels have stopped.
 
-The physical power isolation and the policy for a missing STOP confirmation are hardware/system-level safety requirements. They are not implemented by changing a UI label.
+Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted power path is PC1 -> MOSFET CH4 -> relay coil; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact in series with relay-coil supply acts independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
 
 ### 5.3 HEARTBEAT and command lease
 
@@ -213,9 +216,7 @@ Timeout values remain commissioning parameters. Do not copy bench heartbeat cade
 
 ## 6. Peripheral command contract boundary
 
-The current ROBOT CONTROL LINK V1 does not define a peripheral-control message.
-
-The console may expose peripheral controls in the UI, but actual actuation requires a separately specified application message and STM32 handler. Do not encode peripheral state in reserved MOTION_COMMAND bits or MOTION_STATUS flags.
+The ROBOT CONTROL LINK V1 contract defines PERIPHERAL_COMMAND (0x12) and PERIPHERAL_STATUS (0x13). The message bodies and semantics are specified in `protocol/ROBOT_CONTROL_LINK_V1.md`; the current bench routes them through `RobotPeripheralController`, whose default backend deliberately reports channels unavailable until the physical backend is commissioned. Do not encode peripheral state in reserved MOTION_COMMAND bits or MOTION_STATUS flags.
 
 That future message must define:
 - actuator/channel identifier;
@@ -348,3 +349,10 @@ This contract does not:
 - authorize free-running motor tests before hardware commissioning.
 
 New application message types or incompatible field changes require their own protocol revision, codecs and literal golden vectors. The Java and C implementations must be tested against the same independent vectors.
+
+
+## 8. Accepted hardware ownership update (2026-12-15)
+
+The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 relay-coil switch; PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. CH4 is not a user-facing peripheral actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
+
+STM32 makes every final actuator acceptance decision using local FB, interlocks, local ARM, command/session freshness, lease and fault state. Android submits bounded requests and timestamped observations only. The relay's NO contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil power independently of MCU. The available Omron relay is reported as 5 V AC/DC coil and 250 V AC / 10 A contacts; exact part number and DC rating remain unrecorded and must be checked before commissioning.

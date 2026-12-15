@@ -112,3 +112,29 @@ The test fixture uses nominal encoder scaling and a 100 ms age threshold only as
 The adapter requires caller-supplied values and does not provide production defaults. This
 slice does not yet generate wheel targets, run PI, command L298N/PWM, or implement stopped-state
 proof.
+
+
+## STM32 non-blocking wheel-output reversal sequencer host test
+
+The portable sequencer emits one bounded action per call: `COAST`, `WAIT`, `APPLY` or
+`HOLD`. Hardware confirmation is explicit: the caller records coast only after the driver
+confirms zero PWM and bridge inputs low, and records an applied sign only after the new signed
+command succeeds. A reversal cannot apply a new sign until the configured deadtime has elapsed
+from the confirmed coast timestamp. The helper does not wait, touch GPIO/PWM or claim physical
+zero speed.
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_output_sequencer.c \
+  docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c \
+  -o /tmp/test_robot_wheel_output_sequencer
+/tmp/test_robot_wheel_output_sequencer
+```
+
+Expected output: `ROBOT WHEEL OUTPUT SEQUENCER tests: PASS`.
+
+The test deadtime values are fixtures only. A production reversal deadtime must be measured and
+commissioned for the actual motor/chassis; it is not a physical stopped-state proof.

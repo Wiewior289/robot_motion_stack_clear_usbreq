@@ -101,6 +101,44 @@ RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
     return ROBOT_L298N_OK;
 }
 
+RobotL298nStatus RobotL298nDrive_PrepareDirection(
+    RobotL298nDrive *drive,
+    RobotL298nWheel wheel,
+    int8_t direction)
+{
+    RobotStm32PwmOutput *pwm;
+    int16_t *previous;
+    uint8_t reverse;
+
+    if ((drive == NULL) || (drive->initialized == 0U) ||
+        (drive->started == 0U) || (valid_wheel(wheel) == 0U) ||
+        ((direction != -1) && (direction != 1)))
+        return ROBOT_L298N_BAD_ARGUMENT;
+
+    pwm = wheel_pwm(drive, wheel);
+    previous = wheel_command(drive, wheel);
+
+    /* Direction changes are only legal from a de-energized channel. */
+    if (*previous != 0)
+        return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
+
+    if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+        ROBOT_STM32_PWM_OUTPUT_OK)
+        return ROBOT_L298N_PWM_ERROR;
+
+    reverse = (direction < 0) ? 1U : 0U;
+    if (wheel_invert(drive, wheel) != 0U)
+        reverse = (uint8_t)!reverse;
+
+    if (reverse != 0U)
+        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
+    else
+        write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
+
+    *previous = 0;
+    return ROBOT_L298N_OK;
+}
+
 RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
                                           RobotL298nWheel wheel,
                                           int16_t command_permille)

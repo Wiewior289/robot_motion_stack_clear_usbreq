@@ -84,11 +84,14 @@ Wspólny nagłówek aplikacyjny pozostaje zgodny z ROBOT MOTION PAYLOAD V1.
 | 0x03 | MOTION_STATUS | STM32 → Android | Status sterownika i odpowiedź na komendę |
 | 0x10 | HEARTBEAT | Android → STM32 | Kontrola żywotności łącza |
 | 0x11 | MOTION_COMMAND | Android → STM32 | Żądanie zmiany stanu ruchu |
-| 0x20 | VISION_EVENT | Android → STM32 | Obserwacja z systemu wizyjnego |
+| 0x12 | PERIPHERAL_COMMAND | Android → STM32 | Żądanie stanu lokalnego aktuatora |
+| 0x13 | PERIPHERAL_STATUS | STM32 → Android | Wynik żądania i stan wyjścia |
+| 0x14 | DRIVE_PRESET | Android → STM32 | Żądanie lokalnego presetu ruchu |
+| 0x20 | VISION_EVENT | Android → STM32 | Obserwacja z systemu wizyjnego (kontrakt niekompletny; proposal) |
 
 Istniejące typy 0x01 i 0x02 pozostają bez zmian.
 
-Nowe typy otrzymują osobne definicje pól i semantyki. Nie zmieniają wspólnego nagłówka ani istniejących golden vectors.
+Nowe typy otrzymują osobne definicje pól i semantyki. Nie zmieniają wspólnego nagłówka ani istniejących golden vectors. Typy 0x12, 0x13 i 0x14 mają opisane body i istniejące implementacje codeców; VISION_EVENT (0x20) pozostaje propozycją do czasu kompletnego body contract, codeców, golden vectors i ścieżki producent/odbiorca.
 
 ---
 

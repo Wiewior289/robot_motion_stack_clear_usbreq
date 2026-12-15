@@ -836,9 +836,12 @@ Hardware confirmation is intentionally separate from planning:
 - if the L298N driver unexpectedly reports `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`, record
   the resulting coast and restart the deadtime.
 
-The sequencer is not yet wired to `RobotL298nDrive` by the STM32 adapter. Its deadtime is not a
-physical stopped-state proof and no production value has been selected. It must be measured and
-commissioned for the actual motors/chassis before reversal is enabled.
+The adapter now binds the sequencer to `RobotL298nDrive` through explicit attach/start/apply
+APIs. `StartDrive()` is separate from adapter initialization and starts both PWM channels at
+zero. `ApplyDriveOutput()` executes coast/deadtime/apply actions without blocking, confirms
+sequencer state only after the driver reports success, and latches output faults. The deadtime is
+not a physical stopped-state proof and no production value has been selected; it must be measured
+and commissioned for the actual motors/chassis before reversal is enabled.
 
 ### Verification
 
@@ -847,3 +850,37 @@ latest requested direction during the wait, same-direction duty update, zero-dut
 uint32 timer wrap and invalid inputs. A C99 `-Wall -Wextra -Werror -pedantic` local compile/run
 passed using an equivalent harness; the repository workflow now includes the host test before
 the STM32 compile/link step. No L298N hardware operation or physical test is claimed.
+
+## 29. Stage 1 slice: L298N binding in vacuum-platform adapter (2026-12-15)
+
+### Repository implementation
+
+The adapter now accepts an initialized but not-started `RobotL298nDrive` through
+`AttachDrive()`. It requires a caller-supplied reversal deadtime in the unambiguous uint32
+half-range. `StartDrive()` explicitly calls `RobotL298nDrive_StartZero()`; no adapter init
+function starts PWM.
+
+`ApplyDriveOutput()` processes each wheel independently:
+- valid PI output is passed to the per-wheel output sequencer; invalid control feedback requests
+  coast;
+- `COAST` calls `RobotL298nDrive_Coast()`, then confirms coast and records direction zero;
+- `WAIT`/ `HOLD` perform no blocking work;
+- `APPLY` calls `RobotL298nDrive_SetWheel()`, then confirms the applied sign and updates the
+  direction epoch only after success;
+- an unexpected `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED` is treated as driver-confirmed coast;
+- other driver errors latch `output_fault` and request `RobotL298nDrive_Stop()`.
+
+TIM2 is sampled after the hardware operation to timestamp the applied direction. The adapter does
+not call the L298N driver from ISR context and contains no delay loop.
+
+### Remaining functional gate
+
+This integration is not yet an operational drive path. With the current safety policy, PI requires
+valid encoder feedback, but a stationary wheel has no valid pulse period. Therefore the robot
+cannot initiate movement from rest using PI duty alone. A bounded startup acquisition policy is
+required before runtime integration: per-wheel startup duty, acquisition timeout, feedback
+handoff, and fault behavior must be explicit and parameterized. No values are selected here.
+Also still missing are final `RobotMotionPlatformFeedback` stop/readiness semantics,
+`RobotMotionPlatformOps` callbacks and `RobotFirmwareApp_Service()` integration.
+
+No motor output was enabled by this source change. No physical test or commissioning is claimed.

@@ -33,7 +33,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
     if (adapter == NULL)
         return 0U;
 
-    /* Failed re-initialization must not leave a previously usable adapter. */
+    /* Never erase an attached/started driver by re-initializing its owner. */
+    if (adapter->initialized != 0U)
+        return 0U;
+
     (void)memset(adapter, 0, sizeof(*adapter));
 
     if ((encoder == NULL) || (config == NULL) ||
@@ -65,7 +68,6 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
             return 0U;
     }
 
-    (void)memset(adapter, 0, sizeof(*adapter));
     adapter->encoder = encoder;
     adapter->config = *config;
     RobotWheelDirectionTracker_Init(

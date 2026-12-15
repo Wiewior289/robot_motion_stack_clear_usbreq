@@ -1,8 +1,8 @@
 # Robot control, Android link and safety architecture
 
-Status: architecture baseline / implementation not complete.
+Status: architecture baseline with partial control-link implementation; physical motion and safety integration remain incomplete.
 
-This document records the responsibility split and requirements for the next application-level payload contract. It does not claim that motor control, event classification, heartbeat supervision or motion recovery already exist in the current STM32 firmware.
+This document records system-level ownership and safety requirements. The current application message contract is `protocol/ROBOT_CONTROL_LINK_V1.md`; this document does not claim that the motion controller, platform adapter, event procedures or physical safety chain are integrated/commissioned.
 
 ## 1. Responsibility split
 
@@ -11,8 +11,8 @@ This document records the responsibility split and requirements for the next app
 STM32 owns every time-critical and safety-critical action:
 
 - motor PWM / enable outputs and the low-level motor-control loop;
-- wheel speed feedback from Hall encoders;
-- motor-current measurement through ADC;
+- wheel speed feedback from the current single-channel optical encoder inputs (the vacuum test platform; no quadrature direction measurement);
+- motor-current supervision through the assigned INA226 channels on the vacuum test platform;
 - current motion state, commanded setpoints and motion-state transitions;
 - event/action table and local event classification using local and received data;
 - slip-recovery procedure;
@@ -144,7 +144,7 @@ Important current limitation: the repository's CZAR V1 diagnostic integration us
 
 Do not insert undocumented meanings into the existing diagnostic payload and do not change its golden vectors. The next step is a separately versioned application payload contract carried inside the existing CZAR V1 PAYLOAD field. The outer framing and CRC remain unchanged.
 
-## 7. Requirements for the future application payload
+## 7. Requirements already captured by the application payload contract (reference)
 
 The application contract must define distinct logical message kinds, at minimum:
 
@@ -154,7 +154,7 @@ The application contract must define distinct logical message kinds, at minimum:
 - `VISION_EVENT`: obstacle observation with class/track, confidence and observation age;
 - `MOTION_STATUS`: acknowledgement, accepted command ID, current STM32 state and fault/event status.
 
-These are logical message categories, not an implemented byte layout.
+The byte-level message contracts and codec/golden-vector status are maintained in `protocol/ROBOT_CONTROL_LINK_V1.md` and `protocol/ROBOT_MOTION_PAYLOAD_V1.md`. Do not create a parallel payload format in this architecture note.
 
 Every command-bearing payload must define:
 
@@ -243,3 +243,12 @@ The following cannot be safely inferred from repository code or current IMU CSV 
 - explicit arming, fault-latch and manual-reset conditions.
 
 These values belong in hardware-specific configuration and tests, not unexplained constants in the first firmware implementation.
+
+
+## 15. Accepted vacuum-platform safety ownership (2026-12-15)
+
+For the current differential-drive vacuum-robot test platform, Android is a request/observation source and HMI. STM32 owns final command acceptance/rejection and execution using local FB validity/age, local ARM, interlocks, command freshness/replay protection, command lease, link watchdog and fault latch. Android must not directly drive GPIO, PWM, L298N, MOSFET module inputs or the E-STOP relay.
+
+Accepted output map: PC0 -> MOSFET CH2 (side-brush pair); PC1 `ESTOP_RELAY_EN` -> MOSFET CH4 (relay-coil switch); PC2 -> MOSFET CH1 (main brush); PC6/TIM8_CH1 -> MOSFET CH3 (vacuum). INA226 `0x41` measures main-brush current; `0x44` measures vacuum-motor current. Traction and side-brush current measurement are not assigned.
+
+Accepted E-STOP topology: PC1 -> MOSFET CH4 -> relay coil; relay NO power contact in series with battery feed to MAINBOARD; STM32 remains powered from Android USB while MAINBOARD is disconnected. A physical NC E-STOP contact interrupts relay-coil supply independently of MCU. No automatic re-arm. Contact feedback/welded-contact detection and the relay's DC interruption rating remain commissioning items.

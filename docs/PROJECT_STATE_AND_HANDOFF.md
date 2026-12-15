@@ -883,4 +883,8 @@ handoff, and fault behavior must be explicit and parameterized. No values are se
 Also still missing are final `RobotMotionPlatformFeedback` stop/readiness semantics,
 `RobotMotionPlatformOps` callbacks and `RobotFirmwareApp_Service()` integration.
 
-No motor output was enabled by this source change. No physical test or commissioning is claimed.
+The adapter host test now uses mocked L298N and TIM2 providers to verify explicit zero-duty
+start, per-wheel independent operation, coast-before-reversal, exact deadtime boundary, direction
+epoch updates, invalid-feedback coast and latched output failure. The STM32 workflow compiles
+this test with the real adapter/sequencer and mocked HAL/L298N boundary. No motor output was
+enabled by this source change. No physical test or commissioning is claimed.

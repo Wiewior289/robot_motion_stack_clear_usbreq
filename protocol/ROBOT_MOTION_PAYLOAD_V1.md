@@ -79,11 +79,16 @@ uses its own sender-side MESSAGE_ID and carries the request MESSAGE_ID in its bo
 | 0x15 | PLATFORM_TELEMETRY_REQUEST | Android -> STM32 | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
 | 0x16 | PLATFORM_TELEMETRY | STM32 -> Android | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
 | 0x20 | VISION_EVENT | Android -> STM32 | Reserved proposal; no complete body contract or codec |
+| 0x30 | CONFIG_COMMAND | Android -> STM32 | Defined in [ROBOT_MOTION_CONFIG_V1.md](ROBOT_MOTION_CONFIG_V1.md) |
+| 0x31 | CONFIG_RESPONSE | STM32 -> Android | Defined in [ROBOT_MOTION_CONFIG_V1.md](ROBOT_MOTION_CONFIG_V1.md) |
+| 0x32 | MOTION_RESULT_V2 | STM32 -> Android | Defined in [ROBOT_MOTION_RESULT_V2.md](ROBOT_MOTION_RESULT_V2.md) |
+| 0x33 | MOTION_RESULT_V2_DIAGNOSTIC | STM32 -> Android | Defined in [ROBOT_MOTION_RESULT_V2.md](ROBOT_MOTION_RESULT_V2.md)
 
 Message bodies for 0x03, 0x10–0x16 are specified by the companion control-link / telemetry
-contracts. VISION_EVENT (0x20) remains reserved and must not be transmitted until its body
-layout, semantics, codecs and golden vectors are complete. Adding a message type does not
-change the common header.
+contracts; 0x30/0x31 and 0x32/0x33 are specified by the configuration and result-V2 contracts.
+VISION_EVENT (0x20) remains reserved and must not be transmitted until its body layout,
+semantics, codecs and golden vectors are complete. Adding a message type does not change the
+common header.
 
 ## 5. IMU_BATCH (MESSAGE_TYPE = 0x01)
 

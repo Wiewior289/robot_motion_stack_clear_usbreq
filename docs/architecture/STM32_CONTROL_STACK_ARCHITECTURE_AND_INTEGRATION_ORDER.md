@@ -73,7 +73,7 @@ Legend:
 
 | Layer | Repository evidence | Status | Missing work |
 |---|---|---|---|
-| Android USB/CZAR transport | Existing Android USB CDC Probe, CZAR V1 codec/transport | Implemented as diagnostic transport | Dedicated operator/control console is not present as a finished app; integrate command scheduling and state UI without merging the probe apps implicitly |
+| Android USB/CZAR transport | Existing Android USB CDC Probe, CZAR V1 codec/transport | Implemented as diagnostic transport | Manual motion console UI is not present yet; add it as a separate tab in the existing USB Probe, reusing its service and single TX Owner |
 | DRIVE_PRESET | C codec, dispatcher mapping, Java codec/golden vector | Implemented at protocol/dispatch level | End-to-end accepted command to active motion execution is not connected |
 | PERIPHERAL_COMMAND / STATUS | C codec, Java-side protocol definitions/tests, bench routing and response | Implemented at protocol/manager level | Confirm complete Android codec coverage and add the operator UI; physical channels remain unavailable in default bench backend |
 | Robot Control Dispatcher | Bounded STOP/P1 motion slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Implemented for motion commands | Must be connected to the active RobotMotionController instance and real readiness/feedback; peripheral routing currently sits in RobotMotionBench rather than this dispatcher |
@@ -89,7 +89,7 @@ Legend:
 | Event detection | Existing IMU detector V1/V2 and diagnostic event/latch traces | Partial: detection only | Detection candidate must be correlated with motion/encoder/current/platform context and validated |
 | Event Procedure Engine | No production bounded procedure state machine found | Not implemented | Add priority arbitration, bounded phases, feedback completion, timeout, cancellation, terminal safe state and event records |
 | Platform-specific policy | Vacuum behavior draft and separate mower safety direction documented | Policy draft only | Convert approved policies into explicit tables/configuration and tests; do not reuse vacuum policy for mower blade |
-| Detailed telemetry to Android | Current MOTION_STATUS is limited; diagnostic contract describes additional data needs | Partial | Define additive telemetry schema/message and golden vectors; do not overload frozen V1 fields |
+| Detailed telemetry to Android | MOTION_STATUS remains limited; PLATFORM_TELEMETRY_REQUEST/PLATFORM_TELEMETRY V1 wire contract and literal vectors are defined | Contract frozen; codec/runtime pending | Implement independent Java/C codecs, snapshot producer, poll/response routing and validity-aware Android view |
 
 ## 3. Important integration facts and constraints
 

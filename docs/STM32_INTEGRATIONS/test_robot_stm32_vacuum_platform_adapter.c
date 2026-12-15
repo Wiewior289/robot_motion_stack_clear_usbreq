@@ -21,6 +21,8 @@ RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
     drive->started = 1U;
     drive->left_command_permille = 0;
     drive->right_command_permille = 0;
+    drive->left_prepared_direction = 0;
+    drive->right_prepared_direction = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -30,13 +32,18 @@ RobotL298nStatus RobotL298nDrive_PrepareDirection(
     int8_t direction)
 {
     int16_t *command;
+    int8_t *prepared;
     if ((drive == NULL) || (drive->started == 0U) ||
         ((direction != -1) && (direction != 1)))
         return ROBOT_L298N_BAD_STATE;
     command = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
               &drive->left_command_permille : &drive->right_command_permille;
+    prepared = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
+               &drive->left_prepared_direction :
+               &drive->right_prepared_direction;
     if (*command != 0)
         return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
+    *prepared = direction;
     return ROBOT_L298N_OK;
 }
 
@@ -47,6 +54,9 @@ RobotL298nStatus RobotL298nDrive_SetWheel(
 {
     int16_t previous;
     int16_t *command;
+    int8_t *prepared;
+    int8_t requested_direction;
+
     if ((drive == NULL) || (drive->started == 0U))
         return ROBOT_L298N_BAD_STATE;
     if (g_fail_set_wheel != 0U)
@@ -54,13 +64,28 @@ RobotL298nStatus RobotL298nDrive_SetWheel(
 
     command = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
               &drive->left_command_permille : &drive->right_command_permille;
+    prepared = (wheel == ROBOT_L298N_WHEEL_LEFT) ?
+               &drive->left_prepared_direction :
+               &drive->right_prepared_direction;
     previous = *command;
-    if ((previous != 0) && (command_permille != 0) &&
-        (((previous < 0) != (command_permille < 0))))
+
+    if (command_permille == 0)
     {
         *command = 0;
+        *prepared = 0;
+        return ROBOT_L298N_OK;
+    }
+
+    requested_direction = (command_permille < 0) ? -1 : 1;
+    if ((previous != 0) &&
+        (((previous < 0) ? -1 : 1) != requested_direction))
+    {
+        *command = 0;
+        *prepared = 0;
         return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
     }
+    if (*prepared != requested_direction)
+        return ROBOT_L298N_DIRECTION_NOT_PREPARED;
 
     *command = command_permille;
     return ROBOT_L298N_OK;
@@ -75,9 +100,15 @@ RobotL298nStatus RobotL298nDrive_Coast(
     if (g_fail_coast != 0U)
         return ROBOT_L298N_PWM_ERROR;
     if (wheel == ROBOT_L298N_WHEEL_LEFT)
+    {
         drive->left_command_permille = 0;
+        drive->left_prepared_direction = 0;
+    }
     else
+    {
         drive->right_command_permille = 0;
+        drive->right_prepared_direction = 0;
+    }
     return ROBOT_L298N_OK;
 }
 
@@ -87,6 +118,8 @@ RobotL298nStatus RobotL298nDrive_Stop(RobotL298nDrive *drive)
         return ROBOT_L298N_BAD_STATE;
     drive->left_command_permille = 0;
     drive->right_command_permille = 0;
+    drive->left_prepared_direction = 0;
+    drive->right_prepared_direction = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -122,6 +155,12 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
     config.differential_drive.ki_q8 = 0U;
     config.differential_drive.integral_limit_permille = 500;
     config.differential_drive.max_update_interval_us = 100000U;
+    for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
+    {
+        config.startup[wheel].startup_duty_permille = 200U;
+        config.startup[wheel].first_edge_timeout_us = 50000U;
+        config.startup[wheel].pulse_period_timeout_us = 50000U;
+    }
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
     {
         config.stop[wheel].counts_per_revolution = 720U;
@@ -350,8 +389,8 @@ static void test_differential_targets_and_pi_are_feedback_gated(void)
     assert(RobotStm32VacuumPlatformAdapter_GetControlOutput(
         &adapter, &control) == 1U);
     assert(control.control_valid == 1U);
-    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 37);
-    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 337);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 137);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 1000);
 
     /* A reversal inside the measured pulse interval invalidates PI feedback. */
     assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
@@ -751,6 +790,230 @@ static void test_motion_platform_ops_bridge_is_fail_closed(void)
     assert(motion_feedback.interlocks_ok == 0U);
 }
 
+
+static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_snapshot_available = 1U;
+    g_live_snapshot_clock = 0U;
+    g_fail_start_zero = 0U;
+    g_fail_set_wheel = 0U;
+    g_fail_coast = 0U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 1000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 100, 0) == 1U);
+
+    /* Cycle 1: prepare direction only. No nonzero PWM before a fresh baseline. */
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_STARTUP);
+    assert(adapter.startup_baseline_pending[ROBOT_WHEEL_ENCODER_LEFT] == 1U);
+    assert(adapter.startup_baseline_pending[ROBOT_WHEEL_ENCODER_RIGHT] == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+
+    /* Cycle 2: snapshot after direction prepare; capture baselines, then PWM. */
+    g_snapshot.snapshot_timestamp_us = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
+
+    /* Left becomes READY first. Right remains in startup; left duty is held. */
+    g_snapshot.snapshot_timestamp_us = 3000U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 3000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STARTUP_READY);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
+
+    /* Right first edge establishes its own period window, but is not yet valid. */
+    g_snapshot.snapshot_timestamp_us = 4000U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 3U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 4000U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 0U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 4000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
+
+    /* Shared PI handoff only after the right wheel has a qualified period too. */
+    g_snapshot.snapshot_timestamp_us = 5000U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 4U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 5000U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 2U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 1000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 5000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.handoff_complete == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.control.control_valid == 1U);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
+
+    /* A post-handoff loss on one active wheel latches a common two-wheel fault. */
+    g_snapshot.snapshot_timestamp_us = 6000U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 0U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 6000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 0U);
+    assert(adapter.traction_fault_latched == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_FAULT);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_FAULT);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 100, 0) == 0U);
+}
+
+static void test_zero_target_wheel_is_excluded_from_control_gate(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_snapshot_available = 1U;
+    g_live_snapshot_clock = 0U;
+    g_fail_start_zero = 0U;
+    g_fail_set_wheel = 0U;
+    g_fail_coast = 0U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 1000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+
+    /* v=150 mm/s, omega=1000 mrad/s, track=300 mm => left=0, right=300. */
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 150, 1000) == 1U);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] == 300);
+
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.active_mask == ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_INACTIVE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_STARTUP);
+
+    g_snapshot.snapshot_timestamp_us = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 200);
+
+    g_snapshot.snapshot_timestamp_us = 3000U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 2U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 1000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 3000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_INACTIVE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.handoff_complete == 1U);
+    assert(adapter.feedback.feedback_valid == 0U);
+    assert(adapter.feedback.control_valid == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 200);
+}
+
+
+static void test_zero_target_cancels_prepared_direction_before_pwm(void)
+{
+    RobotWheelEncoder encoder;
+    RobotL298nDrive drive;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&drive, 0, sizeof(drive));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    memset(&g_tim2_instance, 0, sizeof(g_tim2_instance));
+    g_snapshot_available = 1U;
+    g_live_snapshot_clock = 0U;
+    g_fail_start_zero = 0U;
+    g_fail_set_wheel = 0U;
+    g_fail_coast = 0U;
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    drive.initialized = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 1000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
+        &adapter, &drive, 50000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 100, 0) == 1U);
+
+    /* First service prepares direction but intentionally does not energize. */
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(drive.left_prepared_direction == 1);
+    assert(drive.right_prepared_direction == 1);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(adapter.startup_baseline_pending[ROBOT_WHEEL_ENCODER_LEFT] == 1U);
+
+    /* A zero target before baseline/PWM must explicitly COAST and clear tokens. */
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 0, 0) == 1U);
+    g_snapshot.snapshot_timestamp_us = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(drive.left_prepared_direction == 0);
+    assert(drive.right_prepared_direction == 0);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_INACTIVE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_INACTIVE);
+    assert(adapter.startup_baseline_pending[ROBOT_WHEEL_ENCODER_LEFT] == 0U);
+    assert(adapter.startup_baseline_pending[ROBOT_WHEEL_ENCODER_RIGHT] == 0U);
+}
+
 static void test_invalid_configuration_and_arguments(void)
 {
     RobotWheelEncoder encoder;
@@ -788,6 +1051,9 @@ int main(void)
     test_pwm_start_failure_latches_adapter_output_fault();
     test_stale_pi_duty_expires_to_l298n_coast();
     test_motion_platform_ops_bridge_is_fail_closed();
+    test_single_cycle_startup_shared_handoff_and_common_fault();
+    test_zero_target_wheel_is_excluded_from_control_gate();
+    test_zero_target_cancels_prepared_direction_before_pwm();
     test_invalid_configuration_and_arguments();
     puts("ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS");
     return 0;

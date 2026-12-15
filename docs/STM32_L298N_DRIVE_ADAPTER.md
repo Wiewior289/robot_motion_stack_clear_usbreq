@@ -20,14 +20,18 @@ start PWM. `RobotL298nDrive_StartZero()` is the explicit start operation.
 `RobotL298nDrive_SetWheel()` accepts signed permille in [-1000, 1000].
 Positive and negative polarity are configurable independently because motor
 lead orientation is a mechanical wiring fact, not inferable from GPIO names.
-The current implementation of `SetWheel()` still contains an internal direction-GPIO
-write when applying a nonzero command. The adapter also calls
-`RobotL298nDrive_PrepareDirection()` and records its direction epoch before
-`SetWheel()`, but the driver does not yet retain/enforce a prepared-direction token.
-Therefore the required ordering (prepare direction -> confirm epoch -> capture fresh
-atomic encoder baseline -> apply nonzero duty) is not yet guaranteed by the driver
-contract. This is an implementation gap to close before startup acquisition is wired.
-A zero command selects coast (both inputs low).
+`RobotL298nDrive` now retains one prepared-direction token per wheel. A nonzero
+`SetWheel()` requires a matching token and does not write bridge direction GPIOs.
+A zero command, COAST, BRAKE or STOP clears the token. A direct polarity change while
+energized first commands PWM zero and returns `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`;
+the caller must then complete its coast/quiet/deadtime/prepare sequence. Repeated
+`PrepareDirection()` with the same direction is safe while duty is zero, but the adapter
+avoids repeating it during same-direction duty updates.
+
+The adapter records the direction epoch only after successful preparation. The traction
+service then requires another atomic encoder pair snapshot before beginning startup
+acquisition and applying nonzero startup duty. Thus the pulse-count baseline cannot predate
+the bridge-direction epoch.
 
 `RobotL298nDrive_Brake()` remains a low-level electrical capability but is not used by the vacuum-platform adapter. The platform's normal stop/reversal policy is COAST: PWM zero and both bridge inputs low. `RobotL298nDrive_Stop()` coasts both wheels.
 
@@ -52,32 +56,16 @@ per-wheel inversion flags accordingly, and check coast/brake behavior. No
 hardware test or target build is claimed by this source change.
 
 
-## Direction-preparation integration gap (2026-12-15)
+## Direction-preparation implementation update (2026-12-15)
 
-The intended startup contract requires the driver to make direction preparation an
-explicit, enforceable phase. The target behavior is:
+The prepared-direction contract above is implemented in the current driver. The
+implementation is exercised by `docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c`,
+which compiles the real `robot_l298n_drive.c` against a host GPIO/PWM shim. The
+test source and CI step are committed; a source file alone is not evidence that the
+latest workflow run passed. The adapter's own mock test now also models the prepared
+direction token rather than accepting arbitrary signed duty.
 
-1. PWM duty is zero.
-2. `PrepareDirection(wheel, sign)` sets the bridge polarity and records that polarity
-   as prepared.
-3. The adapter confirms the direction epoch and captures a fresh atomic encoder
-   pulse-count baseline.
-4. A nonzero `SetWheel()` is accepted only when its sign matches the prepared
-   direction. `SetWheel()` must not independently rewrite direction GPIOs.
-5. COAST/STOP clear the prepared direction.
-
-The current source does not yet implement all of these conditions: the driver structure
-has no prepared-direction field, and `SetWheel()` can still write direction pins. This
-is a known source/contract integration gap, not a verified property. Add driver-level
-host tests for zero-duty-before-direction, rejection without preparation, rejection of
-a mismatched sign, and successful matching-sign application before integrating startup.
-
-
-## Driver verification boundary
-
-The current adapter host test provides test-local mocks for the L298N driver calls.
-It does not compile or exercise this driver's implementation, and the current CI
-workflow has no dedicated host test for `robot_l298n_drive.c`. The firmware workflow
-does compile/link the STM32 target, but that is not a substitute for behavioral tests
-of direction preparation and PWM/GPIO ordering. A driver-level mock-HAL/PWM test is
-required before the prepared-direction contract can be considered implemented.
+This driver token is a software ordering interlock, not hardware deadtime, motor
+current protection, a physical zero-speed detector or a safety-rated disconnect.
+Physical polarity, coast/brake behavior, current and thermal limits still require
+bench validation on the actual hardware.

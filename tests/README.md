@@ -82,15 +82,22 @@ adapter or firmware runtime; no motor output behavior is changed by this module.
 
 ## STM32 vacuum-platform adapter encoder-feedback host test
 
-The adapter consumes one atomic left+right encoder snapshot, creates independent left/right
-estimator inputs, qualifies each inferred sign with its own H-bridge direction epoch, publishes
-both estimates as one coherent main-context feedback snapshot, computes differential targets and
-feedback-gated PI duty, and binds those duty requests to a mocked L298N driver through the
-non-blocking per-wheel reversal sequencer. The encoder snapshot timestamp is captured
-from TIM2 inside the same interrupt-masked section as both wheel channels, so the adapter does
-not depend on a caller timestamp that could predate a capture ISR. The host test supplies mocked encoder-snapshot and L298N providers plus a TIM2 counter stub. It
-tests adapter projection, PI gating, explicit PWM start, per-wheel coast/deadtime/reversal and
-output-fault handling, not the TIM5 interrupt implementation or physical wiring.
+The production `RobotStm32VacuumPlatformAdapter_Service()` cycle consumes exactly one atomic
+left+right encoder snapshot and owns both estimators, per-wheel INACTIVE/STARTUP/CLOSED_LOOP/FAULT
+progression, the shared bumpless PI handoff, output sequencers and L298N application. Startup
+acquisition is independent per active wheel, but every active wheel remains on caller-configured
+startup duty until all active wheels are READY. Wheels with zero target are coasted and excluded
+from the traction-control gate; odometry still requires a valid pair. A commanded sign reversal
+is a new direction epoch and re-enters startup qualification after the sequencer confirms coast,
+quiet and deadtime. This explicit commanded transition is not a recovery path for lost feedback.
+After handoff, invalid feedback on any active CLOSED_LOOP wheel latches a common two-wheel coast
+fault with no automatic retry.
+
+The host test supplies mocked atomic encoder-snapshot and L298N providers plus a TIM2 counter
+stub. It exercises pair projection, independent wheel estimates, explicit PWM start, non-blocking
+reversal, one-cycle prepare-to-baseline ordering, the shared startup/PI barrier, zero-target wheel
+exclusion and post-handoff common fault. It does not test the physical TIM5 interrupt/capture
+implementation, actual GPIO timing, motor behavior, or hardware commissioning.
 
 Run:
 
@@ -105,6 +112,8 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_output_sequencer.c \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_stop_qualifier.c \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_traction_service.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_startup_acquisition.c \
   docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
   -o /tmp/test_robot_stm32_vacuum_platform_adapter
 /tmp/test_robot_stm32_vacuum_platform_adapter
@@ -120,10 +129,11 @@ apply callback stores a body-velocity target without writing PWM inline. The sto
 the target and requests non-blocking coast through the L298N sequencers. This is a fail-closed
 interface implementation, not permission to arm or a physical stop claim.
 
-The test fixture uses nominal encoder scaling and a 100 ms age threshold only as test values.
-The adapter requires caller-supplied values and does not provide production defaults. This
-slice does not yet generate wheel targets, run PI, command L298N/PWM, or implement stopped-state
-proof.
+The test fixture uses nominal encoder scaling, 100 ms edge age, 200‰ startup duty, 50 ms
+acquisition timeouts and 50 ms reversal deadtime only as test values. The adapter requires
+caller-supplied values and does not provide production defaults. It does not implement commissioned
+readiness, local interlocks, physical stopped-state proof, safety-rated E-stop behavior, or
+runtime motor enable.
 
 
 ## STM32 non-blocking wheel-output reversal sequencer host test
@@ -233,3 +243,9 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic \\
 \`\`\`
 
 Expected output: \`ROBOT L298N DRIVER tests: PASS\`.
+
+
+The adapter service fixture also covers cancellation after direction preparation but before
+nonzero PWM. A zero target at this point must issue COAST, clear the driver's prepared-direction
+token and cancel the pending startup baseline; merely returning HOLD from the output sequencer
+would leave the bridge direction pins configured despite the wheel being inactive.

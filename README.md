@@ -76,7 +76,7 @@ Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or th
 7. Keep the Java and C codecs independent of USB/CZAR. Both must pass the same literal
    payload-only golden vectors.
 
-See [Protocol contract index](protocol/README.md), [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [control link V1](protocol/ROBOT_CONTROL_LINK_V1.md), [platform telemetry V1](protocol/PLATFORM_TELEMETRY_V1.md), [telemetry golden vectors](protocol/PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
+See [Protocol contract index](protocol/README.md), [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [Alpha Viam Rover traction audit](docs/ALPHA_VIAM_ROVER_AUDIT_AND_TRACTION_CONTROL_DESIGN.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [control link V1](protocol/ROBOT_CONTROL_LINK_V1.md), [platform telemetry V1](protocol/PLATFORM_TELEMETRY_V1.md), [telemetry golden vectors](protocol/PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
 
 
 ## Hardware safety and local autonomy
@@ -86,15 +86,26 @@ Read [STM32 local autonomy and E-STOP](docs/architecture/STM32_LOCAL_AUTONOMY_AN
 
 Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the E-STOP relay contact. INA226 VCC and I2C logic remain powered from the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. The physical VBUS wiring and power-domain isolation still require bench verification. Visual odometry is deferred until the Exynos 9810 PCB has its final mechanical mounting and camera angle; hardware/motion fundamentals come first. Vision-derived anomalies require temporal persistence and reference reacquisition/consistency after tracking loss; no frame count or numeric threshold is frozen yet.
 
-The STM32 firmware now contains a HAL-independent, age-qualified wheel-speed estimator and a
-vacuum-platform adapter encoder-feedback slice. The adapter consumes the existing atomic
-left/right TIM5 snapshot, projects separate wheel inputs, qualifies inferred direction with
-per-wheel H-bridge direction epochs, and publishes coherent wheel-estimate feedback. Host tests
-cover the adapter projection, differential wheel targets and PI gating on valid feedback.
-The adapter now binds the portable reversal sequencer to the L298N driver with explicit
-zero-duty start and non-blocking coast/deadtime/apply actions; startup behavior,
-motion-controller integration and physical stop qualification remain incomplete; no physical stopped-state claim follows from missing encoder pulses.
+The STM32 firmware contains a HAL-independent, age-qualified wheel-speed estimator,
+atomic left/right TIM5 snapshot, per-wheel direction epochs, startup acquisition helper,
+non-blocking output sequencer and L298N driver. The adapter now has a source-level,
+single-cycle traction service with per-wheel modes, independent startup acquisition,
+active-wheel feedback gating, shared feed-forward + PI handoff and common post-handoff
+feedback fault. Host-test fixtures and CI steps have been added for the service and real
+L298N driver; check the current workflow result before assigning HOST_TESTED. The service
+is not connected to the firmware runtime. Motion-controller/runtime integration, physical
+stop qualification and hardware commissioning remain incomplete; missing encoder pulses
+are not proof of a physical stopped-state.
 
 
 
-The 2026-12-15 wheel-control decision distinguishes active-wheel traction feedback from complete-pair odometry: zero-target wheels are coasted and excluded from PI feedback gating, while odometry remains invalid unless both wheel estimates are valid. Mixed-sign nonzero targets require both encoders. The primary adapter policy now assigns each wheel an explicit INACTIVE / STARTUP / CLOSED_LOOP / FAULT mode and coordinates one shared startup-to-PI handoff. Post-handoff feedback loss on any active wheel latches common FAULT and coasts both; no automatic retry. See docs/STM32_WHEEL_STARTUP_ACQUISITION.md, docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md and docs/PROJECT_STATE_AND_HANDOFF.md. The policy is DECIDED; mode management, continuous service, PI seeding and fault integration remain pending. No motion runtime is enabled.
+The 2026-12-15 wheel-control policy is now implemented in the source-level traction service:
+per-wheel INACTIVE / STARTUP / CLOSED_LOOP / FAULT modes, independent startup acquisition,
+zero-target exclusion from the active-wheel control gate, complete-pair-only odometry
+validity, shared bumpless feed-forward + PI handoff, prepared-direction enforcement in the
+L298N driver, non-blocking reversal sequencing and common latched COAST-both fault after
+post-handoff feedback loss. The new adapter and driver host-test sources and CI steps are
+committed; consult the current handoff for the latest workflow result before treating them
+as HOST_TESTED. The service is not connected to the firmware runtime. Caller-supplied duty,
+timeouts, speed limits, PI gains and reversal deadtime remain uncommissioned; readiness,
+interlocks, ARM, physical stopped-state and motor enable remain fail-closed.

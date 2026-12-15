@@ -1131,3 +1131,74 @@ Therefore this docs-only commit does not itself imply that the firmware workflow
 Before implementation, add a real-driver host harness with mock HAL/PWM observations,
 then extend the adapter harness for the accepted mode/handoff/fault cases. The
 workflow should explicitly cover the new driver test and relevant adapter tests.
+
+
+---
+
+## 2026-12-15 implementation update: traction service and Alpha Rover audit
+
+This addendum supersedes the earlier "implementation not yet present" status for the
+adapter-owned wheel-mode manager and the L298N prepared-direction contract. Historical
+audit snapshots above are retained as history; use this addendum for the current source
+state.
+
+### External reference conclusion
+
+The full relevant source path in alpharover/alpha_viam_rover was inspected, including
+the single-channel QuadEncoder, L298NSystemHardware::read(), set_motor(),
+its PI/feed-forward state, the URDF, README and ADR-0001. The repository itself marks
+its encoders as work in progress, and ADR-0001 documents the initial PI loop as future
+work. The useful reusable concept is nominal linear velocity-to-PWM feed-forward with
+per-wheel PI and duty slew limiting.
+
+The reference's single-channel implementation signs pulses using the latest commanded
+direction without period-wide direction qualification or a direction epoch. Its
+velocity error uses absolute values and therefore hides physical motion against the
+command. Those parts were not copied. The existing project direction tracker and
+period-based estimator are retained.
+
+See docs/ALPHA_VIAM_ROVER_AUDIT_AND_TRACTION_CONTROL_DESIGN.md for source-by-source
+findings and the applied decisions.
+
+### Implemented source changes
+
+- The wheel-speed controller now combines a nominal linear target-speed/PWM feed-forward
+  term with the existing Q8 PI correction. Signed measured velocity is projected onto
+  the commanded direction, magnitude anti-windup is applied at zero and maximum duty,
+  and PI output polarity cannot independently reverse the motor. The new
+  RobotDifferentialDrive_TrackWheelPI() seeds the integral to the currently applied
+  startup duty for bumpless shared handoff.
+- The L298N driver stores prepared direction independently for left and right wheels.
+  SetWheel(nonzero) requires a matching prepared token and no longer writes direction
+  GPIOs. COAST/BRAKE/STOP clear the token. Same-direction duty updates do not repeat
+  direction preparation.
+- The existing passive RobotWheelStartupAcquisition helper is now integrated in
+  RobotStm32VacuumPlatformAdapter_Service(). Each active wheel acquires independently;
+  all nonzero-target wheels remain on startup duty until one common PI handoff.
+- Zero-target wheels are coasted and excluded from the traction control gate, while
+  complete-pair odometry remains invalid unless both wheel estimates are valid.
+- A commanded sign reversal passes through COAST, encoder quiet qualification and
+  deadtime, then a new prepared direction epoch, a fresh post-prepare atomic baseline
+  and startup reacquisition. This is a commanded transition only, not a way to recover
+  from an unexpected feedback failure.
+- After handoff, invalid feedback on any active wheel latches a common FAULT and COASTs
+  both wheels. A STARTUP wheel that had become READY but loses current valid feedback
+  while waiting for its peer also faults rather than allowing stale handoff.
+- If a zero target arrives after PrepareDirection but before the startup PWM is applied,
+  the service explicitly coasts the driver and clears the pending prepared token.
+
+### Verification status and boundaries
+
+The new host test sources cover the updated PI, the real L298N driver with a GPIO/PWM
+host shim, shared startup-to-PI handoff, one-active/one-inactive control gating,
+post-handoff common fault, and cancellation of a prepared-but-not-energized direction.
+The workflow is configured to compile these tests and the STM32 target. Their presence
+in the repository is not proof of a PASS; the matching GitHub Actions result must be
+checked and recorded separately.
+
+The service is source-level IMPLEMENTED but is not connected to the firmware runtime.
+No claim is made here for target execution, physical PWM/GPIO timing, motor behavior,
+electrical noise immunity on the assembled platform, measured deadtime, stop threshold,
+or hardware commissioning. Startup duty, acquisition timeouts, reversal deadtime, motor
+speed limits and PI parameters remain caller-supplied. Readiness, interlocks, ARM,
+physical stopped-state and motor enable remain fail-closed.

@@ -1,6 +1,6 @@
 # Wheel startup acquisition contract
 
-Status: DECIDED behavior; portable per-wheel helper IMPLEMENTED; adapter integration and runtime use PENDING.
+Status: DECIDED contract; portable helper and adapter-owned traction service IMPLEMENTED in source. Host-test execution, target build, runtime integration and hardware commissioning are tracked separately.
 Scope: first differential-drive vacuum test platform, two single-channel optical wheel encoders, STM32F405 and L298N traction bridge.
 
 ## Single ownership
@@ -163,7 +163,31 @@ one active-wheel acquisition timeout coasting both; post-handoff feedback loss l
 common FAULT; no automatic retry; and odometry remaining invalid when either estimate
 is unavailable.
 
-This policy is DECIDED. The mode manager, continuous service cycle, startup-to-PI
-handoff, PI seeding and common post-handoff traction-fault path are NOT YET IMPLEMENTED
-in the adapter. Caller-supplied startup duty/timeouts remain uncommissioned. Firmware
-runtime motion, readiness, interlocks and physical stopped-state remain fail-closed.
+The mode manager, continuous service cycle, independent startup progression, shared
+startup-to-PI handoff, PI tracking/seed and common post-handoff traction fault are now
+implemented in `RobotStm32VacuumPlatformAdapter_Service()` and its host-test fixture.
+The service consumes one atomic pair snapshot and is intended to be the sole production
+traction cycle. The older split update/control/apply functions remain for compatibility
+and diagnostics; do not combine them with Service() or use them as a second writer.
+
+A STARTUP wheel that has reached READY must still have a currently VALID estimate while
+waiting for a peer. If that estimate becomes stale/invalid before the shared handoff, the
+adapter faults both wheels rather than handing off stale data or silently restarting.
+A commanded target sign change is a deliberate new direction epoch: the output sequencer
+coasts, qualifies quiet/deadtime, prepares the new bridge direction, then the service
+captures a post-prepare atomic baseline and re-runs startup acquisition. This is not a
+recovery path for feedback loss.
+
+The PI uses the Alpha Rover-style linear feed-forward idea, but retains signed measured
+velocity and projects it onto the commanded direction. Reverse physical motion therefore
+increases error. The PI correction can reduce duty to its 1-permille direction-preserving
+floor, but cannot command reverse polarity. The 1-permille floor is a digital output floor,
+not a measured motor breakaway duty. Bumpless handoff seeds the integral to the currently
+applied startup duty; seeding rejects values that cannot be represented within the configured
+integral bound.
+
+The code and new host test sources are committed, but passing host/CI execution must be
+confirmed from the corresponding workflow run. Startup duty, first-edge/period timeouts,
+reversal deadtime, speed limits and PI gains remain caller-supplied and uncommissioned.
+Firmware runtime motion is not connected; readiness, interlocks, ARM, physical stopped-state
+and motor enable remain fail-closed.

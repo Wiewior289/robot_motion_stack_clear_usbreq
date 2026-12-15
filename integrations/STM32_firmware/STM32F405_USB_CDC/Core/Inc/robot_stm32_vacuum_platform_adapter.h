@@ -10,6 +10,7 @@
 #include "robot_l298n_drive.h"
 #include "robot_wheel_output_sequencer.h"
 #include "robot_wheel_stop_qualifier.h"
+#include "robot_wheel_startup_acquisition.h"
 #include "robot_motion_controller.h"
 
 #ifdef __cplusplus
@@ -25,15 +26,26 @@ typedef struct
     RobotWheelSpeedEstimatorConfig wheel[2];
     RobotDifferentialDriveConfig differential_drive;
     RobotWheelStopQualifierConfig stop[2];
+    RobotWheelStartupAcquisitionConfig startup[2];
 } RobotStm32VacuumPlatformAdapterConfig;
+
+typedef enum
+{
+    WHEEL_CONTROL_INACTIVE = 0U,
+    WHEEL_CONTROL_STARTUP,
+    WHEEL_CONTROL_CLOSED_LOOP,
+    WHEEL_CONTROL_FAULT
+} WheelControlMode;
 
 typedef struct
 {
     RobotWheelSpeedEstimate wheel[2];
     uint32_t sampled_at_us;
     uint8_t valid_mask;
+    uint8_t active_mask;
     uint8_t snapshot_valid;
-    uint8_t feedback_valid;
+    uint8_t feedback_valid; /* complete-pair validity for odometry */
+    uint8_t control_valid;  /* every active wheel has valid signed feedback */
 } RobotStm32VacuumPlatformFeedback;
 
 typedef struct
@@ -45,6 +57,7 @@ typedef struct
     uint32_t updated_at_us;
     uint8_t target_valid;
     uint8_t control_valid;
+    uint8_t active_mask;
 } RobotStm32VacuumPlatformControlOutput;
 
 typedef struct
@@ -64,6 +77,15 @@ typedef struct
     uint8_t drive_attached;
     uint8_t drive_started;
     uint8_t output_fault;
+    RobotWheelStartupAcquisition startup_acquisition[2];
+    WheelControlMode wheel_mode[2];
+    int32_t managed_target_mm_s[2];
+    uint32_t last_service_timestamp_us;
+    uint8_t startup_baseline_pending[2];
+    uint8_t service_clock_valid;
+    uint8_t active_mask;
+    uint8_t handoff_complete;
+    uint8_t traction_fault_latched;
     uint8_t initialized;
 } RobotStm32VacuumPlatformAdapter;
 
@@ -134,6 +156,15 @@ uint8_t RobotStm32VacuumPlatformAdapter_StartDrive(
  * reversal sequencers. Invalid control feedback requests coast. No waits.
  */
 uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
+    RobotStm32VacuumPlatformAdapter *adapter);
+
+/*
+ * Production traction service: one atomic encoder pair snapshot, both wheel
+ * estimates, per-wheel modes/startup acquisition, shared bumpless PI handoff,
+ * and output sequencing/application. Call at a bounded fixed cadence. Do not
+ * combine this API with split feedback/PI/output calls in the production loop.
+ */
+uint8_t RobotStm32VacuumPlatformAdapter_Service(
     RobotStm32VacuumPlatformAdapter *adapter);
 
 uint8_t RobotStm32VacuumPlatformAdapter_GetOutputFault(

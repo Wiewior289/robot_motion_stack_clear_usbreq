@@ -1,6 +1,7 @@
 #include "robot_differential_drive.h"
 
 #include <limits.h>
+#include <stddef.h>
 
 static int64_t abs_i64(int64_t value)
 {

@@ -74,6 +74,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
     {
         if ((RobotWheelStopQualifier_ValidateConfig(
                  &config->stop[wheel]) == 0U) ||
+            (RobotWheelStartupAcquisition_ValidateConfig(
+                 &config->startup[wheel]) == 0U) ||
+            (config->startup[wheel].startup_duty_permille >
+             config->differential_drive.max_pwm_permille) ||
             (RobotWheelSpeedEstimator_Estimate(
                 &config->wheel[wheel],
                 &validation_input,
@@ -197,7 +201,9 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
     int32_t previous_left;
     int32_t previous_right;
 
-    if ((adapter == NULL) || (adapter->initialized == 0U))
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (adapter->traction_fault_latched != 0U) ||
+        (adapter->output_fault != 0U))
         return 0U;
 
     if (RobotDifferentialDrive_ComputeWheelTargets(
@@ -226,11 +232,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
         left_target;
     adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] =
         right_target;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    /* Preserve applied output/time origin across same-direction setpoint changes. */
     adapter->control.target_valid = 1U;
-    adapter->control.control_valid = 0U;
-    adapter->pi_clock_valid = 0U;
     return 1U;
 }
 
@@ -327,7 +330,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_AttachDrive(
 {
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->drive_attached != 0U) || (adapter->output_fault != 0U) ||
-        (drive == NULL) || (drive->initialized == 0U) ||
+        (adapter->traction_fault_latched != 0U) || (drive == NULL) || (drive->initialized == 0U) ||
         (drive->started != 0U) ||
         (reversal_deadtime_us == 0U) ||
         (reversal_deadtime_us > (uint32_t)INT32_MAX))
@@ -350,7 +353,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_StartDrive(
 {
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->drive_attached == 0U) || (adapter->drive == NULL) ||
-        (adapter->output_fault != 0U))
+        (adapter->output_fault != 0U) ||
+        (adapter->traction_fault_latched != 0U))
         return 0U;
 
     if (adapter->drive_started != 0U)
@@ -438,7 +442,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->drive_attached == 0U) || (adapter->drive_started == 0U) ||
-        (adapter->drive == NULL) || (adapter->output_fault != 0U))
+        (adapter->drive == NULL) || (adapter->output_fault != 0U) ||
+        (adapter->traction_fault_latched != 0U))
         return 0U;
 
     now_us = adapter_now_us();
@@ -502,16 +507,24 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
              * Direction is established at zero duty first. Record the new
              * direction epoch before any nonzero PWM can be applied.
              */
-            status = RobotL298nDrive_PrepareDirection(
-                adapter->drive, drive_wheel, direction);
-            now_us = adapter_now_us();
-            if ((status != ROBOT_L298N_OK) ||
-                (RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
-                     adapter, (RobotWheelEncoderId)wheel,
-                     direction, now_us) == 0U))
+            int8_t prepared_direction =
+                (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
+                adapter->drive->left_prepared_direction :
+                adapter->drive->right_prepared_direction;
+
+            if (prepared_direction != direction)
             {
-                adapter_latch_output_fault(adapter);
-                return 0U;
+                status = RobotL298nDrive_PrepareDirection(
+                    adapter->drive, drive_wheel, direction);
+                now_us = adapter_now_us();
+                if ((status != ROBOT_L298N_OK) ||
+                    (RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+                         adapter, (RobotWheelEncoderId)wheel,
+                         direction, now_us) == 0U))
+                {
+                    adapter_latch_output_fault(adapter);
+                    return 0U;
+                }
             }
 
             status = RobotL298nDrive_SetWheel(
@@ -559,7 +572,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_GetOutputFault(
     const RobotStm32VacuumPlatformAdapter *adapter)
 {
     return ((adapter != NULL) && (adapter->initialized != 0U)) ?
-           adapter->output_fault : 1U;
+           (uint8_t)((adapter->output_fault != 0U) ||
+                     (adapter->traction_fault_latched != 0U)) : 1U;
 }
 
 
@@ -578,7 +592,8 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
         (out_feedback == NULL))
         return ROBOT_MOTION_PLATFORM_ERROR;
 
-    if (adapter->output_fault != 0U)
+    if ((adapter->output_fault != 0U) ||
+        (adapter->traction_fault_latched != 0U))
         return ROBOT_MOTION_PLATFORM_ERROR;
 
     if (RobotStm32VacuumPlatformAdapter_GetFeedback(
@@ -661,12 +676,41 @@ RobotStm32VacuumPlatformAdapter_RequestStop(void *context)
     adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
     adapter->control.target_valid = 1U;
     invalidate_control_output(adapter);
+    adapter->managed_target_mm_s[ROBOT_WHEEL_ENCODER_LEFT] = 0;
+    adapter->managed_target_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
+    adapter->wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] = WHEEL_CONTROL_INACTIVE;
+    adapter->wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] = WHEEL_CONTROL_INACTIVE;
+    adapter->startup_baseline_pending[ROBOT_WHEEL_ENCODER_LEFT] = 0U;
+    adapter->startup_baseline_pending[ROBOT_WHEEL_ENCODER_RIGHT] = 0U;
+    RobotWheelStartupAcquisition_Cancel(
+        &adapter->startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT]);
+    RobotWheelStartupAcquisition_Cancel(
+        &adapter->startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT]);
+    adapter->active_mask = 0U;
+    adapter->handoff_complete = 0U;
+    adapter->service_clock_valid = 0U;
 
     if (adapter->drive_started == 0U)
         return ROBOT_MOTION_PLATFORM_OK;
 
-    return (RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(adapter) != 0U) ?
-           ROBOT_MOTION_PLATFORM_OK : ROBOT_MOTION_PLATFORM_ERROR;
+    if (RobotL298nDrive_Stop(adapter->drive) != ROBOT_L298N_OK)
+    {
+        adapter_latch_output_fault(adapter);
+        return ROBOT_MOTION_PLATFORM_ERROR;
+    }
+
+    {
+        uint32_t now_us = adapter_now_us();
+        (void)RobotWheelOutputSequencer_ConfirmCoast(
+            &adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT], now_us);
+        (void)RobotWheelOutputSequencer_ConfirmCoast(
+            &adapter->output_sequence[ROBOT_WHEEL_ENCODER_RIGHT], now_us);
+        (void)RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+            adapter, ROBOT_WHEEL_ENCODER_LEFT, 0, now_us);
+        (void)RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+            adapter, ROBOT_WHEEL_ENCODER_RIGHT, 0, now_us);
+    }
+    return ROBOT_MOTION_PLATFORM_OK;
 }
 
 const RobotMotionPlatformOps *

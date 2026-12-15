@@ -82,6 +82,8 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_output_sequencer.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_stop_qualifier.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_traction_service.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_startup_acquisition.c \
             docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
             -o "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
           "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"

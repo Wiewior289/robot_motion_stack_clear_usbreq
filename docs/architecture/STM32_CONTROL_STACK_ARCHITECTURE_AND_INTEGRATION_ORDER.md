@@ -314,23 +314,28 @@ requires valid estimates only for nonzero targets; odometry requires a valid est
 from both wheels. A wheel mode must never be treated as an estimator status, physical
 stopped-state, readiness or interlock result.
 
-### Implementation status at this decision
+### Implementation status update (2026-12-15)
 
-The repository contains the lower-level primitives and a partial adapter, but not this
-complete control-mode manager or continuous service cycle. The existing public API still
-splits feedback update, PI update and output application. The adapter currently requires
-both wheel estimates for PI, has no startup duty orchestration or bumpless PI seed, and
-does not yet latch the specified common traction feedback fault after handoff. The
-existing startup helper is passive and remains the selected qualification mechanism.
+The source implementation now includes the adapter-owned per-wheel mode state and
+`RobotStm32VacuumPlatformAdapter_Service()`. It consumes one atomic encoder pair
+snapshot, updates both independent estimators, excludes zero-target wheels from the
+traction-control gate while preserving pair-only odometry validity, runs independent
+startup acquisition, applies a shared bumpless PI handoff, performs non-blocking
+output-sequencer steps and applies L298N commands. The L298N driver now enforces a
+prepared-direction token and the PI uses linear feed-forward plus signed, direction-
+preserving correction.
 
-Implementation order:
-1. Reconcile L298N direction preparation so direction is confirmed before a fresh
-   encoder baseline is captured and nonzero PWM is applied.
-2. Add and test the adapter-owned per-wheel mode state and shared handoff gate.
-3. Add bumpless PI seeding and preserve the applied startup duty across handoff.
-4. Add common post-handoff active-wheel feedback fault and latched COAST-both behavior.
-5. Close the deterministic continuous service API and update adapter host tests.
-6. Only after host verification, plan firmware service integration; keep runtime enable,
-   readiness, interlocks and physical STOP fail-closed until separately commissioned.
+The service is fail-closed on snapshot/capture loss, invalid service cadence, startup
+timeout, stale feedback after a wheel has become READY but before shared handoff, and
+any active-wheel feedback loss after handoff. A commanded sign reversal is explicitly
+requalified through coast/quiet/deadtime, a new direction epoch, a post-prepare atomic
+baseline and STARTUP; automatic restart after a feedback fault remains forbidden.
 
-This is an accepted architectural direction, not implemented runtime behavior.
+The source/test additions exist, but HOST_TESTED applies only after the new GitHub
+workflow run reports PASS. The service has not been connected to the firmware runtime.
+Runtime readiness, interlocks, ARM, physical STOP, motor enable and hardware commissioning
+remain separate gates. The implementation sequence now continues with host/CI verification,
+target compilation, then a separately reviewed runtime integration change.
+
+The earlier "implementation status at this decision" section is historical and describes
+the state before this source update; this section is the current implementation record.

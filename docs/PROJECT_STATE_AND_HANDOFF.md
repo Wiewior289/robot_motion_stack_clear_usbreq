@@ -979,3 +979,24 @@ The adapter host test exercises coast, quiet-window start, deadtime boundary and
 reverse application. The STM32 workflow includes both tests and links the qualifier into the
 adapter host test. GitHub Actions has not reported a new run for the API-created commits, so this
 slice remains unverified by a fresh CI run and no ARM cross-build is claimed for it.
+
+
+## 33. Wheel startup acquisition contract (2026-12-15)
+
+The agreed behavior is specified in docs/STM32_WHEEL_STARTUP_ACQUISITION.md. This supersedes
+earlier statements in sections 25 and 29 that startup duty/timeouts were undecided as a design
+question. Production duty and timeout values remain uncommissioned.
+
+A HAL-independent per-wheel startup acquisition helper now exists. It detects a pulse-count
+change from a captured baseline, then waits for a fresh estimator-qualified period and stable
+inferred H-bridge direction. It has separate first-edge and period-acquisition timeouts. Pulse
+count alone is not valid speed feedback. Its host test and CI step cover state progression,
+timeouts, timer wrap and pulse-count wrap.
+
+The helper is not yet integrated into RobotStm32VacuumPlatformAdapter. The adapter does not yet
+run startup duty or perform a bumpless handoff to PI. Do not claim startup motion is implemented
+or enable runtime outputs. Next: integrate two independent helper instances under the adapter's
+single traction-output owner; hold startup duty on commanded wheels until all active wheels are
+READY; latch one traction fault and coast both wheels on any acquisition timeout; seed PI for
+bumpless handoff; add adapter-level host tests for pair coordination and fault behavior. Runtime
+and hardware commissioning remain separate gates.

@@ -16,6 +16,8 @@ on:
       - "docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_stop_qualifier.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_differential_drive.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c"
       - "tests/stm32_host_stubs/**"
       - ".github/workflows/stm32-firmware-build.yml"
   pull_request:
@@ -28,6 +30,8 @@ on:
       - "docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_stop_qualifier.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_differential_drive.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c"
       - "tests/stm32_host_stubs/**"
       - ".github/workflows/stm32-firmware-build.yml"
   workflow_dispatch:
@@ -81,6 +85,25 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
             -o "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
           "$RUNNER_TEMP/test_robot_stm32_vacuum_platform_adapter"
+
+      - name: Differential-drive feed-forward and PI host tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \
+            docs/STM32_INTEGRATIONS/test_robot_differential_drive.c \
+            -o "$RUNNER_TEMP/test_robot_differential_drive"
+          "$RUNNER_TEMP/test_robot_differential_drive"
+
+      - name: L298N prepared-direction driver host tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Itests/stm32_host_stubs \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_l298n_drive.c \
+            docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c \
+            -o "$RUNNER_TEMP/test_robot_l298n_drive"
+          "$RUNNER_TEMP/test_robot_l298n_drive"
 
       - name: Wheel stop qualifier host tests
         run: |

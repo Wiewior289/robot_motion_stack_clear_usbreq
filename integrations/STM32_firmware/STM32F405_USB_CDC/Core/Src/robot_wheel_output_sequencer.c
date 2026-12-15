@@ -10,6 +10,7 @@ void RobotWheelOutputSequencer_Init(RobotWheelOutputSequencer *sequencer)
 
     sequencer->coast_started_us = 0U;
     sequencer->applied_direction = 0;
+    sequencer->last_applied_direction = 0;
     sequencer->coast_timestamp_valid = 0U;
     sequencer->ever_applied = 0U;
 }
@@ -55,8 +56,9 @@ RobotWheelOutputAction RobotWheelOutputSequencer_Step(
     if (sequencer->applied_direction != 0)
         return ROBOT_WHEEL_OUTPUT_COAST;
 
-    /* First-ever energization has no prior direction to reverse from. */
-    if (sequencer->ever_applied == 0U)
+    /* Initial energization and same-direction restart are not reversals. */
+    if ((sequencer->ever_applied == 0U) ||
+        (sequencer->last_applied_direction == requested_direction))
     {
         *out_command_permille = requested_duty_permille;
         return ROBOT_WHEEL_OUTPUT_APPLY;
@@ -99,6 +101,7 @@ uint8_t RobotWheelOutputSequencer_ConfirmApplied(
         return 0U;
 
     sequencer->applied_direction = applied_direction;
+    sequencer->last_applied_direction = applied_direction;
     sequencer->ever_applied = 1U;
     sequencer->coast_timestamp_valid = 0U;
     return 1U;

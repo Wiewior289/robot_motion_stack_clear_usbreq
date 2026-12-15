@@ -14,7 +14,8 @@ typedef enum {
     ROBOT_L298N_BAD_ARGUMENT,
     ROBOT_L298N_BAD_STATE,
     ROBOT_L298N_PWM_ERROR,
-    ROBOT_L298N_DIRECTION_CHANGE_REQUIRED
+    ROBOT_L298N_DIRECTION_CHANGE_REQUIRED,
+    ROBOT_L298N_DIRECTION_NOT_PREPARED
 } RobotL298nStatus;
 
 typedef enum {
@@ -33,6 +34,8 @@ typedef struct {
     uint8_t started;
     int16_t left_command_permille;
     int16_t right_command_permille;
+    int8_t left_prepared_direction;
+    int8_t right_prepared_direction;
     RobotStm32PwmOutput left_pwm;
     RobotStm32PwmOutput right_pwm;
 } RobotL298nDrive;
@@ -61,7 +64,11 @@ RobotL298nStatus RobotL298nDrive_PrepareDirection(
     RobotL298nWheel wheel,
     int8_t direction);
 
-/* Signed command: -1000 reverse, 0 coast, +1000 forward. */
+/*
+ * Signed command: -1000 reverse, 0 coast, +1000 forward.
+ * Nonzero values require a matching PrepareDirection token. SetWheel never
+ * writes bridge direction GPIOs; command zero always coasts and clears token.
+ */
 RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
                                           RobotL298nWheel wheel,
                                           int16_t command_permille);

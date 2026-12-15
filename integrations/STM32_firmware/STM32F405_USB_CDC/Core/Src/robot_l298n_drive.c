@@ -30,6 +30,14 @@ static int16_t *wheel_command(RobotL298nDrive *drive,
            &drive->left_command_permille : &drive->right_command_permille;
 }
 
+static int8_t *wheel_prepared_direction(RobotL298nDrive *drive,
+                                         RobotL298nWheel wheel)
+{
+    return (wheel == ROBOT_L298N_WHEEL_LEFT) ?
+           &drive->left_prepared_direction :
+           &drive->right_prepared_direction;
+}
+
 static uint8_t wheel_invert(const RobotL298nDrive *drive,
                             RobotL298nWheel wheel)
 {
@@ -136,6 +144,7 @@ RobotL298nStatus RobotL298nDrive_PrepareDirection(
         write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
 
     *previous = 0;
+    *wheel_prepared_direction(drive, wheel) = direction;
     return ROBOT_L298N_OK;
 }
 
@@ -145,8 +154,9 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
 {
     RobotStm32PwmOutput *pwm;
     int16_t *previous;
+    int8_t *prepared;
     int32_t magnitude;
-    uint8_t reverse;
+    int8_t requested_direction;
 
     if ((drive == NULL) || (drive->initialized == 0U) ||
         (drive->started == 0U) || (valid_wheel(wheel) == 0U) ||
@@ -155,6 +165,7 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
 
     pwm = wheel_pwm(drive, wheel);
     previous = wheel_command(drive, wheel);
+    prepared = wheel_prepared_direction(drive, wheel);
 
     if (command_permille == 0)
     {
@@ -163,51 +174,36 @@ RobotL298nStatus RobotL298nDrive_SetWheel(RobotL298nDrive *drive,
             return ROBOT_L298N_PWM_ERROR;
         write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
         *previous = 0;
+        *prepared = 0;
         return ROBOT_L298N_OK;
     }
 
-    reverse = (command_permille < 0) ? 1U : 0U;
-    if (wheel_invert(drive, wheel) != 0U)
-        reverse = (uint8_t)!reverse;
+    requested_direction = (command_permille < 0) ? -1 : 1;
 
-    /*
-     * A direct nonzero sign change is forbidden. The platform adapter must
-     * request coast, wait for its commissioned zero-speed/deadtime condition,
-     * and then submit the new direction as a separate call.
-     */
-    if (*previous != 0)
+    if ((*previous != 0) &&
+        (((*previous < 0) ? -1 : 1) != requested_direction))
     {
-        uint8_t previous_reverse = (*previous < 0) ? 1U : 0U;
-        if (wheel_invert(drive, wheel) != 0U)
-            previous_reverse = (uint8_t)!previous_reverse;
-
-        if (previous_reverse != reverse)
-        {
-            if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
-                ROBOT_STM32_PWM_OUTPUT_OK)
-                return ROBOT_L298N_PWM_ERROR;
-            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
-            *previous = 0;
-            return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
-        }
+        if (RobotStm32PwmOutput_SetDutyPermille(pwm, 0U) !=
+            ROBOT_STM32_PWM_OUTPUT_OK)
+            return ROBOT_L298N_PWM_ERROR;
+        write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
+        *previous = 0;
+        *prepared = 0;
+        return ROBOT_L298N_DIRECTION_CHANGE_REQUIRED;
     }
+
+    if (*prepared != requested_direction)
+        return ROBOT_L298N_DIRECTION_NOT_PREPARED;
 
     magnitude = (command_permille < 0) ?
                 -(int32_t)command_permille : (int32_t)command_permille;
-
-    if (*previous == 0)
-    {
-        if (reverse != 0U)
-            write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_SET);
-        else
-            write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_RESET);
-    }
 
     if (RobotStm32PwmOutput_SetDutyPermille(
             pwm, (uint16_t)magnitude) != ROBOT_STM32_PWM_OUTPUT_OK) {
         (void)RobotStm32PwmOutput_SetDutyPermille(pwm, 0U);
         write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
         *previous = 0;
+        *prepared = 0;
         return ROBOT_L298N_PWM_ERROR;
     }
 
@@ -227,6 +223,7 @@ RobotL298nStatus RobotL298nDrive_Brake(RobotL298nDrive *drive,
         return ROBOT_L298N_PWM_ERROR;
     write_wheel_direction(wheel, GPIO_PIN_SET, GPIO_PIN_SET);
     *wheel_command(drive, wheel) = 0;
+    *wheel_prepared_direction(drive, wheel) = 0;
     return ROBOT_L298N_OK;
 }
 
@@ -242,6 +239,7 @@ RobotL298nStatus RobotL298nDrive_Coast(RobotL298nDrive *drive,
         return ROBOT_L298N_PWM_ERROR;
     write_wheel_direction(wheel, GPIO_PIN_RESET, GPIO_PIN_RESET);
     *wheel_command(drive, wheel) = 0;
+    *wheel_prepared_direction(drive, wheel) = 0;
     return ROBOT_L298N_OK;
 }
 

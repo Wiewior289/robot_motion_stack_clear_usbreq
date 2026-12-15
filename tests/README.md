@@ -192,3 +192,44 @@ Expected output: `ROBOT WHEEL STARTUP ACQUISITION tests: PASS`.
 
 This tests the portable state helper only. Adapter integration, PI handoff, motor operation and
 commissioning are not claimed.
+
+
+## STM32 differential-drive feed-forward + PI host test
+
+The wheel controller uses target-speed feed-forward plus a signed PI correction. The single-channel
+encoder measurement is projected onto the target direction, output sign cannot reverse because
+of PI overspeed correction, and the integral state can be seeded to track the active startup duty.
+
+\`\`\`sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \\
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \\
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \\
+  docs/STM32_INTEGRATIONS/test_robot_differential_drive.c \\
+  -o /tmp/test_robot_differential_drive
+/tmp/test_robot_differential_drive
+\`\`\`
+
+Expected output: \`ROBOT DIFFERENTIAL DRIVE tests: PASS\`.
+
+The feed-forward map is nominal linear scaling, not a measured motor model. Its speed/PWM slope
+and PI gains still require bench calibration. The one-permille nonzero floor preserves the
+requested H-bridge direction token; it is not a commissioned breakaway duty.
+
+## STM32 L298N prepared-direction driver host test
+
+This test compiles the real \`robot_l298n_drive.c\` against a minimal GPIO/PWM host shim. It verifies
+that nonzero duty is rejected without a matching prepared direction, repeated same-direction duty
+updates do not rewrite bridge polarity, direct reversals are refused, and coast/brake/failure clear
+the preparation token.
+
+\`\`\`sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \\
+  -Itests/stm32_host_stubs \\
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \\
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_l298n_drive.c \\
+  docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c \\
+  -o /tmp/test_robot_l298n_drive
+/tmp/test_robot_l298n_drive
+\`\`\`
+
+Expected output: \`ROBOT L298N DRIVER tests: PASS\`.

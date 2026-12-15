@@ -20,6 +20,7 @@ typedef struct
 {
     uint32_t coast_started_us;
     int8_t applied_direction;
+    int8_t last_applied_direction;
     uint8_t coast_timestamp_valid;
     uint8_t ever_applied;
 } RobotWheelOutputSequencer;

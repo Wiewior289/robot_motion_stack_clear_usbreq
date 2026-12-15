@@ -52,27 +52,70 @@ static void test_curvature_preserving_saturation(void)
     assert(left == 369 && right == 500);
 }
 
-static void test_pi_proportional_integral_and_zero_target(void)
+static void test_feedforward_and_pi(void)
 {
     RobotDifferentialDriveConfig config = make_config();
     RobotDifferentialDriveWheelState state = {0};
     int16_t duty = 0;
 
+    /* FF=200 permille, P=100 permille. */
     assert(RobotDifferentialDrive_UpdateWheelPI(
         &config, &state, 100, 0, 10000U, &duty) == 1U);
-    assert(duty == 100);
+    assert(duty == 300);
 
     config.ki_q8 = 256U;
     RobotDifferentialDrive_ResetWheel(&state);
     assert(RobotDifferentialDrive_UpdateWheelPI(
         &config, &state, 100, 0, 100000U, &duty) == 1U);
     assert(state.integral_permille == 10);
-    assert(duty == 110);
+    assert(duty == 310);
 
     assert(RobotDifferentialDrive_UpdateWheelPI(
         &config, &state, 0, 0, 10000U, &duty) == 1U);
     assert(duty == 0);
     assert(state.integral_permille == 0);
+}
+
+static void test_signed_projection_and_no_pi_reversal(void)
+{
+    RobotDifferentialDriveConfig config = make_config();
+    RobotDifferentialDriveWheelState state = {0};
+    int16_t duty = 0;
+
+    /* Physical motion opposite the target increases error; output stays +. */
+    assert(RobotDifferentialDrive_UpdateWheelPI(
+        &config, &state, 100, -100, 10000U, &duty) == 1U);
+    assert(duty == 400);
+
+    RobotDifferentialDrive_ResetWheel(&state);
+    assert(RobotDifferentialDrive_UpdateWheelPI(
+        &config, &state, -100, 100, 10000U, &duty) == 1U);
+    assert(duty == -400);
+
+    /* Overspeed can reduce effort to the one-permille hold command, never reverse. */
+    RobotDifferentialDrive_ResetWheel(&state);
+    assert(RobotDifferentialDrive_UpdateWheelPI(
+        &config, &state, 100, 300, 10000U, &duty) == 1U);
+    assert(duty == 1);
+}
+
+static void test_bumpless_pi_tracking(void)
+{
+    RobotDifferentialDriveConfig config = make_config();
+    RobotDifferentialDriveWheelState state = {0};
+    int16_t duty = 0;
+
+    assert(RobotDifferentialDrive_TrackWheelPI(
+        &config, &state, 100, 0, 300) == 1U);
+    assert(state.integral_permille == 0);
+    assert(RobotDifferentialDrive_UpdateWheelPI(
+        &config, &state, 100, 0, 10000U, &duty) == 1U);
+    assert(duty == 300);
+
+    assert(RobotDifferentialDrive_TrackWheelPI(
+        &config, &state, 100, 0, -300) == 0U);
+    assert(RobotDifferentialDrive_TrackWheelPI(
+        &config, &state, 100, 0, 900) == 0U);
 }
 
 static void test_output_saturation_and_invalid_dt(void)
@@ -91,12 +134,28 @@ static void test_output_saturation_and_invalid_dt(void)
     assert(duty == 0);
 }
 
+static void test_lower_saturation_does_not_wind_down_integral(void)
+{
+    RobotDifferentialDriveConfig config = make_config();
+    RobotDifferentialDriveWheelState state = {0};
+    int16_t duty = 0;
+
+    config.ki_q8 = 256U;
+    assert(RobotDifferentialDrive_UpdateWheelPI(
+        &config, &state, 100, 500, 100000U, &duty) == 1U);
+    assert(duty == 1);
+    assert(state.integral_permille == 0);
+}
+
 int main(void)
 {
     test_straight_and_in_place_kinematics();
     test_curvature_preserving_saturation();
-    test_pi_proportional_integral_and_zero_target();
+    test_feedforward_and_pi();
+    test_signed_projection_and_no_pi_reversal();
+    test_bumpless_pi_tracking();
     test_output_saturation_and_invalid_dt();
+    test_lower_saturation_does_not_wind_down_integral();
     puts("ROBOT DIFFERENTIAL DRIVE tests: PASS");
     return 0;
 }

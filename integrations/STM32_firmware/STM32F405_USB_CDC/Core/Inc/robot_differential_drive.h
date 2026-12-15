@@ -45,12 +45,20 @@ uint8_t RobotDifferentialDrive_ComputeWheelTargets(
 void RobotDifferentialDrive_ResetWheel(
     RobotDifferentialDriveWheelState *state);
 
+/* Track an existing signed duty for bumpless startup-to-PI handoff. */
+uint8_t RobotDifferentialDrive_TrackWheelPI(
+    const RobotDifferentialDriveConfig *config,
+    RobotDifferentialDriveWheelState *state,
+    int32_t target_speed_mm_s,
+    int32_t measured_speed_mm_s,
+    int16_t tracked_duty_permille);
+
 /*
- * Integer PI wheel-speed controller.
- * kp_q8: permille output per (mm/s) error, Q8.
- * ki_q8: permille output per (mm/s * second) error integral, Q8.
- * Output is signed duty in [-max_pwm_permille, +max_pwm_permille].
- * Invalid dt/config returns 0 and forces output to zero.
+ * Feed-forward + PI wheel-speed regulator. The signed encoder measurement is
+ * projected onto the requested direction; reverse physical motion therefore
+ * increases error. Feed-forward is the nominal linear target-speed/PWM map.
+ * Output sign always follows the target and magnitude is clamped to 0..max PWM;
+ * this regulator never requests a direction reversal to correct overspeed.
  */
 uint8_t RobotDifferentialDrive_UpdateWheelPI(
     const RobotDifferentialDriveConfig *config,

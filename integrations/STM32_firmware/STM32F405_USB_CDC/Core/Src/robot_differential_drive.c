@@ -63,11 +63,131 @@ uint8_t RobotDifferentialDrive_ComputeWheelTargets(
     return 1U;
 }
 
+static uint8_t validate_pi_inputs(
+    const RobotDifferentialDriveConfig *config,
+    const RobotDifferentialDriveWheelState *state)
+{
+    return ((config != NULL) && (state != NULL) &&
+            (config->max_wheel_speed_mm_s > 0) &&
+            (config->max_pwm_permille > 0U) &&
+            (config->max_pwm_permille <= ROBOT_DIFF_DRIVE_DUTY_MAX_PERMILLE) &&
+            (config->integral_limit_permille >= 0)) ? 1U : 0U;
+}
+
+static int64_t target_magnitude(int32_t value)
+{
+    return (value < 0) ? -(int64_t)value : (int64_t)value;
+}
+
+static int64_t clamp_measured_speed(
+    int32_t measured_speed_mm_s,
+    int32_t max_speed_mm_s)
+{
+    if (measured_speed_mm_s > max_speed_mm_s)
+        return max_speed_mm_s;
+    if (measured_speed_mm_s < -max_speed_mm_s)
+        return -(int64_t)max_speed_mm_s;
+    return measured_speed_mm_s;
+}
+
+static int64_t feedforward_permille(
+    const RobotDifferentialDriveConfig *config,
+    int64_t target_abs_mm_s)
+{
+    int64_t numerator = target_abs_mm_s *
+                        (int64_t)config->max_pwm_permille;
+    int64_t denominator = (int64_t)config->max_wheel_speed_mm_s;
+    int64_t value = (numerator + (denominator / 2LL)) / denominator;
+
+    if (value > (int64_t)config->max_pwm_permille)
+        value = config->max_pwm_permille;
+    return value;
+}
+
+static int64_t projected_speed_error(
+    int32_t target_speed_mm_s,
+    int32_t measured_speed_mm_s,
+    int32_t max_speed_mm_s)
+{
+    int64_t measured = clamp_measured_speed(
+        measured_speed_mm_s, max_speed_mm_s);
+    int64_t projected = (target_speed_mm_s < 0) ? -measured : measured;
+
+    return target_magnitude(target_speed_mm_s) - projected;
+}
+
+static int64_t proportional_correction(
+    const RobotDifferentialDriveConfig *config,
+    int64_t error)
+{
+    return (error * (int64_t)config->kp_q8) / 256LL;
+}
+
+static int64_t clamp_integral(int64_t integral, int64_t limit)
+{
+    if (integral > limit)
+        return limit;
+    if (integral < -limit)
+        return -limit;
+    return integral;
+}
+
 void RobotDifferentialDrive_ResetWheel(
     RobotDifferentialDriveWheelState *state)
 {
-    if (state != 0)
+    if (state != NULL)
         state->integral_permille = 0;
+}
+
+uint8_t RobotDifferentialDrive_TrackWheelPI(
+    const RobotDifferentialDriveConfig *config,
+    RobotDifferentialDriveWheelState *state,
+    int32_t target_speed_mm_s,
+    int32_t measured_speed_mm_s,
+    int16_t tracked_duty_permille)
+{
+    int64_t error;
+    int64_t ff;
+    int64_t p;
+    int64_t tracked_magnitude;
+    int64_t required_integral;
+    int64_t integral_limit;
+
+    if ((validate_pi_inputs(config, state) == 0U) ||
+        (tracked_duty_permille > (int16_t)config->max_pwm_permille) ||
+        (tracked_duty_permille < -(int16_t)config->max_pwm_permille))
+        return 0U;
+
+    if (target_speed_mm_s == 0)
+    {
+        if (tracked_duty_permille != 0)
+            return 0U;
+        state->integral_permille = 0;
+        return 1U;
+    }
+
+    if (((target_speed_mm_s > 0) && (tracked_duty_permille < 0)) ||
+        ((target_speed_mm_s < 0) && (tracked_duty_permille > 0)))
+        return 0U;
+
+    target_speed_mm_s = clamp_i32(
+        target_speed_mm_s, config->max_wheel_speed_mm_s);
+    error = projected_speed_error(
+        target_speed_mm_s, measured_speed_mm_s,
+        config->max_wheel_speed_mm_s);
+    ff = feedforward_permille(
+        config, target_magnitude(target_speed_mm_s));
+    p = proportional_correction(config, error);
+    tracked_magnitude = target_magnitude(tracked_duty_permille);
+    required_integral = tracked_magnitude - ff - p;
+    integral_limit = config->integral_limit_permille;
+
+    if ((required_integral > integral_limit) ||
+        (required_integral < -integral_limit))
+        return 0U;
+
+    state->integral_permille = (int32_t)required_integral;
+    return 1U;
 }
 
 uint8_t RobotDifferentialDrive_UpdateWheelPI(
@@ -79,24 +199,25 @@ uint8_t RobotDifferentialDrive_UpdateWheelPI(
     int16_t *out_duty_permille)
 {
     int64_t error;
+    int64_t ff;
     int64_t proportional;
     int64_t integral_delta;
     int64_t candidate_integral;
-    int64_t raw_output;
+    int64_t raw_magnitude;
     int64_t max_output;
     int64_t integral_limit;
+    int64_t magnitude;
+    int8_t output_sign;
     uint8_t integrate;
 
-    if ((config == 0) || (state == 0) || (out_duty_permille == 0) ||
-        (config->max_wheel_speed_mm_s <= 0) ||
-        (config->max_pwm_permille == 0U) ||
-        (config->max_pwm_permille > ROBOT_DIFF_DRIVE_DUTY_MAX_PERMILLE) ||
-        (config->integral_limit_permille < 0) ||
+    if ((out_duty_permille == NULL) ||
+        (validate_pi_inputs(config, state) == 0U) ||
         (elapsed_us == 0U) ||
         (config->max_update_interval_us == 0U) ||
+        (config->max_update_interval_us > (uint32_t)INT32_MAX) ||
         (elapsed_us > config->max_update_interval_us))
     {
-        if (out_duty_permille != 0)
+        if (out_duty_permille != NULL)
             *out_duty_permille = 0;
         return 0U;
     }
@@ -108,54 +229,62 @@ uint8_t RobotDifferentialDrive_UpdateWheelPI(
         return 1U;
     }
 
-    target_speed_mm_s = clamp_i32(target_speed_mm_s,
-                                  config->max_wheel_speed_mm_s);
-    measured_speed_mm_s = clamp_i32(measured_speed_mm_s,
-                                     config->max_wheel_speed_mm_s);
-    error = (int64_t)target_speed_mm_s -
-            (int64_t)measured_speed_mm_s;
+    target_speed_mm_s = clamp_i32(
+        target_speed_mm_s, config->max_wheel_speed_mm_s);
+    measured_speed_mm_s = clamp_i32(
+        measured_speed_mm_s, config->max_wheel_speed_mm_s);
+    output_sign = (target_speed_mm_s < 0) ? -1 : 1;
 
-    proportional = (error * (int64_t)config->kp_q8) / 256LL;
+    error = projected_speed_error(
+        target_speed_mm_s, measured_speed_mm_s,
+        config->max_wheel_speed_mm_s);
+    ff = feedforward_permille(
+        config, target_magnitude(target_speed_mm_s));
+    proportional = proportional_correction(config, error);
     integral_delta =
         (error * (int64_t)config->ki_q8 * (int64_t)elapsed_us) /
         256000000LL;
 
-    integral_limit = (int64_t)config->integral_limit_permille;
-    candidate_integral =
-        (int64_t)state->integral_permille + integral_delta;
-    if (candidate_integral > integral_limit)
-        candidate_integral = integral_limit;
-    if (candidate_integral < -integral_limit)
-        candidate_integral = -integral_limit;
-
+    integral_limit = config->integral_limit_permille;
+    candidate_integral = clamp_integral(
+        (int64_t)state->integral_permille + integral_delta,
+        integral_limit);
+    raw_magnitude = ff + proportional + candidate_integral;
     max_output = (int64_t)config->max_pwm_permille;
-    raw_output = proportional + candidate_integral;
 
-    /*
-     * Conditional integration: do not accumulate farther into saturation.
-     * Integration is still allowed when error would pull output back inward.
-     */
+    /* Conditional anti-windup at both magnitude limits: zero and max duty. */
     integrate = 1U;
-    if ((raw_output > max_output) && (error > 0))
+    if ((raw_magnitude > max_output) && (error > 0))
         integrate = 0U;
-    else if ((raw_output < -max_output) && (error < 0))
+    else if ((raw_magnitude < 0LL) && (error < 0))
         integrate = 0U;
 
     if (integrate != 0U)
     {
         state->integral_permille = (int32_t)candidate_integral;
-        raw_output = proportional + candidate_integral;
+        raw_magnitude = ff + proportional + candidate_integral;
     }
     else
     {
-        raw_output = proportional + (int64_t)state->integral_permille;
+        raw_magnitude = ff + proportional +
+                        (int64_t)state->integral_permille;
     }
 
-    if (raw_output > max_output)
-        raw_output = max_output;
-    if (raw_output < -max_output)
-        raw_output = -max_output;
+    if (raw_magnitude < 0LL)
+        magnitude = 0LL;
+    else if (raw_magnitude > max_output)
+        magnitude = max_output;
+    else
+        magnitude = raw_magnitude;
 
-    *out_duty_permille = (int16_t)raw_output;
+    /*
+     * Preserve a nonzero signed H-bridge command while the target is active.
+     * One permille is the representable floor, not a commissioned motor
+     * breakaway duty. Feedback freshness remains the authority for validity.
+     */
+    if (magnitude == 0LL)
+        magnitude = 1LL;
+
+    *out_duty_permille = (int16_t)(output_sign * magnitude);
     return 1U;
 }

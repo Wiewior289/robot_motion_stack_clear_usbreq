@@ -108,6 +108,8 @@ uint8_t RobotWheelEncoder_GetSnapshot(
     out_snapshot->edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] =
         encoder->edge_seen[ROBOT_WHEEL_ENCODER_RIGHT];
     out_snapshot->capture_active = encoder->capture_active;
+    /* Timestamp belongs to the same interrupt-masked left+right snapshot. */
+    out_snapshot->snapshot_timestamp_us = __HAL_TIM_GET_COUNTER(&htim2);
 
     if (primask == 0U)
         __enable_irq();

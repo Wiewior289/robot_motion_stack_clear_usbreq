@@ -100,6 +100,7 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_speed_estimator.c \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_direction_tracker.c \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_differential_drive.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_output_sequencer.c \
   integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
   docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c \
   -o /tmp/test_robot_stm32_vacuum_platform_adapter

@@ -118,7 +118,7 @@ That proposal is **not the current .ioc mapping**:
 - Current input captures are PA0/TIM5_CH1 and PA1/TIM5_CH2.
 - The current GPIO map exposes one shared `SIDE_BRUSHES_EN` output, not separate left/right outputs. PC1 is allocated to `ESTOP_RELAY_EN`, not a side-brush output.
 
-The hardware contract `ROBOT_TEST_PLATFORM_HARDWARE.md` intentionally states that the final traction/peripheral pin assignment is not frozen. Therefore this document records current firmware facts, but does not silently promote the old proposal or current timer allocations into a final wiring contract.
+The hardware contract `ROBOT_TEST_PLATFORM_HARDWARE.md` now accepts the selected traction/peripheral GPIO assignment as the production logical map. This does not claim physical commissioning: connector-level continuity, external driver polarity, supply domains, waveforms and load limits still require bench verification. The old proposal assignments remain superseded.
 
 Before motor power is connected, reconcile the MCU pins with the actual L298N and MOSFET module wiring, connector pinout, active polarity, logic voltage, supply domains and physical emergency isolation. Update the hardware contract and schematic only after that verification.
 
@@ -173,7 +173,7 @@ These are hardware-contract facts/estimates, not proof that the present pin assi
 
 ## 8. Next implementation sequence
 
-1. **Freeze the hardware adapter pin map** against the real wiring and schematic. Resolve the differences listed in section 4. Do not change reserved USB, I2C2 or TIM2 assignments.
+1. **Verify the accepted hardware adapter pin map** against the real wiring and schematic. Resolve connector-level differences and electrical polarity. Do not change reserved USB, I2C2 or TIM2 assignments.
 2. Implement the reusable `RobotMotionController` state machine without GPIO numbers, timer channels, HAL handles or chassis dimensions.
 3. Implement `RobotMotionPlatformOps` as the narrow hardware-independent interface between controller and platform adapter.
 4. Implement the vacuum-platform adapter and low-level drivers separately: traction/L298N, peripheral MOSFET outputs, encoder pulse acquisition and INA226 measurement.

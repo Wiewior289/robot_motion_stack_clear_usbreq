@@ -82,13 +82,15 @@ adapter or firmware runtime; no motor output behavior is changed by this module.
 
 ## STM32 vacuum-platform adapter encoder-feedback host test
 
-The first adapter slice consumes one atomic left+right encoder snapshot, creates independent
-left/right estimator inputs, qualifies each inferred sign with its own H-bridge direction epoch,
-and publishes both estimates as one coherent main-context feedback snapshot. The encoder snapshot timestamp is captured
+The adapter consumes one atomic left+right encoder snapshot, creates independent left/right
+estimator inputs, qualifies each inferred sign with its own H-bridge direction epoch, publishes
+both estimates as one coherent main-context feedback snapshot, computes differential targets and
+feedback-gated PI duty, and binds those duty requests to a mocked L298N driver through the
+non-blocking per-wheel reversal sequencer. The encoder snapshot timestamp is captured
 from TIM2 inside the same interrupt-masked section as both wheel channels, so the adapter does
-not depend on a caller timestamp that could predate a capture ISR. The host test supplies a
-mocked snapshot provider; it tests adapter projection/validity behavior, not the TIM5 interrupt
-implementation or physical wiring.
+not depend on a caller timestamp that could predate a capture ISR. The host test supplies mocked encoder-snapshot and L298N providers plus a TIM2 counter stub. It
+tests adapter projection, PI gating, explicit PWM start, per-wheel coast/deadtime/reversal and
+output-fault handling, not the TIM5 interrupt implementation or physical wiring.
 
 Run:
 
@@ -107,7 +109,7 @@ cc -std=c99 -Wall -Wextra -Werror -pedantic \
 /tmp/test_robot_stm32_vacuum_platform_adapter
 ```
 
-Expected output: `ROBOT STM32 VACUUM ADAPTER ENCODER FEEDBACK tests: PASS`.
+Expected output: `ROBOT STM32 VACUUM PLATFORM ADAPTER tests: PASS`.
 
 The test fixture uses nominal encoder scaling and a 100 ms age threshold only as test values.
 The adapter requires caller-supplied values and does not provide production defaults. This

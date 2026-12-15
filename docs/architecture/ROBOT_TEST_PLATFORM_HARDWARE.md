@@ -46,7 +46,7 @@ The following components have been identified for the test platform:
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
 | USB transport | Existing STM32 USB FS CDC device integration | Present in project; Android host operation still requires end-to-end commissioning |
 
-The four-channel opto-isolated MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum, CH4 relay-coil switch for the E-STOP battery disconnect. The two side brushes are one logical actuator and cannot be controlled independently. CH4 switches the relay coil; the relay's normally-open power contact disconnects the battery feed to MAINBOARD. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
+The four-channel MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum. CH4 is not used for E-STOP. The two side brushes are one logical actuator and cannot be controlled independently. The E-STOP relay-control path uses a separate USB-side +5 V supply and dedicated transistor stage; see §9. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
 
 Do not infer the module's exact low-/high-side topology, terminal polarity or current capability from the FM3050K marking alone. Confirm the board schematic, copper, diode orientation and thermal behavior before applying motor power. Confirm that CH2 and its wiring tolerate the combined startup current of both side-brush motors.
 
@@ -162,7 +162,7 @@ The four-channel MOSFET module has this selected logical allocation:
 - CH1: main brush;
 - CH2: left and right side-brush motors connected in parallel, one shared actuator;
 - CH3: vacuum motor, with a software PWM duty ramp at startup;
-- CH4: relay-coil switch for the E-STOP battery disconnect; PC1 `ESTOP_RELAY_EN` commands the CH4 input.
+- CH4: not assigned to E-STOP; relay control uses the independent USB-side +5 V transistor stage described in §9.
 
 The fourth channel switches the relay coil; the relay NO contact is the battery disconnect. INA226 `0x41` supervises main-brush current and INA226 `0x44` supervises vacuum-motor current. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
 
@@ -220,7 +220,7 @@ The INA226 address strap variants are 7-bit addresses 0x41 and 0x44. Planned log
 
 ## 11. Accepted E-STOP power topology and current-monitor allocation (2026-12-15)
 
-Accepted logical path: `STM32 PC1 / ESTOP_RELAY_EN -> MOSFET module CH4 -> 5 V AC/DC relay coil`. The relay's normally-open (NO) power contact is in series with the battery feed to MAINBOARD. With the coil de-energized, battery power is disconnected from MAINBOARD. STM32 remains powered independently from Android USB. A physical normally-closed (NC) E-STOP contact is in series with relay-coil supply and interrupts it independently of firmware.
+Superseded path: `STM32 PC1 -> MOSFET module CH4 -> relay coil`. Current accepted block-level path: STM32 PC1 (3.3 V) -> dedicated transistor stage -> USB-side +5 V relay-control feed -> relay module onboard driver. MOSFET-module CH4 is not used. The relay NO contact remains in series with the battery feed to MAINBOARD. A physical NC E-STOP contact interrupts relay energization independently of firmware.
 
 SUPERSEDED inventory assumption: earlier notes described an unidentified Omron relay with a 5 V AC/DC coil. The photographed candidate is now a complete single-channel Songle SRD-05VDC-SL-C relay module; see §8. Do not treat the former PC1 -> MOSFET CH4 -> bare relay-coil wiring as the current module wiring. The de-energize-to-isolate requirement and independent physical NC E-STOP requirement remain, but the module control topology must be confirmed before wiring.
 

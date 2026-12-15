@@ -24,8 +24,9 @@ are not implemented yet. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path h
 flashed and verified on the physical board (2026-12-14); see
 `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
 pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
-exists, but the motion controller, platform adapter, motor actuation and local motor-safety
-behavior are not yet integrated or commissioned.
+exists. The vacuum-platform adapter now has an initial encoder-feedback slice, but the motion
+controller runtime, differential targets, PI, motor actuation and local motor-safety behavior
+are not yet integrated or commissioned.
 
 ## Android build
 

@@ -1,0 +1,333 @@
+# Project state and handoff
+
+**Audit date:** 2026-12-15  
+**Audited base:** `feature/stm32-test-platform-adapter-v1`  
+**Audited commit:** `220f81891b91f88252796066bb76efab9877acd5`  
+**Audit branch:** `work/repository-contract-audit-2026-12-15`  
+**Document role:** factual handoff snapshot. It does not replace protocol contracts, hardware contracts or test fixtures.
+
+> Read this file before continuing implementation or changing a contract. It records the distinction between code that exists, code on the active runtime path, on-target evidence and hardware commissioning. Do not promote a proposal to a requirement by copying it into code.
+
+## 1. Evidence and status vocabulary
+
+Use these labels in documentation and handoffs. A status applies to a specific capability, not to an entire module.
+
+| Label | Meaning |
+|---|---|
+| `PROPOSAL` | Discussed or documented as a possible design. Not a binding interface or implemented behavior. |
+| `DECIDED` | Explicitly agreed requirement. The decision source and scope must be linked. |
+| `FROZEN` | Normative interface/format. Changes require an additive version or an explicit migration decision. |
+| `IMPLEMENTED` | Source code exists. This alone does not mean it is called by the firmware/application. |
+| `HOST_TESTED` | A host-side test exists and was run successfully in a recorded test result. A test source file alone is not proof of a recent passing run. |
+| `INTEGRATED` | The implementation is called from the actual application/runtime path. |
+| `VERIFIED_ON_TARGET` | A recorded test was performed on the named physical target and the evidence is linked. |
+| `COMMISSIONED` | Physical wiring, polarity, limits, feedback and acceptance criteria have been measured and approved for the stated operating envelope. |
+| `SUPERSEDED` | Historical information. Kept for traceability, but must not be used to implement current behavior. |
+
+Do not use an unqualified word such as “done”, “supported” or “verified” where the distinction above matters.
+
+## 2. Current repository boundaries
+
+The repository is one source-control unit, not one executable.
+
+- `modules/`: reusable, transport-independent or platform-independent logic.
+- `integrations/`: Android applications and target-specific firmware integrations.
+- `protocol/`: normative wire/application contracts and literal golden vectors.
+- `docs/architecture/`: responsibility boundaries and system-level integration plan.
+- `docs/measurements/` and `info/`: measurements and raw evidence. Preserve raw evidence; put interpretations in documentation.
+- `tests/`, test sources under modules, and `.github/workflows/`: verification sources and CI.
+
+Do not move CubeMX-generated sources, change the `.ioc`, or reorganize integration projects as a documentation-only cleanup.
+
+## 3. Verified implementation snapshot
+
+The table describes the audited source tree. “Implemented” does not mean commissioned.
+
+| Area | Audited state | Important boundary |
+|---|---|---|
+| CZAR V1 transport | `FROZEN`; C framing/parser and Android transport implementation exist | CZAR payload is opaque. Do not merge application semantics into the transport parser. |
+| Robot Motion payload V1 | Java and C codecs and payload golden-vector files exist | Keep codecs independent of USB/CZAR. Verify both codecs against literal fixtures; do not generate fixtures from the codec under test. |
+| Android IMU acquisition | Reusable `android_imu_probe` module exists; Motion Probe and USB Probe consume the acquisition functionality in separate applications | Requested sensor periods are not measured event cadence. Preserve event timestamp, callback timestamp and delivery delay separately. |
+| Android USB CDC | Current USB Probe transport uses `UsbRequest`, not the old `bulkTransfer()` implementation | One IN request, one TX owner, one completion dispatcher calling `requestWait()` for IN and OUT; RX completion delivery is separate. |
+| Android TX scheduling | Bounded control and telemetry queues exist in the USB Probe; STOP has a dedicated priority slot | STOP can preempt queued work, not an item already owned by the TX worker or a USB transfer already in flight. |
+| Android HEARTBEAT / STOP / SET_MOTION producers | Producer and response-correlation paths exist in the USB Probe | They exercise host scheduling and transport. They do not make the running STM32 motion path executable. |
+| STM32 USB/CZAR/IMU bench path | README and firmware baseline record a physical-board test on 2026-12-14 | This evidence validates the diagnostic USB/IMU/result path, not motor motion or physical stopping. |
+| STM32 control dispatcher | Module and bench routing exist: heartbeat freshness, command freshness/replay protection, P0 STOP, P1 motion slot and lease/watchdog state | The running firmware does not mark the motion controller ready. A dispatcher API is not a motor executor. |
+| STM32 RobotMotionController | Portable state machine and platform-ops interface exist | It is not instantiated/stepped by the current firmware application. |
+| PWM and L298N low-level drivers | STM32 PWM primitive and signed-duty L298N driver exist | They are not instantiated in the active firmware application. Binding/configuring a timer is not permission to energize a motor. |
+| Wheel pulse capture | TIM5 CH1/CH2 capture is started by `RobotWheelEncoder_Init()` from firmware init; pulse count/period snapshots exist | Single-channel optical inputs do not measure direction. No age-qualified speed estimate is connected to a closed-loop controller. |
+| Differential kinematics and wheel PI | Portable math/control primitives exist with host-test sources | They are not connected to encoder speed estimates or the L298N driver. |
+| Peripheral command manager | Generic command/replay/lease/interlock/readback manager exists; the bench routes PERIPHERAL_COMMAND and emits PERIPHERAL_STATUS | The default bench backend reports channels unavailable. No physical peripheral output is enabled by that backend. |
+| INA226 | Hardware allocation is documented | No INA226 acquisition/driver path was found in the active STM32 firmware tree during this audit. |
+| Event procedure engine | Not found as an integrated production state machine | Detector output is not an actuator procedure. Event execution is a later stage. |
+| YOLO11 | Separate Android Camera2/AHardwareBuffer/NCNN/Vulkan test application exists | Its legacy STM32 packet builder is not connected to a transport. YOLO is not integrated into the canonical USB/CZAR control path. |
+
+### 3.1 Actual data paths
+
+Current diagnostic data path:
+
+```text
+Android SensorManager
+  -> android_imu_probe
+  -> USB Probe sample/batch handling
+  -> Robot Motion payload V1 codec
+  -> Android TX scheduler / single TX owner
+  -> UsbRequest bulk OUT
+  -> CZAR V1
+  -> STM32 USB CDC RX ring / CZAR parser
+  -> RobotMotionBench / payload codec / detector
+  -> MOTION_RESULT
+  -> CZAR V1 / USB CDC IN
+  -> Android response decoder / diagnostics
+```
+
+This path is separate from the unfinished motion execution path:
+
+```text
+MOTION_COMMAND or DRIVE_PRESET
+  -> RobotControlDispatcher
+  -> [NOT CONNECTED IN ACTIVE FIRMWARE]
+  -> RobotMotionController
+  -> RobotMotionPlatformOps
+  -> STM32F405 platform adapter
+  -> encoder feedback + differential kinematics + wheel PI
+  -> L298N driver + measured feedback
+```
+
+The current firmware deliberately rejects motion execution while controller readiness is false. Do not change that gate merely to make a command return ACCEPTED.
+
+Peripheral path:
+
+```text
+PERIPHERAL_COMMAND
+  -> RobotMotionBench
+  -> RobotPeripheralController
+  -> default bench callbacks: unavailable / UNKNOWN / rejected
+```
+
+A physical backend must replace the unavailable callbacks only after its mapping, polarity, feedback and interlocks are commissioned.
+
+## 4. Hardware capability and mapping baseline
+
+The current hardware contract describes the first test platform as a differential-drive vacuum-robot chassis. It is not the later mower platform. Do not reuse mower blade/ESC assumptions in this adapter.
+
+### 4.1 Logical MOSFET channels
+
+The hardware contract assigns the four-channel module as follows:
+
+| Module channel | Logical function | Current software representation |
+|---|---|---|
+| CH1 | Main brush | Actuator ID 1 |
+| CH2 | Both side-brush motors connected in parallel | One logical actuator, ID 2 |
+| CH3 | Vacuum | Actuator ID 3 |
+| CH4 | Spare / unassigned | Not an actuator and not battery isolation |
+
+There are three logical peripheral actuators, not four independently controllable motors. The side-brush pair has one command/state and switches together. Do not create left/right software controls for this physical CH2 arrangement.
+
+### 4.2 Current CubeMX allocation (not proof of physical commissioning)
+
+The firmware baseline records these current project allocations:
+
+| MCU signal | Current project allocation |
+|---|---|
+| PA11 / PA12 | USB FS DM / DP |
+| PB10 / PB11 | I2C2 SCL / SDA |
+| PB12–PB15 | L298N traction direction GPIOs |
+| PA8 / TIM1_CH1 | PWM |
+| PA7 / TIM3_CH2 | PWM |
+| PC6 / TIM8_CH1 | PWM |
+| PA0 / TIM5_CH1 | Left single-channel wheel pulse input |
+| PA1 / TIM5_CH2 | Right single-channel wheel pulse input |
+| PC0 | Shared side-brush enable label |
+| PC2 | Main-brush enable label |
+| TIM2 | 1 MHz application timebase |
+
+These are generated-project allocations. They are not a substitute for checking the assembled connector wiring, electrical polarity, board topology, current/thermal limits and actual waveforms. The hardware contract still describes physical pin-map commissioning as outstanding. A prior proposal in `NOTATKA_STM32_HARDWARE.md` differs from the current `.ioc`; do not wire from that proposal.
+
+### 4.3 Current monitor allocation
+
+The hardware contract records INA226 #1 for main-brush current supervision and INA226 #2 as unassigned reserve. It does not assign traction current monitoring, side-brush current telemetry or vacuum current telemetry. The R100 shunt range is documented as approximately ±0.8192 A at the INA226 shunt input; verify actual current and resistor dissipation before using any threshold.
+
+INA226 is supervisory measurement, not a fast hardware short-circuit trip. Branch protection and physical isolation must not depend solely on the I2C measurement path.
+
+## 5. Contract status and known reconciliation work
+
+### 5.1 Transport and application contracts
+
+- `protocol/CZAR_V1.md` is the canonical frozen transport envelope. Its payload remains opaque to CZAR.
+- `protocol/ROBOT_MOTION_PAYLOAD_V1.md` is the separate application payload contract. Keep its Java and C codecs independent of transport.
+- `protocol/ROBOT_CONTROL_LINK_V1.md` is not consistently labeled: the header still says “project to agree”, while message codecs, tests and golden vectors exist for HEARTBEAT, MOTION_COMMAND/MOTION_STATUS, DRIVE_PRESET, PERIPHERAL_COMMAND and PERIPHERAL_STATUS. Reconcile the top-level status and message registry against the actual code and fixtures before calling the entire document frozen.
+- The same control-link document mentions VISION_EVENT (0x20), but the inspected tree does not contain a complete matching body specification, Java/C codec, golden vectors and active producer/consumer path. Keep VISION_EVENT as a proposal until those artifacts exist.
+- CZAR transport ACK confirms transport response receipt; it is not application command acceptance and is not physical stop completion.
+
+### 5.2 Known documentation/code discrepancies
+
+These are confirmed reconciliation items. Do not silently choose a side without updating the source document and linking the code/test evidence.
+
+| File(s) | Discrepancy to resolve |
+|---|---|
+| `docs/architecture/REPOSITORY_LAYOUT.md` | Says the independent C codec, cross-language golden-vector parity and application integration are pending, although C/Java codecs and fixtures exist and the USB Probe runs the IMU/result path. |
+| `docs/architecture/ROBOT_MOTION_DATA_PATH.md` | Still labels end-to-end transport/application integration pending. The diagnostic IMU/result path is integrated; motor-control execution is not. |
+| `docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md` | Its implementation inventory says heartbeat, command lease and motion payload work are absent. Dispatcher/lease logic and application payload codecs now exist, but are not fully connected to a physical motion controller. |
+| `docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md` | Says the current control link has no peripheral-control message, while 0x12/0x13 codecs, fixtures and STM32 bench routing now exist. The Android operator UI and physical backend are still outstanding. |
+| `protocol/ROBOT_CONTROL_LINK_V1.md` | Header status and top message registry do not match later 0x12/0x13/0x14 sections and the C/Java codecs. VISION_EVENT is listed without a complete implemented contract. |
+| `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` | Says TIM5 capture interrupts are not started; current firmware init calls `RobotWheelEncoder_Init()`, which starts CH1/CH2 with `HAL_TIM_IC_Start_IT()`. It also contains stale statements about four independent peripheral actuators and a not-yet-defined peripheral message. |
+| `docs/architecture/ANDROID_USB_CDC_QUEUE_LATENCY.md` | Describes the older synchronous/bulk-transfer implementation. The active USB Probe transport now uses `UsbRequest` with a dedicated completion dispatcher and separate TX/RX ownership. |
+| `docs/architecture/ANDROID_IMU_PIPELINE.md` | Its “USB streaming pending” statement needs scope: the reusable logger/module and the separate USB Probe streaming integration are not the same application. |
+| `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md` | Its staged roadmap is the best existing implementation order, but refresh its snapshot metadata and reconcile the statement that GPIO/channel allocation is confirmed with the hardware contract's still-provisional physical pin commissioning. |
+| `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` | Its physical-platform summary mentions four independent MOSFET outputs and a vacuum current allocation for INA226 #2; the current hardware contract says CH2 is one shared side-brush pair, CH4 is spare, and INA226 #2 is unassigned. Reconcile before using it as a wiring source. |
+
+### 5.3 Legacy/proposal sources
+
+- `docs/architecture/NOTATKA_STM32_HARDWARE.md` is not the current CubeMX pin contract. Preserve it as historical proposal/evidence, but label it clearly as superseded where it differs from the current firmware baseline.
+- The old YOLO `STM32UartProtocol.kt` builds an AA55/CRC16 packet, but the inspected `sendToSTM32()` path does not write that packet to a USB/UART transport. Current callers pass `eStop=false`. This is not an active vision transport or emergency-stop path.
+- The two YOLO project copies are nearly identical: 56 of 59 paths have identical blob hashes; only `MainActivity.kt`, `TelemetryServer.kt` and `dashboard.html` differ. Treat them as two maintained variants until their intended relationship is decided. Do not delete one by filename alone.
+
+## 6. Safety boundaries that must remain explicit
+
+1. A successful USB transfer or CZAR ACK is not proof that STM32 accepted or executed a motion command.
+2. A MOTION_STATUS ACCEPTED result is not proof that wheels physically stopped.
+3. The current dispatcher STOP slot is not a physical emergency stop because no active MotionController/platform adapter consumes it.
+4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
+5. The current peripheral backend rejects all actuator channels as unavailable.
+6. No INA226 acquisition/threshold path was found in the active firmware.
+7. MOSFET CH4 is spare; it is not a battery disconnect. The protocol document's Android-controlled power-cut statement conflicts with the hardware contract and must remain an unresolved safety decision until a real circuit, ownership model and test evidence are documented.
+8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
+9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
+
+## 7. Implementation order
+
+Use the staged order already present in `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md`. This handoff clarifies the exit gates; it does not invent a replacement architecture.
+
+### Stage 0 — Reconcile contracts and hardware capability
+
+- Reconcile the discrepancies in §5 and update each document's status/date.
+- Identify the canonical source for each contract and label historical proposals `SUPERSEDED`.
+- Freeze the three logical peripheral channels and the shared side-brush pair representation.
+- Verify the assembled-board wiring and connector mapping against the schematic and the current `.ioc`.
+- Record active polarity, logic levels, motor-driver/MOSFET topology, PWM capability and branch protection. Preserve USB, I2C2 and TIM2 allocations.
+- Keep traction and peripheral outputs unavailable.
+
+**Exit gate:** there is one reviewed mapping from logical channels to MCU pins/connectors, with unknown electrical values explicitly marked unresolved. No guessed polarity or current limit.
+
+### Stage 1 — Complete the STM32F405 motion platform adapter
+
+- Use the existing TIM5 pulse-capture module; add age/validity logic and a wheel-speed estimator from pulse count/period.
+- Establish zero-speed/stale-signal semantics. No pulse edge must not automatically become valid zero speed.
+- Calibrate counts/revolution and rolling circumference on the assembled wheels.
+- Use the existing differential kinematics and integer PI primitives.
+- Implement adapter feedback through `RobotMotionPlatformOps`.
+- Bind the existing L298N driver only after its actual pin mapping and polarity are confirmed.
+- Implement non-blocking coast/quiet/deadtime direction reversal and fault behavior.
+- Keep the adapter HAL/pin-specific; do not put GPIO numbers or L298N details into the portable controller.
+
+**Exit gate:** adapter host tests pass; hardware tests begin with motor power isolated, then one wheel lifted and current-limited; feedback age, direction inference, coast/brake and stop behavior are measured. No chassis operation yet.
+
+### Stage 2 — Integrate RobotMotionController into firmware
+
+- Instantiate the controller and adapter in static firmware-owned storage.
+- Add an explicit local ARM/DISARM permission path; a remote direction command must not implicitly arm hardware.
+- Call `RobotMotionController_Step()` from the measured deterministic service schedule.
+- Connect dispatcher readiness/status to controller/adapter validity, not a hardcoded success flag.
+- Exercise command freshness, replay rejection, lease expiry, heartbeat timeout, STOP priority, disarm and fault latch.
+- Keep outputs disabled on invalid/stale feedback or failed interlocks.
+
+**Exit gate:** command-to-controller-to-adapter path is measured with wheels lifted; STOP/watchdog produces a locally measured stop; no implicit arming or restart.
+
+### Stage 3 — Commission peripheral hardware and current supervision
+
+- Implement hardware callbacks for Main brush (CH1), Side-brush Pair (CH2) and Vacuum (CH3).
+- Preserve CH4 as spare and keep the side-brush pair as one logical actuator.
+- Implement truthful availability, interlock, set and readback behavior.
+- Add INA226 #1 main-brush acquisition with sample validity/age, startup blanking, filtering and latched overload policy.
+- Keep INA226 #2 unassigned until its physical insertion point is selected and documented.
+- Do not claim traction, side-brush or vacuum current feedback without hardware and a data path.
+- Treat INA226 as supervisory sensing, not the independent fast protection path.
+
+**Exit gate:** each logical channel has verified OFF/ON/PWM behavior as applicable, truthful readback, local lease/interlock handling, measured current range and independent branch protection.
+
+### Stage 4 — Build the Android operator/test console
+
+- Keep it separate from the current USB Probe and YOLO apps unless an explicit integration decision says otherwise.
+- Reuse the canonical CZAR V1 transport owner and transport-independent codecs.
+- Add DRIVE_PRESET and PERIPHERAL_COMMAND producers only after contract registry/codec/test parity is reconciled.
+- Keep one TX owner and the existing completion ownership rules.
+- Display transport completion, application acceptance and physical execution as separate states.
+- Display current/encoder/feedback validity and age; never synthesize unsupported telemetry.
+
+**Exit gate:** manual control, STOP priority, lease expiry, reconnect and status correlation pass with the physical platform on a constrained, accessible test setup.
+
+### Stage 5 — Implement STM32-local event procedures
+
+- Define a complete event/action table from agreed project requirements and existing tests.
+- Separate sensor candidate, confirmation, classification, latch/rearm and action execution.
+- Correlate IMU with active motion, encoder/current feedback and platform interlocks.
+- Use bounded non-blocking procedure phases, explicit preemption, timeout, cancellation and safe terminal state.
+- A procedure may not bypass interlocks, restart after a fault, or resurrect an expired command lease.
+- Keep all final decisions and execution local to STM32.
+
+**Exit gate:** deterministic host replay plus injected STOP/fault/communication loss tests; then controlled hardware validation with observable phase and feedback records.
+
+### Stage 6 — Add detailed telemetry and event history
+
+- Specify additive message types or a new schema revision. Do not repurpose reserved fields or change frozen V1 bodies in place.
+- Add literal golden vectors and independent Java/C codec tests.
+- Include validity, age, sequence/loss accounting and correlation semantics.
+- Keep diagnostic history bounded and never let it block control execution.
+
+### Stage 7 — Integrate YOLO/vision observations
+
+- Keep the current YOLO detector independent while manual platform control is commissioned.
+- Define VISION_EVENT completely: class/track, confidence, coordinate frame, capture timestamp, observation age, sequence/loss policy and stale-data rejection.
+- Implement the same contract in the Android producer and STM32 consumer, with golden vectors and tests.
+- Route vision through the existing priority scheduler and one TX owner. Vision must never starve STOP/HEARTBEAT.
+- Vision observations are not direct actuator commands. STM32 owns the final state, interlocks and action.
+
+**Exit gate:** measured vision freshness and bounded latency under full IMU/control load; local safe behavior when the camera, YOLO process or Android link disappears.
+
+## 8. Required verification inventory
+
+Before declaring a stage complete, link:
+- exact commit SHA;
+- exact build/test command and result;
+- test target (host, Android emulator/device, STM32 target);
+- physical hardware revision and wiring/configuration used;
+- raw logs/CSV or measurement reference;
+- known limitations and remaining commissioning values.
+
+Current branch tip has no status checks or workflow runs returned by the GitHub API in this audit. Do not claim current CI is green from the existence of workflow files.
+
+The current CI workflows do not include `work/repository-contract-audit-2026-12-15` in their push branch filters. Update branch filters or use a PR/explicit workflow dispatch before treating CI as a gate for this branch.
+
+## 9. Repository cleanup policy
+
+- Do not delete the 51 tracked STM32 `.bak` snapshots until their provenance and rollback value have been reviewed. Prefer an explicit archive policy or removal in a separate reviewed commit.
+- Do not deduplicate all identical blobs mechanically. Some are intentional Gradle wrappers, mirrored protocol notes or model assets.
+- Keep the two YOLO project variants separate until the three changed files and their intended purpose are reviewed.
+- Treat `android/debug.keystore` as a debug artifact only; never use it as a production signing identity.
+- Do not change generated CubeMX files, the `.ioc`, timer allocation or pin mapping without a dedicated hardware review and a separate commit.
+
+## 10. Handoff procedure for any LLM/code session
+
+At the start of every session:
+
+1. Read this file and the root README.
+2. Read the canonical contract(s) for the module being changed and their golden vectors.
+3. Read the relevant module/hardware contract and the current implementation file(s).
+4. Check the current branch, HEAD, worktree/working changes, and relevant CI/test status.
+5. Confirm that the proposed change is not already implemented under another module or branch.
+6. State the target behavior, exact files to change, dependency boundary and acceptance tests before editing.
+
+Before ending or handing off a session, update this file with:
+- current commit SHA and branch;
+- files actually changed;
+- commands actually run and their results;
+- tests not run;
+- decisions made (with source);
+- open questions and next exact task.
+
+Do not write a planned change as completed. Do not leave an agreed decision in a “proposal” paragraph. Move resolved proposals to the canonical contract/decision record, then remove or mark the old proposal as superseded.
+
+---
+
+**Audit limitation:** this is a repository/source audit of the stated commit and selected architecture, protocol, hardware and integration files. It is not a fresh local build, a physical hardware test, a complete line-by-line audit of every source file, or approval to energize hardware.

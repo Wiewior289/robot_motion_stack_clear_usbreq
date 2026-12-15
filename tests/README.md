@@ -30,3 +30,27 @@ cc -std=c99 -Wall -Wextra -Werror \
 - Ring-buffer overwrite and CSV queue-drop counters under sustained capture.
 - Reconnect and USB stream integrity on the physical Android + STM32 pair.
 - STM32 processing-time and failsafe behavior under realistic load.
+
+## STM32 wheel-speed estimator host test
+
+The age-qualified wheel-speed estimator is transport- and HAL-independent. Run it with the
+existing encoder conversion primitive:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_encoder_math.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_speed_estimator.c \
+  docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c \
+  -o /tmp/test_robot_wheel_speed_estimator
+/tmp/test_robot_wheel_speed_estimator
+```
+
+Expected output: `ROBOT WHEEL SPEED ESTIMATOR tests: PASS`.
+
+The tests cover startup without an edge, first-edge/no-period state, signed speed using an
+externally inferred H-bridge direction, unknown direction while pulse activity exists, stale
+edge rejection, the configured age boundary across TIM2 uint32 wrap, invalid arguments/config,
+and inactive capture. The 100 ms age threshold is test data only; no production timeout is
+commissioned by this test.
+

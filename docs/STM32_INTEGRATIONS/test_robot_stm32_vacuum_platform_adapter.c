@@ -389,19 +389,19 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     g_tim2_instance.CNT = 2000U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == 0);
-    assert(drive.command[ROBOT_L298N_WHEEL_RIGHT] == 150);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 150);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == 0);
 
     g_tim2_instance.CNT = 51999U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == 0);
+    assert(drive.left_command_permille == 0);
 
     g_tim2_instance.CNT = 52000U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == -300);
+    assert(drive.left_command_permille == -300);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == -1);
 
     /* Invalid control feedback coasts both wheels and invalidates direction. */
@@ -409,8 +409,8 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     g_tim2_instance.CNT = 53000U;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == 0);
-    assert(drive.command[ROBOT_L298N_WHEEL_RIGHT] == 0);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_LEFT].applied_direction == 0);
     assert(adapter.direction[ROBOT_WHEEL_ENCODER_RIGHT].applied_direction == 0);
 }
@@ -444,8 +444,8 @@ static void test_l298n_output_failure_latches_fault_and_stops(void)
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 0U);
     assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
-    assert(drive.command[ROBOT_L298N_WHEEL_LEFT] == 0);
-    assert(drive.command[ROBOT_L298N_WHEEL_RIGHT] == 0);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille == 0);
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
         &adapter) == 0U);
     g_fail_set_wheel = 0U;

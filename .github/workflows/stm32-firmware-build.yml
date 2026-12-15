@@ -100,6 +100,15 @@ jobs:
             -o "$RUNNER_TEMP/test_robot_wheel_output_sequencer"
           "$RUNNER_TEMP/test_robot_wheel_output_sequencer"
 
+      - name: Wheel startup acquisition host tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_startup_acquisition.c \
+            docs/STM32_INTEGRATIONS/test_robot_wheel_startup_acquisition.c \
+            -o "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
+          "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
+
       - name: Compile and link STM32F405 firmware
         env:
           BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build

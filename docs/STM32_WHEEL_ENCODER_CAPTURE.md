@@ -97,3 +97,23 @@ When `RobotL298nDrive_SetWheel()` reports `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED
 adapter records coast/zero direction, waits for its non-blocking quiet/deadtime conditions, then
 applies the new sign in a separate call and records it. The helper is host-tested but is not yet
 connected to the platform adapter or runtime.
+
+## Vacuum-platform adapter encoder-feedback slice
+
+`robot_stm32_vacuum_platform_adapter.c/.h` now binds the already initialized TIM5 capture
+owner and caller-supplied estimator configurations. Each update calls
+`RobotWheelEncoder_GetSnapshot()` once, so left and right pulse data originate from the same
+interrupt-masked snapshot. The adapter then projects separate inputs for each wheel, asks its
+independent direction tracker for a stable inferred sign, and calls the wheel-speed estimator.
+
+The adapter publishes both wheel estimates together with a per-wheel validity mask and an
+aggregate `feedback_valid` flag. `snapshot_valid` means a coherent capture snapshot was read;
+it does not mean either wheel estimate is valid. `feedback_valid` is true only when both wheel
+estimates have status `VALID`. A stale/no-edge/no-period/direction-unknown wheel remains invalid;
+it is never replaced with a measured zero.
+
+The host test mocks only the snapshot provider and tests the projection, independent wheel
+validity, direction-epoch rejection and snapshot-read failure. The actual TIM5 capture ISR and
+interrupt-masked snapshot implementation remain target-side code. The adapter currently has no
+wheel-target, PI, L298N/PWM or `RobotMotionPlatformOps` execution path and is not called by
+`RobotFirmwareApp_Service()`. It does not enable any motor output or claim a stopped state.

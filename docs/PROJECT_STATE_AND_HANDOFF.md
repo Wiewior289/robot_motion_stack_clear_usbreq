@@ -530,3 +530,30 @@ The user approved the following implementation decisions:
 7. The current wheel sensors are single-channel optical pulse sensors. Direction is inferred from the applied H-bridge direction; it is not measured quadrature direction.
 
 This pass changed documentation/contracts only. No C/Java codec, firmware runtime, Android UI, CubeMX file, GPIO allocation or hardware wiring was changed. No local build, host test, Android build, firmware flash or physical commissioning was performed. The new telemetry wire contract and vectors are defined but not yet implemented.
+
+## 20. CubeMX PC13 regeneration and firmware build (2026-12-15)
+
+The user regenerated the STM32F405 CubeMX project after assigning the onboard WeAct USER KEY to PC13 and pushed the generated files to the work branch.
+
+- Repository branch: `work/repository-contract-audit-2026-12-15`
+- Commit: `ebfd3a835e5759f29d6991c4b096624883ff6346` (`CubeMX_build_PC13`)
+- The commit updates `Core/Inc/main.h`, `Core/Src/gpio.c`, the CubeMX `.ioc`, and the CubeMX configuration report/text export.
+- Generated symbol: `LOCAL_ARM_BTN_Pin = GPIO_PIN_13`, `LOCAL_ARM_BTN_GPIO_Port = GPIOC`.
+- Generated GPIO configuration: PC13 input, internal pull-down, no EXTI.
+- The output initialization still writes PC0/PC1/PC2 and PB12–PB15 LOW before configuring them as push-pull outputs.
+- The repository comparison against `feature/stm32-test-platform-adapter-v1` is 138 commits ahead / 0 behind.
+
+User-reported STM32CubeIDE build result:
+- Target: `STM32F405_USB_CDC.elf`
+- Result: 0 errors, 1 warning.
+- `.text`: 88,480 B; `.data`: 336 B; `.bss`: 37,968 B; total: 126,784 B.
+- Sole warning: `robot_peripheral_controller.c:71: fill_status defined but not used (-Wunused-function)`.
+
+Source audit confirms `fill_status()` is a file-local static helper with no call sites in the current `robot_peripheral_controller.c`. It is dead code and does not prevent linking. Track its removal or intentional reuse as a small warning-cleanup task; do not suppress the compiler warning globally.
+
+Evidence boundary: the build result and size figures are user-reported from STM32CubeIDE. The repository state, generated PC13 configuration and unused helper were independently read back from GitHub. No independent local cross-build, flash, or physical PC13 button test was performed.
+
+PC13 is now allocated and generated, but local ARM behavior is still not implemented: no debounce, startup released-state qualification, fresh-edge handling or call into `RobotMotionController_Arm()` exists yet. The ARM input is not an E-STOP and must not clear arbitrary controller faults.
+
+Next implementation stage remains the concrete STM32F405 vacuum-platform adapter (Stage 1 in `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md`). Before enabling any controller readiness or ARM path, close the adapter feedback contract: age-qualified wheel-speed estimates, stale/no-pulse semantics, differential kinematics, PI integration, L298N output sequencing and coherent platform feedback. The local PC13 ARM path belongs in the subsequent controller-integration stage and must remain a permission input, not a direct actuator/relay output.
+

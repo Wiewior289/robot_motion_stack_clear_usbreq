@@ -1011,3 +1011,104 @@ DECIDED: the traction-control gate requires valid, fresh, direction-qualified fe
 DECIDED: odometry has a stricter completeness rule than traction control. Differential body velocity requires a valid pair of wheel estimates. If one wheel estimate is unavailable, odometry is invalid/unavailable; never synthesize zero for the missing wheel. Maintain separate per-wheel estimate status, active-wheel control validity and complete-pair odometry validity.
 
 IMPLEMENTATION STATUS: this decision is normative in docs/STM32_WHEEL_STARTUP_ACQUISITION.md. The current adapter source still has one aggregate feedback_valid gate and has not yet implemented the separate active-wheel control gate, complete-pair odometry projection, coordinated startup acquisition and bumpless PI handoff. These are explicit implementation gaps, not completed features. The adapter remains outside active firmware runtime; readiness, interlocks and physical stopped-state remain fail-closed. No motor runtime enablement is authorized by this decision.
+
+
+## 20. Primary wheel-control adapter decision and implementation handoff (2026-12-15)
+
+### Accepted architectural direction
+
+The user accepted the per-wheel control-mode manager as the primary adapter policy.
+This is a binding design decision, not a cosmetic exception and not yet implemented
+runtime behavior.
+
+Each wheel is managed by:
+
+```c
+typedef enum
+{
+    WHEEL_CONTROL_INACTIVE,
+    WHEEL_CONTROL_STARTUP,
+    WHEEL_CONTROL_CLOSED_LOOP,
+    WHEEL_CONTROL_FAULT
+} WheelControlMode;
+```
+
+- INACTIVE: target exactly zero; request PWM=0/COAST; skip startup and PI for this
+  wheel. Estimator truth is preserved; INACTIVE does not prove physical stop.
+- STARTUP: target nonzero but wheel feedback is not yet qualified; use the existing
+  passive `RobotWheelStartupAcquisition` helper and caller-configured bounded
+  open-loop startup duty.
+- CLOSED_LOOP: entered only after every currently active wheel is ready and the
+  adapter opens one shared handoff gate. PI state must be seeded/tracked against the
+  currently applied startup duty and latest measured speed for bumpless transfer.
+- FAULT: terminal wheel/control fault; common adapter policy coasts both wheels and
+  prevents automatic restart.
+
+The adapter owns both wheel modes, shared handoff, PI transition, fault arbitration and
+all traction outputs. The helper remains passive and only qualifies per-wheel startup
+feedback. The continuous adapter service owns the deterministic sequence:
+atomic encoder pair snapshot -> both estimates -> per-wheel mode progression -> shared
+handoff/PI -> output sequencers -> L298N -> coherent feedback. No application or
+per-wheel secondary PWM writer is permitted.
+
+A zero-target wheel is excluded from startup and PI control and is coasted. Odometry
+still requires two valid wheel estimates. Every nonzero target is active, including
+mixed-sign targets and in-place turns. After handoff, invalid/stale/direction-ambiguous
+feedback from any active wheel latches common FAULT and COASTs both wheels. The
+open-loop startup phase is not a recovery fallback; no automatic retry is allowed.
+Explicit manager-level recovery/reset and re-arm remain a separate policy.
+
+Canonical normative detail: `docs/STM32_WHEEL_STARTUP_ACQUISITION.md`.
+Architecture and implementation order: `docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md`.
+
+### Audited implementation facts and gaps
+
+At branch HEAD `c0bb4166e4a52d3e47257a6061a08390031b284d`, the repository has these
+implemented primitives: atomic TIM5 encoder pair snapshot, per-wheel speed estimator,
+direction epoch tracker, differential target calculation, PI controller, output
+sequencers, stop/quiet qualifier, L298N driver, adapter feedback projection and
+`RobotWheelStartupAcquisition` helper.
+
+The adapter is still partial:
+- public API exposes separate feedback update, PI update and output apply functions;
+- PI currently requires both wheel estimates, without the accepted active-wheel gate;
+- no per-wheel `WheelControlMode` manager exists;
+- no adapter-owned startup duty/config orchestration or shared startup-to-PI handoff exists;
+- no bumpless PI seed/track API exists;
+- post-handoff active-wheel feedback loss does not yet latch the required common traction
+  fault and COAST-both behavior;
+- complete-pair odometry validity and active-wheel control validity are not yet exposed
+  as two independent runtime outputs;
+- firmware runtime does not instantiate the adapter or enable motion.
+
+A further concrete mismatch was found: the L298N header documents
+`PrepareDirection()` before encoder baseline and nonzero PWM, and the adapter calls it
+before `SetWheel()`; however, `RobotL298nDrive` has no prepared-direction state and
+`SetWheel()` still writes direction GPIOs itself. The direction-preparation contract
+is therefore not yet enforced by the driver. Close this gap and add driver host tests
+before startup duty is integrated.
+
+### Required implementation sequence
+
+1. Close and test L298N prepared-direction state and ordering.
+2. Implement per-wheel modes and active-wheel control validity in the adapter.
+3. Integrate the passive startup helper, bounded caller-supplied startup duty and
+   independent wheel progression.
+4. Implement one shared handoff gate and bumpless PI seeding.
+5. Implement post-handoff common traction fault, both-wheel COAST and no auto-retry.
+6. Implement the deterministic continuous adapter service and host tests.
+7. Only then plan firmware runtime service integration. Keep readiness, interlocks,
+   ARM, physical stopped-state and motor enable fail-closed until separately verified
+   and commissioned.
+
+### Documentation-only update status
+
+Updated in this decision batch: `README.md`,
+`docs/STM32_WHEEL_STARTUP_ACQUISITION.md`,
+`docs/STM32_L298N_DRIVE_ADAPTER.md`,
+`docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md`,
+and this handoff.
+
+No C source/header, CubeMX file, protocol, hardware pin map or test source was changed.
+No host test, Android build, STM32 target build, firmware flash or physical test was run.
+Do not infer CI PASS or motor readiness from this documentation update.

@@ -11,11 +11,11 @@ The four-channel opto-isolated MOSFET module is allocated as follows:
 | CH1 | Main brush motor | PC2, digital ON/OFF |
 | CH2 | Left + right side-brush motors connected in parallel | PC0, shared digital ON/OFF |
 | CH3 | Vacuum motor, 12 V / approximately 0.5 A from its marking | PC6, TIM8_CH1 PWM with software soft-start ramp |
-| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay control uses independent USB-side +5 V transistor stage |
+| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay module uses USB-side +5 V and onboard driver, S is driven directly by PC1 |
 
 The two side-brush motors are one logical and electrical actuator in this test platform. They start and stop together and, if PWM is later enabled for this channel, receive the same duty request. They are not independently addressable from STM32 or Android.
 
-SUPERSEDED: CH4 does not switch the relay. The relay-control domain is powered from STM32 USB-side +5 V through a dedicated transistor stage controlled by PC1. The relay NO power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU firmware.
+SUPERSEDED: CH4 does not switch the relay. The relay module is powered from STM32 USB-side +5 V; PC1 connects directly to S. The onboard NPN Q1 (J3Y) is the coil driver. The relay NO power contact is in series with the battery feed to MAINBOARD. STM32 remains powered independently from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU firmware.
 
 The MOSFET module is not an H-bridge. Confirm the module's actual output topology and load polarity before connecting the motors. The side-brush motors must be wired in parallel to the same output channel; their mechanical mounting determines the required physical rotation directions.
 
@@ -33,7 +33,7 @@ The MOSFET module is not an H-bridge. Confirm the module's actual output topolog
 | PB14 | GPIO output | L298N IN3 |
 | PB15 | GPIO output | L298N IN4 |
 | PC0 | GPIO output | MOSFET CH2, side brushes L+P |
-| PC1 | GPIO output | ESTOP_RELAY_EN, 3.3 V command to external transistor stage (default LOW) |
+| PC1 | GPIO output | ESTOP_RELAY_EN, 3.3 V direct command to relay-module S (default LOW) |
 | PC2 | GPIO output | MOSFET CH1, main brush |
 | PC6 | TIM8_CH1, AF3, PWM | MOSFET CH3, vacuum |
 | PB10 | I2C2_SCL | Shared I2C bus |
@@ -117,7 +117,7 @@ No motor output is enabled merely because CubeMX generated peripheral initializa
 
 ## 7. E-STOP relay and INA226 I2C address additions
 
-The current CubeMX allocation uses PC1 as ESTOP_RELAY_EN. LOW is the safe default; HIGH requests relay energization only after local ARM and safety interlocks are valid. PC1 controls the dedicated transistor stage, which switches the USB-side +5 V relay-control feed. MOSFET-module CH4 is not used. Provide a default-OFF bias on the transistor control node so reset/high-impedance states remain de-energized.
+The current CubeMX allocation uses PC1 as ESTOP_RELAY_EN. LOW is the safe default; HIGH requests relay energization only after local ARM and safety interlocks are valid. PC1 connects directly to relay-module S; onboard NPN Q1 drives the coil. Module + receives USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND. MOSFET-module CH4 is not used.
 
 The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of the STM32. The relay's normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered from Android USB. Verify the exact contact insertion point against the N-MOSFET module topology, DC motor inrush/stall current and contact DC rating. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
 

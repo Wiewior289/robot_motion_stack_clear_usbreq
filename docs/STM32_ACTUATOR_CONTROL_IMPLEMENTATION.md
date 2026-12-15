@@ -1,6 +1,6 @@
 # STM32 actuator-control implementation notes
 
-Status: **stage 1 implemented as an isolated PWM primitive; not connected to actuators or the application control loop**.
+Status: **historical implementation snapshot**. The PWM primitive remains isolated and is not connected to actuators or the application control loop. For current GPIO ownership and accepted hardware decisions, use `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` and `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`.
 
 Target: STM32F405RGT6, CubeMX project `integrations/STM32_firmware/STM32F405_USB_CDC`.
 Working branch: `feature/stm32-test-platform-adapter-v1`.
@@ -74,6 +74,7 @@ The following is the current generated project state, not a commissioned wiring 
 | PB10 / PB11 | I2C2 SCL / SDA | I2C2, 100 kHz |
 | PB12..PB15 | TRACTION_IN1..IN4 | GPIO push-pull outputs, initialized LOW |
 | PC0 | SIDE_BRUSHES_EN | GPIO push-pull output, initialized LOW; one shared side-brush output only |
+| PC1 | ESTOP_RELAY_EN | GPIO push-pull output, initialized LOW; direct 3.3 V command to Songle relay-module S input |
 | PC2 | MAIN_BRUSH_EN | GPIO push-pull output, initialized LOW |
 | PA8 | TIM1_CH1 | PWM, PSC=167, ARR=999, initial compare=0 |
 | PA7 | TIM3_CH2 | PWM, PSC=83, ARR=999, initial compare=0 |
@@ -83,9 +84,9 @@ The following is the current generated project state, not a commissioned wiring 
 
 At the configured timer clocks, the three PWM channels nominally produce 1 kHz. This is derived from CubeMX prescaler/period values, not a measured pin waveform.
 
-The older proposal in `NOTATKA_STM32_HARDWARE.md` does not match the current `.ioc`: it assigns PA9/TIM1_CH2, PA6/TIM3_CH1, PB6/TIM4_CH1 and PC1, none of which currently has those roles in the generated project. Do not wire by copying that proposal.
+Historical pin proposals that assigned PA9/TIM1_CH2, PA6/TIM3_CH1, PB6/TIM4_CH1 or PC1 to other roles are superseded. The current CubeMX allocation is recorded in `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md`; use that file and the current hardware contract for pin ownership.
 
-The hardware contract intentionally leaves the final traction/peripheral pin assignment, active polarity and electrical schematic unfrozen. Do not infer the disable polarity of the L298N or opto-MOSFET board from the fact that MCU GPIO outputs initialize LOW.
+The logical traction/peripheral pin assignment is accepted in the current hardware contract. Physical connector continuity, active polarity, electrical schematic, supply isolation and load limits remain commissioning items. Do not infer the disable polarity of the L298N or opto-MOSFET board from the fact that MCU GPIO outputs initialize LOW.
 
 TIM5 is currently input-capture configured, but the optical sensor contract is single-channel per wheel. Do not switch it into quadrature mode or claim independently measured wheel direction. A timer configuration alone is not evidence that capture counts/speed are being consumed by a completed encoder driver.
 
@@ -149,7 +150,7 @@ The new files have not yet been built in the user's CubeIDE workspace or tested 
 5. Add INA226 acquisition and validity/age handling; its I2C measurement path is supervisory, not a fast short-circuit trip.
 6. Implement a concrete vacuum-platform adapter for `RobotMotionPlatformOps` and a coherent feedback snapshot.
 7. Instantiate and test `RobotMotionController` in the firmware service/control schedule. Keep explicit local arming, watchdog, command lease, STOP priority, interlocks and fault latching.
-8. Define the separate peripheral-control application message before accepting remote brush/vacuum requests. Do not overload reserved MOTION_COMMAND or MOTION_STATUS fields.
+8. The PERIPHERAL_COMMAND (0x12) / PERIPHERAL_STATUS (0x13) application messages and generic manager are already defined and routed in the bench path. Implement and commission the physical CH1/CH2/CH3 backend before accepting real brush/vacuum actuation; the default backend must continue reporting unavailable until then.
 9. Add event/action arbitration only after local motion/current/encoder context exists. IMU and vision are observations/candidates; the STM32 owns the final action and execution.
 10. Commission with motor power disconnected first, then supported chassis / one actuator at a time, and with an independent physical power cutoff reachable.
 

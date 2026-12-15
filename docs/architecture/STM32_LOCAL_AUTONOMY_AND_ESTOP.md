@@ -254,3 +254,17 @@ The agreed confirmation principle for a vision-derived motion anomaly is tempora
 Visual odometry is deferred behind the base hardware and local motion-control work. Once implemented, compare only age-qualified visual estimates with timestamped Android command history and available wheel/IMU motion feedback. A 360-degree yaw estimate or other command/observation contradiction is a candidate supervisory anomaly, not a direct motor command. Preserve command ID, frame/track/reference identity, sample sequence, capture timestamp and local receive timestamp; do not subtract unsynchronized Android and STM32 clocks. Lost/stale reference or a stale frame cannot confirm the anomaly. STM32 owns the final stop, latch and recovery decision.
 
 No new vision payload fields or numeric event IDs are defined by this architecture addendum. Additive protocol changes require the versioned control-link contract and golden vectors before implementation.
+## 15. Accepted relay-control power-domain topology (2026-12-15)
+
+The relay-control path is independent of the four-channel actuator MOSFET module:
+
+- The actuator MOSFET module is powered directly from the 4S1P battery pack. Its CH4 therefore cannot be used to interrupt its own supply or to provide an independent relay-control supply. CH4 is removed from the E-STOP relay path and is not allocated as the relay-coil switch.
+- The relay module/control domain receives +5 V from the STM32 USB-side supply, not from the 4S1P-powered actuator module.
+- STM32 PC1 remains the logical ESTOP_RELAY_EN output at 3.3 V and controls a dedicated external transistor stage. That transistor stage switches the relay-control +5 V path to the relay module/coil circuit.
+- The relay module's onboard driver remains part of the module. The external transistor is the independently controlled 5 V power-path switch/level interface, not a reason to drive the relay coil directly from PC1.
+- The physical NC E-STOP contact must interrupt the relay energization path independently of PC1 and firmware. Loss of USB-side +5 V, MCU reset, PC1 default LOW, transistor-stage fault that removes drive, or physical E-STOP opening must result in relay de-energization and MAINBOARD isolation.
+- STM32 remains powered from USB after the relay opens and can continue reading INA226 VBUS, provided INA226 VCC/I2C remain on the always-on logic domain.
+
+This supersedes every earlier E-STOP diagram that routed PC1 through MOSFET-module CH4 to a bare Omron coil or treated CH4 as the relay switch. Do not copy those historical paths into wiring diagrams or PCB netlists.
+
+Still to verify before wiring/commissioning: exact transistor type and pinout, whether it switches the module's VCC feed or another defined relay-control node, gate/base resistor and default-off bias, voltage/current margin, relay-module header pin order and trigger behavior, 5 V USB current budget, NC E-STOP placement, and absence of unintended backfeed from the battery-powered actuator domain into USB/logic. The transistor topology is accepted at block level; its detailed schematic is not yet electrically verified.

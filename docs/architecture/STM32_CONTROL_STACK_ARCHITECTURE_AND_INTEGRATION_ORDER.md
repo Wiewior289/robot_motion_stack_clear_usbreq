@@ -1,0 +1,264 @@
+# STM32 control stack architecture and integration order
+
+Status: target architecture and implementation audit for branch `feature/stm32-test-platform-adapter-v1`.
+This document records the intended control decomposition and the repository state observed at commit
+`0702f5699359c916b2967f796bb40f423c195717`. It is an implementation plan, not a claim that the
+physical robot is commissioned.
+
+## 1. Target architecture
+
+```text
+ANDROID APP
+    |
+    | DRIVE_PRESET / PERIPHERAL_COMMAND
+    v
+USB CDC / CZAR V1
+    |
+    v
+ROBOT CONTROL DISPATCHER
+    |
+    +---- MOTION CONTROLLER
+    |         |
+    |         v
+    |    PLATFORM ADAPTER
+    |         |
+    |         +-- L298N
+    |         +-- ENCODERS
+    |         +-- PI SPEED CONTROL
+    |
+    +---- PERIPHERAL CONTROLLER
+    |         |
+    |         +-- MAIN BRUSH
+    |         +-- SIDE LEFT
+    |         +-- SIDE RIGHT
+    |         +-- VACUUM
+    |
+    +---- EVENT PROCEDURE ENGINE
+              |
+              +-- IMPACT RECOVERY
+              +-- TILT LATCH
+              +-- LIFT LATCH
+              +-- PLATFORM-SPECIFIC POLICY
+```
+
+The diagram is the target logical architecture. It does not imply that every actuator has a
+separate physical output today, or that event actions are already implemented.
+
+### Ownership rules
+
+- Android is an operator console and diagnostics client. It sends semantic requests and displays
+  STM32-reported state. It does not generate motor PWM or own safety decisions.
+- CZAR V1 remains the transport envelope. Its framing and existing wire contract are not changed
+  by this integration plan.
+- The Robot Control Dispatcher validates/routes application commands, owns bounded command
+  slots, command freshness and link-watchdog data. It does not directly drive pins.
+- RobotMotionController owns motion state, arming, command lease, stop arbitration and calls a
+  platform-independent `RobotMotionPlatformOps` interface.
+- The platform adapter owns chassis-specific kinematics, wheel targets, PWM/H-bridge sequencing,
+  encoder interpretation, wheel PI, measured motion feedback and physical stopped-state feedback.
+- RobotPeripheralController owns per-actuator command replay, lease expiry, interlock checks,
+  output readback and OFF-on-link-loss behavior. The hardware backend owns physical pin mapping.
+- Event Procedure Engine is STM32-local. It consumes validated event/context snapshots and invokes
+  bounded motion/peripheral actions through their existing controllers. It does not run in Android
+  callbacks and does not bypass either controller.
+
+## 2. Module completeness audit
+
+Legend:
+- **Implemented**: source module and tests/contracts exist.
+- **Partial / not integrated**: useful primitive exists, but the complete runtime path is missing.
+- **Not implemented**: no corresponding production module/path was found in the inspected tree.
+- **Not commissioned**: code may exist, but hardware mapping/measurements/acceptance are outstanding.
+
+| Layer | Repository evidence | Status | Missing work |
+|---|---|---|---|
+| Android USB/CZAR transport | Existing Android USB CDC Probe, CZAR V1 codec/transport | Implemented as diagnostic transport | Dedicated operator/control console is not present as a finished app; integrate command scheduling and state UI without merging the probe apps implicitly |
+| DRIVE_PRESET | C codec, dispatcher mapping, Java codec/golden vector | Implemented at protocol/dispatch level | End-to-end accepted command to active motion execution is not connected |
+| PERIPHERAL_COMMAND / STATUS | C codec, Java-side protocol definitions/tests, bench routing and response | Implemented at protocol/manager level | Confirm complete Android codec coverage and add the operator UI; physical channels remain unavailable in default bench backend |
+| Robot Control Dispatcher | Bounded STOP/P1 command slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Implemented as a module | Must be connected to the active RobotMotionController instance and real readiness/feedback |
+| RobotMotionController | State machine, explicit Arm/Disarm, Step, stop/fault logic, host tests | Implemented as a portable module; not integrated in firmware service path | Instantiate in firmware, supply real platform ops/config, call Step periodically, publish state and handle local arm permission |
+| Platform adapter interface | `RobotMotionPlatformOps` contract in controller header | Interface implemented | Concrete STM32F405 vacuum-platform adapter is missing |
+| L298N low-level driver | Signed duty, PWM binding, coast/brake, reversal refusal/coast requirement | Implemented as low-level driver | Adapter must sequence reversal only after measured quiet/deadtime; pin/timer/polarity commissioning remains |
+| PWM primitive | STM32 PWM output primitive and tests | Implemented | Final timer/channel/frequency/duty configuration must be verified against actual hardware |
+| Encoder capture | TIM5 CH1/CH2 input capture module; firmware init calls `RobotWheelEncoder_Init()` | Capture implementation exists and is started by firmware init | Convert pulse period/count into age-qualified wheel speed; integrate snapshot into adapter; verify electrical levels and real pulse waveform |
+| Differential kinematics + wheel PI | Portable wheel-target math and integer PI primitive with host tests | Implemented as math/control primitives | Not connected to encoder estimator or L298N; tune/commission gains and limits |
+| Physical motion feedback | No complete adapter feedback implementation | Not implemented | Validity/age, wheel speeds, body velocity, interlocks, faults and measured stopped state |
+| Peripheral controller | Per-channel leases, replay handling, interlocks, readback, service step | Implemented as generic manager | Replace unavailable bench callbacks with a commissioned hardware backend; preserve truthful output readback |
+| Independent side-brush outputs | Logical actuator IDs exist, but current bench backend disables every channel; hardware notes include shared side-brush output constraints | Not commissioned / capability mismatch | Do not expose left/right as independently controllable until separate physical outputs and feedback are confirmed |
+| Event detection | Existing IMU detector V1/V2 and diagnostic event/latch traces | Partial: detection only | Detection candidate must be correlated with motion/encoder/current/platform context and validated |
+| Event Procedure Engine | No production bounded procedure state machine found | Not implemented | Add priority arbitration, bounded phases, feedback completion, timeout, cancellation, terminal safe state and event records |
+| Platform-specific policy | Vacuum behavior draft and separate mower safety direction documented | Policy draft only | Convert approved policies into explicit tables/configuration and tests; do not reuse vacuum policy for mower blade |
+| Detailed telemetry to Android | Current MOTION_STATUS is limited; diagnostic contract describes additional data needs | Partial | Define additive telemetry schema/message and golden vectors; do not overload frozen V1 fields |
+
+## 3. Important integration facts and constraints
+
+### Motion path is not yet closed
+
+The firmware application currently initializes the motion bench and wheel encoder. The bench routes
+DRIVE_PRESET / MOTION_COMMAND to RobotControlDispatcher, but the inspected application service
+path does not instantiate RobotMotionController, call `Arm()` or `Step()`, or bind a concrete
+`RobotMotionPlatformOps`. Dispatcher readiness therefore remains disabled in the bench path.
+A protocol response or dispatcher ACCEPTED result must not be interpreted as physical execution.
+
+### Encoder capture is newer than some older notes
+
+The current firmware `RobotFirmwareApp_Init()` calls `RobotWheelEncoder_Init(&wheel_encoder, &htim5)`,
+which starts TIM5 CH1/CH2 input-capture interrupts. This is a capture primitive only. The inspected
+application does not yet turn its pulse period/count into a validated speed estimate or feed it to
+the differential-drive PI and platform feedback path. Documentation that says capture is not started
+should be updated to distinguish capture startup from estimator/controller integration.
+
+### Side-brush naming must match physical capability
+
+The target logical diagram names SIDE LEFT and SIDE RIGHT independently. The generic peripheral
+manager can represent separate actuator IDs, but the bench hardware callbacks currently report all
+four logical actuators unavailable. Existing hardware notes also describe a shared side-brush output
+in the current allocation. Until separate output channels, polarities and readback are verified,
+the firmware/UI must not claim independent left/right actuation. The logical interface can retain
+separate IDs for a future adapter, while the current hardware capability profile may expose them as
+one paired actuator or unavailable.
+
+### Protocol compatibility
+
+- Keep CZAR V1 framing unchanged.
+- Keep existing frozen ROBOT CONTROL LINK V1 message layouts and golden vectors unchanged.
+- DRIVE_PRESET remains a semantic motion request, not raw PWM.
+- PERIPHERAL_COMMAND remains a separate actuator request; do not overload motion fields.
+- Additional telemetry/event records require an additive message/schema and independent golden
+  vectors/codecs.
+- Distinguish CZAR frame sequence, application MESSAGE_ID and actuator/motion COMMAND_ID.
+- USB transfer completion, CZAR ACK, application acceptance and physical execution are four
+  different states.
+
+### Safety boundaries
+
+- Explicit local arming is required; a direction preset or heartbeat must never arm the platform.
+- STOP, link-watchdog expiry, command-lease expiry, fault and interlock loss are STM32-local.
+- Invalid or stale feedback must not be converted into a valid zero-speed/stopped indication.
+- A zero PWM command or zero setpoint is not proof that the chassis has physically stopped.
+- Event recovery must be preemptible by STOP, fault, lift/tilt latch and higher-priority events.
+- A procedure may resume the previous motion only if its policy permits it and the original motion
+  lease is still valid.
+- No motor/peripheral output is enabled merely because firmware compiles.
+
+## 4. Recommended integration order
+
+This order minimizes debugging ambiguity: establish safe hardware primitives first, close the
+motion loop second, then expose it to Android, and only then automate events.
+
+### Stage 0 — Freeze interfaces and capability profile
+
+1. Keep the architecture in this document as the target.
+2. Reconcile current hardware allocation against the schematic and the actual connector wiring.
+3. Declare each actuator as independent, paired/shared, or unavailable in the active platform
+   capability profile.
+4. Freeze command meanings, units, IDs, response semantics and current golden vectors.
+5. Keep the production path disabled until a platform adapter reports valid feedback and readiness.
+
+**Exit criteria:** approved pin/channel/polarity table and explicit capability map; no guessed
+independent side-brush support.
+
+### Stage 1 — Complete the STM32 platform adapter
+
+1. Implement a concrete adapter behind `RobotMotionPlatformOps`; keep HAL/pin details out of
+   RobotMotionController.
+2. Read encoder snapshots atomically and calculate pulse age, pulse frequency and wheel speed.
+3. Define stale/no-pulse handling and startup/standstill validity. A missing edge is not automatically
+   proof of zero speed.
+4. Convert body velocity to left/right wheel targets using the existing differential kinematics.
+5. Feed measured wheel speeds into the existing PI primitive.
+6. Apply signed duty through the L298N driver.
+7. Implement non-blocking coast/deadtime/quiet-feedback sequencing before direction reversal.
+8. Return coherent platform feedback: valid, ready, interlocks, fault flags, measured body velocity
+   and physically validated stopped state.
+
+**Exit criteria:** host tests for adapter state transitions plus bench tests with motor power isolated;
+then wheel-lifted single-wheel commissioning with current-limited power and accessible hard cutoff.
+
+### Stage 2 — Integrate RobotMotionController into firmware
+
+1. Instantiate controller and adapter in firmware-owned static storage.
+2. Initialize the adapter in a safe, non-energized state.
+3. Supply bounded, measured configuration values; leave uncommissioned parameters disabled.
+4. Implement the explicit local ARM/DISARM permission path.
+5. Call `RobotMotionController_Step()` from the deterministic firmware service schedule at a measured
+   cadence.
+6. Connect dispatcher readiness/status to controller state.
+7. Verify STOP priority, command lease, heartbeat watchdog, disarm, fault and stop-timeout behavior.
+8. Keep outputs disabled if feedback, interlocks or adapter readiness are invalid.
+
+**Exit criteria:** command-to-controller-to-adapter path works with wheels lifted; STOP and watchdog
+produce measured local stop; no implicit arming/restart.
+
+### Stage 3 — Commission peripheral hardware backend
+
+1. Implement hardware callbacks for each verified output: availability, interlocks, set, readback.
+2. Preserve generic per-channel leases and duplicate-command behavior.
+3. Configure active polarity, PWM support/frequency/range and current limits from measured hardware.
+4. Keep unsupported channels unavailable. Do not fake readback.
+5. Verify each channel independently before combined operation.
+
+**Exit criteria:** each exposed channel has verified OFF/ON/PWM behavior as supported, truthful
+readback, lease expiry and local OFF behavior on link/interlock loss.
+
+### Stage 4 — Build the Android operator console
+
+1. Reuse the existing CZAR V1 USB transport owner and transport-independent protocol modules.
+2. Add DRIVE_PRESET controls and separate peripheral controls.
+3. Use a single TX scheduler/owner; UI callbacks do not write USB directly.
+4. Implement held-button lease refresh with new command IDs and STOP on release.
+5. Show transport completion, application acceptance and physical execution separately.
+6. Display motion state, active command, actuator requested/applied state, feedback validity/age,
+   faults, watchdog and lease.
+7. Do not display independent side-brush controls unless the active platform capability profile
+   reports them independently available.
+
+**Exit criteria:** USB reconnect/session handling, STOP priority, stale/duplicate rejection and all
+status transitions tested without motor power; then controlled physical tests.
+
+### Stage 5 — Implement the local Event Procedure Engine
+
+1. Define a common event record and a coherent timestamped context snapshot.
+2. Separate candidate detection from event confirmation/classification.
+3. Correlate IMU with motion state, wheel feedback, current and platform interlocks.
+4. Implement deterministic priority/preemption and cancellation.
+5. Execute procedures as bounded non-blocking state machines; never use blocking delays.
+6. Require feedback-based completion, per-phase timeout, bounded retries and a known safe terminal
+   state.
+7. Record completion, failure, timeout and cancellation with event/action IDs.
+8. Add vacuum and mower policy tables separately. Mower blade restart requires its own explicit
+   re-arm policy.
+
+**Exit criteria:** deterministic host tests for every transition and preemption case; hardware tests
+with constrained movement; no event procedure can bypass STOP, interlocks or fault latches.
+
+### Stage 6 — Add telemetry and event history to Android
+
+1. Define additive telemetry/event messages without changing frozen V1 layouts.
+2. Add C and Java codecs plus shared literal golden vectors.
+3. Preserve STM32 monotonic time and Android time as separate clock domains.
+4. Expose data validity and age, not just numeric values.
+5. Keep event history bounded on STM32 and export/session logging on Android.
+
+**Exit criteria:** loss, stale-data, overflow and reconnect behavior visible and tested; UI never
+conflates requested state with measured/applied state.
+
+## 5. Immediate next implementation slice
+
+The next code slice should be **Stage 1: the concrete STM32F405 platform adapter**, preceded by
+the Stage 0 hardware capability/pin map confirmation. Do not start by enabling dispatcher readiness
+or by changing CubeMX pin assignments.
+
+The adapter is the missing bridge between already-existing portable motion logic and actual
+hardware. Once its feedback contract is real, controller integration becomes a bounded, testable
+change. The event engine should wait until motion and peripheral feedback are trustworthy.
+
+## 6. Scope protection
+
+This plan does not authorize:
+- changing `main.c`, the CubeMX `.ioc`, timer allocation or GPIO mapping without explicit review;
+- changing CZAR V1 or frozen ROBOT CONTROL LINK V1 layouts;
+- enabling uncommissioned motor or peripheral outputs;
+- treating the current bench detector as an autonomous recovery engine;
+- claiming left/right side-brush independence without separate physical channels;
+- changing existing L298N coast/brake/reversal semantics as an incidental refactor.

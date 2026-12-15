@@ -65,7 +65,7 @@ Required controls:
 - STOP, visually distinct and always available while a session is active;
 - adjustable bounded linear and angular setpoints;
 - selectable command validity within STM32-configured limits;
-- ON/OFF requests for main brush, the shared side-brush pair (L+P), and vacuum;
+- ON/OFF requests for main brush, the shared side-brush pair (one GPIO), and vacuum;
 - vacuum PWM request with bounded soft-start if the hardware adapter reports support;
 - explicit display of command result, active command ID and current STM32 motion state.
 
@@ -104,10 +104,10 @@ Detailed telemetry requires a separately specified additive message type or a ne
 
 Display the physical actuators separately:
 - main brush (MOSFET CH1);
-- side-brush pair L+P as one shared actuator (MOSFET CH2);
+- side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
 - vacuum (MOSFET CH3).
 
-Do not show left/right side-brush states as independently controllable. They share one output and one requested/applied state. CH4 is spare and is not exposed as an actuator control. Show current measurement validity/value only where a sensor exists; main-brush current is assigned to INA226 #1. Do not synthesize per-motor current values for the side-brush pair or vacuum.
+Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is spare and is not exposed as an actuator control. Show current measurement validity/value only where a sensor exists; main-brush current is assigned to INA226 #1. Do not synthesize per-motor current values for the side-brush pair or vacuum.
 
 A requested state and an actual output state are different values. The UI must not assume a relay/MOSFET changed state merely because the request was accepted.
 

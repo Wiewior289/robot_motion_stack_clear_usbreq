@@ -1,6 +1,6 @@
 # Robot test platform hardware contract
 
-Status: hardware design / commissioning contract. Pin assignment and electrical schematic are intentionally not frozen.
+Status: hardware allocation contract. The STM32 GPIO allocation and peripheral channel assignment described below are confirmed for the current test platform; electrical commissioning values remain subject to measurement.
 
 This document defines the first physical test platform used to commission the modular motion stack. It does not describe the later mower drivetrain or authorize motor outputs in the current firmware.
 

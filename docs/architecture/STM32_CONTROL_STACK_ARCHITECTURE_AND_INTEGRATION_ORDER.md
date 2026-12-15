@@ -85,7 +85,7 @@ Legend:
 | Differential kinematics + wheel PI | Portable wheel-target math and integer PI primitive with host tests | Implemented as math/control primitives | Not connected to encoder estimator or L298N; tune/commission gains and limits |
 | Physical motion feedback | No complete adapter feedback implementation | Not implemented | Validity/age, wheel speeds, body velocity, interlocks, faults and measured stopped state |
 | Peripheral controller | Per-channel leases, replay handling, interlocks, readback, service step | Implemented as generic manager | Replace unavailable bench callbacks with a commissioned hardware backend; preserve truthful output readback |
-| Independent side-brush outputs | Logical actuator IDs exist, but current bench backend disables every channel; hardware notes include shared side-brush output constraints | Not commissioned / capability mismatch | Do not expose left/right as independently controllable until separate physical outputs and feedback are confirmed |
+| Side-brush pair | Hardware contract confirms both side-brush motors in parallel on MOSFET CH2, controlled by PC0 (SIDE_BRUSHES_EN) | <strong>GPIO allocation confirmed</strong>; one logical actuator | Keep one shared command/state for the pair; no independent left/right controls or IDs |
 | Event detection | Existing IMU detector V1/V2 and diagnostic event/latch traces | Partial: detection only | Detection candidate must be correlated with motion/encoder/current/platform context and validated |
 | Event Procedure Engine | No production bounded procedure state machine found | Not implemented | Add priority arbitration, bounded phases, feedback completion, timeout, cancellation, terminal safe state and event records |
 | Platform-specific policy | Vacuum behavior draft and separate mower safety direction documented | Policy draft only | Convert approved policies into explicit tables/configuration and tests; do not reuse vacuum policy for mower blade |
@@ -109,15 +109,13 @@ application does not yet turn its pulse period/count into a validated speed esti
 the differential-drive PI and platform feedback path. Documentation that says capture is not started
 should be updated to distinguish capture startup from estimator/controller integration.
 
-### Side-brush naming must match physical capability
+### Side-brush pair is one actuator
 
-The target logical diagram names SIDE LEFT and SIDE RIGHT independently. The generic peripheral
-manager can represent separate actuator IDs, but the bench hardware callbacks currently report all
-four logical actuators unavailable. Existing hardware notes also describe a shared side-brush output
-in the current allocation. Until separate output channels, polarities and readback are verified,
-the firmware/UI must not claim independent left/right actuation. The logical interface can retain
-separate IDs for a future adapter, while the current hardware capability profile may expose them as
-one paired actuator or unavailable.
+Both side-brush motors are connected in parallel to MOSFET channel CH2 and are controlled together
+by STM32 GPIO PC0 (SIDE_BRUSHES_EN). This allocation is confirmed in the hardware contract and
+CubeMX pin report. The software model must expose exactly one side-brush-pair actuator, one command
+identity and one requested/applied state. Separate left/right IDs, controls, status fields or telemetry
+are not part of this platform.
 
 ### Protocol compatibility
 
@@ -156,8 +154,7 @@ motion loop second, then expose it to Android, and only then automate events.
 4. Freeze command meanings, units, IDs, response semantics and current golden vectors.
 5. Keep the production path disabled until a platform adapter reports valid feedback and readiness.
 
-**Exit criteria:** approved pin/channel/polarity table and explicit capability map; no guessed
-independent side-brush support.
+**Exit criteria:** GPIO/channel allocation is already confirmed by the hardware contract. Record only remaining commissioning values (active polarity, PWM behavior, current limits and measured electrical behavior); represent the side-brush pair as one actuator.
 
 ### Stage 1 — Complete the STM32 platform adapter
 
@@ -261,5 +258,5 @@ This plan does not authorize:
 - changing CZAR V1 or frozen ROBOT CONTROL LINK V1 layouts;
 - enabling uncommissioned motor or peripheral outputs;
 - treating the current bench detector as an autonomous recovery engine;
-- claiming left/right side-brush independence without separate physical channels;
+- introducing separate left/right side-brush commands or states;
 - changing existing L298N coast/brake/reversal semantics as an incidental refactor.

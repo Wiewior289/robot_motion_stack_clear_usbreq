@@ -68,8 +68,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
 }
 
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-    RobotStm32VacuumPlatformAdapter *adapter,
-    uint32_t now_us)
+    RobotStm32VacuumPlatformAdapter *adapter)
 {
     RobotWheelEncoderSnapshot snapshot;
     RobotStm32VacuumPlatformFeedback next_feedback;
@@ -88,7 +87,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         return 0U;
     }
 
-    next_feedback.sampled_at_us = now_us;
+    next_feedback.sampled_at_us = snapshot.snapshot_timestamp_us;
     next_feedback.snapshot_valid = 1U;
 
     for (wheel = 0U; wheel < 2U; ++wheel)
@@ -112,7 +111,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         if (RobotWheelSpeedEstimator_Estimate(
                 &adapter->config.wheel[wheel],
                 &input,
-                now_us,
+                snapshot.snapshot_timestamp_us,
                 stable_direction,
                 &next_feedback.wheel[wheel]) == 0U)
         {

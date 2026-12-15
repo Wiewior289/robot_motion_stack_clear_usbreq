@@ -439,3 +439,34 @@ A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay
 ### Current implementation boundary
 
 These are accepted design decisions and hardware observations, not implemented firmware behavior. No INA226 VBUS acquisition path, lift/impact event state machine, visual odometry pipeline or multi-frame vision confirmation is claimed as integrated or commissioned. The photographed relay board has not been electrically characterized or approved for battery isolation.
+## 16. Documentation reconciliation: relay module, INA226 VBUS and staged vision (2026-12-15)
+
+### Decisions recorded
+
+- Use the complete photographed single-channel Songle SRD-05VDC-SL-C relay module as the selected relay hardware; do not extract the relay from the Omron assembly. The board's input pinout, active level, supply and contact terminal mapping still require electrical verification.
+- Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the relay contact. Both INA226 VCC/I2C supplies remain on the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback.
+- Lift/tip is a latched event requiring explicit local re-arm. Strong impact remains a separate event and requires a signed XYZ/gyro time window and physical sign validation.
+- Vision-derived anomalies require persistence across multiple frames. After loss of visual reference, reacquire a reference and require consistent observations before confirmation. Numeric frame counts, thresholds and time windows remain open.
+- YOLO object detection is distinct from visual odometry. Visual odometry is deferred until the Exynos 9810 PCB/camera have final mounting geometry; base hardware and local feedback take priority. STM32 remains the final stop/latch authority.
+
+### Files changed in this documentation batch
+
+- README.md
+- docs/PROJECT_STATE_AND_HANDOFF.md
+- docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md
+- docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md
+- docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md
+- docs/architecture/ROBOT_TEST_CONSOLE_AND_EVENT_CONTRACT.md
+- docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md
+
+No firmware source, CubeMX configuration, protocol bytes, codec, golden vector or GPIO allocation was changed. Historical Omron/bare-coil descriptions are superseded for the selected relay inventory; do not use them as wiring instructions for the relay module.
+
+### Verification and limitations
+
+- Confirmed the work branch exists and is 25 commits ahead / 0 behind the audited base before this documentation batch. The base commit was 220f81891b91f88252796066bb76efab9877acd5.
+- Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
+- Re-read the updated files after the first write batch and reconciled the old Omron/bare-coil statements in the README and canonical hardware/local-autonomy documents.
+- No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
+- Remaining immediate wiring decision: whether the STM32 PC1 signal drives the relay module's IN input directly, or whether the existing MOSFET CH4 remains in the relay module's supply/control path. Do not wire from the old PC1 -> CH4 -> bare coil diagram until this is resolved.
+
+The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.

@@ -470,3 +470,21 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 - Remaining immediate wiring decision: whether the STM32 PC1 signal drives the relay module's IN input directly, or whether the existing MOSFET CH4 remains in the relay module's supply/control path. Do not wire from the old PC1 -> CH4 -> bare coil diagram until this is resolved.
 
 The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.
+## 17. Corrected E-STOP relay-control topology (2026-12-15)
+
+The user confirmed the actuator MOSFET module is powered directly from the 4S1P pack. Consequently its CH4 cannot serve as an independent relay-control supply and is removed from the E-STOP path.
+
+Accepted block-level topology:
+
+1. 4S1P powers the actuator MOSFET module and actuator power domain.
+2. STM32 USB-side +5 V supplies the relay-control domain independently of the 4S1P-powered actuator module.
+3. STM32 PC1 (ESTOP_RELAY_EN, 3.3 V) controls a dedicated external transistor stage.
+4. The transistor stage switches the +5 V relay-control feed to the Songle relay module/control circuit. The relay module retains its onboard coil driver.
+5. A physical NC E-STOP contact interrupts relay energization independently of firmware.
+6. The relay NO power contact disconnects the battery feed to MAINBOARD. STM32 remains USB-powered and can continue observing post-relay INA226 VBUS.
+
+This supersedes the previous PC1 -> MOSFET CH4 -> bare Omron coil path and all descriptions assigning CH4 to E-STOP. PC1 remains named ESTOP_RELAY_EN; the firmware default-LOW behavior remains appropriate at the logical level. No firmware, GPIO allocation or CubeMX file was changed in this documentation update.
+
+Detailed schematic items remain open: transistor type/pinout and polarity; exact switched node on the relay module; base/gate resistor and default-off bias; relay module header pin order and trigger behavior; USB 5 V current budget; NC E-STOP contact placement; and proof of no backfeed between the battery actuator domain and USB/logic domain. The block-level decision is accepted, but these electrical details are not yet verified.
+
+Documentation files updated for this correction: README.md, docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md, docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md, and docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md. No build or physical test was performed.

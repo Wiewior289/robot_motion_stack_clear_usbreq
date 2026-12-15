@@ -311,6 +311,8 @@ Nie oznacza automatycznie, że:
 
 Rzeczywisty stan wykonania jest raportowany w MOTION_STATE.
 
+Pole FAULT_FLAGS korzysta ze wspólnego rejestru `ROBOT_FAULT_FLAGS_V1.md`; nie przypisuj bitom znaczeń spoza tego dokumentu.
+
 IN_REPLY_TO_MESSAGE_ID wskazuje aplikacyjny MESSAGE_ID komunikatu, na który odpowiada STM32.
 
 COMMAND_ID = 0 oraz COMMAND_RESULT = NONE oznaczają zwykły raport stanu, np. odpowiedź na HEARTBEAT.

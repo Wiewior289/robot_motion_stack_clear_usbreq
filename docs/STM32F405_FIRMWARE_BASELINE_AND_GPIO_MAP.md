@@ -235,3 +235,10 @@ E-STOP path: PC1 -> MOSFET CH4 -> relay coil; relay NO contact in series with ba
 The available Omron relay is reported as 5 V AC/DC coil, 250 V AC / 10 A contacts. Exact part number and DC rating are unknown. Do not infer DC interruption capability from the AC marking.
 
 This accepted map is a production logical allocation decision, not a claim that assembled wiring, relay DC interruption, contact feedback or motor outputs have been physically commissioned.
+## 12. Relay module and post-relay voltage feedback update (2026-12-15)
+
+The earlier description of an unidentified Omron relay and the bare-coil path PC1 -> MOSFET CH4 -> coil is superseded as the current hardware inventory. The photographed candidate is a complete single-channel relay-driver module fitted with a Songle SRD-05VDC-SL-C relay. Visible markings include 10 A at 30 VDC and 10 A at 28 VDC. The module has a 3-pin control header and onboard driver circuitry. Its control pin order, trigger polarity, supply requirements, contact terminal order and actual topology have not been verified. Do not wire it by assuming the old bare-coil topology or a generic board pinout.
+
+The intended INA226 measurement topology is both VBUS inputs connected to the common MAINBOARD bus downstream of the relay NO contact, while both INA226 VCC/I2C logic supplies remain on the always-on STM32/USB-side rail. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. VBUS wiring, common-node continuity, VCC independence, capacitor discharge and backfeed paths remain to be verified. No bus thresholds or fault delays are defined.
+
+These are documentation-level hardware observations and design intent only. No relay module, INA226 VBUS, E-STOP chain or battery-isolation test is claimed. The printed DC relay ratings do not by themselves establish suitability for the actual inductive battery load; verify load category, inrush/stall current, suppression and module thermal limits.

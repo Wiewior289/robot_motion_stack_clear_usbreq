@@ -10,6 +10,7 @@
 | Right bridge ENB PWM | PA7 / TIM3_CH2 |
 
 This matches the current `STM32F405_USB_CDC.ioc` and generated GPIO labels.
+The adapter uses the existing map; it does not change CubeMX pin assignments.
 
 ## Driver contract
 
@@ -20,12 +21,25 @@ start PWM. `RobotL298nDrive_StartZero()` is the explicit start operation.
 `RobotL298nDrive_SetWheel()` accepts signed permille in [-1000, 1000].
 Positive and negative polarity are configurable independently because motor
 lead orientation is a mechanical wiring fact, not inferable from GPIO names.
-The driver first writes zero duty, then changes the bridge inputs, then applies
-the requested magnitude. A zero command selects coast (both inputs low).
 
-`RobotL298nDrive_Brake()` selects both bridge inputs high after setting PWM to
-zero. This is the L298N electrical brake state. It is not the same as coast.
-`RobotL298nDrive_Stop()` coasts both wheels.
+A zero command selects coast. A nonzero sign change is completed in one call:
+
+1. Set the selected EN PWM duty to zero (bridge disabled).
+2. Change the corresponding IN pair to the requested polarity.
+3. Restore the requested PWM duty before returning.
+
+There is no encoder-stop wait, no persistent EN-low state, and no requirement
+for the caller to submit the same command a second time. This is a brief
+electrical commutation interval, not a claim that the wheel has physically
+stopped. The chassis gearbox provides its own mechanical deceleration.
+
+`RobotL298nDrive_Coast()` sets PWM to zero and both direction inputs low.
+`RobotL298nDrive_Brake()` changes both direction inputs to HIGH without first
+disabling EN, retaining the current PWM duty. This selects the L298N equal-input
+brake state while EN is active. If the previous duty is already zero, the
+function only selects the brake input state and cannot create braking torque
+from a disabled bridge. Use this operation deliberately; it is not the normal
+direction-reversal path.
 
 ## Boundaries and safety
 
@@ -33,12 +47,11 @@ zero. This is the L298N electrical brake state. It is not the same as coast.
 - It does not arm the motion controller or map IMU events to motor commands.
 - The PWM primitive owns each complete timer instance. TIM1 and TIM3 are
   separate instances, satisfying that constraint.
-- The zero-duty direction transition is ordered in software, but it is not a
-  hardware dead-time guarantee or a safety-rated motor disconnect.
+- The software transition is ordered, but is not a hardware dead-time guarantee
+  or a safety-rated motor disconnect.
 - L298N current, thermal, supply and motor-stall limits are not measured here.
-- Wheel encoders PA0/TIM5_CH1 and PA1/TIM5_CH2 are not integrated in this
-  change. Their current single-channel capture configuration measures pulse
-  timing, not quadrature direction.
+- Wheel encoders PA0/TIM5_CH1 and PA1/TIM5_CH2 are not used to block reversal.
+  They remain available for wheel-speed feedback and distance control.
 
 ## Verification still required
 

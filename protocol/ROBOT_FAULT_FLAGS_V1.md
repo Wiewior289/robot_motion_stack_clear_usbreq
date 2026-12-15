@@ -18,7 +18,7 @@ A set bit means the corresponding fault is present in the reported aggregate fau
 | 30 | 0x40000000 | STOP_REQUEST_FAILED | Motion Controller | Platform `request_stop()` returned a non-OK result |
 | 29 | 0x20000000 | APPLY_BODY_VELOCITY_FAILED | Motion Controller | Platform `apply_body_velocity()` returned a non-OK result |
 | 28 | 0x10000000 | FEEDBACK_READ_FAILED | Motion Controller | Platform feedback could not be read or was reported invalid while armed |
-| 27 | 0x08000000 | Reserved | — | Must be zero |
+| 27 | 0x08000000 | STOP_COMPLETION_TIMEOUT | Motion Controller | Platform did not report the commissioned stopped condition before the configured stop timeout |
 | 26 | 0x04000000 | INVALID_INTERNAL_COMMAND | Motion Controller | A dequeued internal command/preset could not be resolved to a valid body-velocity target |
 | 25..24 | 0x03000000 | Reserved | — | Must be zero |
 | 23..0 | 0x00FFFFFF | PLATFORM_FAULTS | Platform adapter | Adapter-defined local hardware/feedback faults; each platform contract must allocate these bits before use |

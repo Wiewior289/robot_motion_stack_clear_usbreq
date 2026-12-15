@@ -256,3 +256,18 @@ This plan does not authorize:
 - treating the current bench detector as an autonomous recovery engine;
 
 - changing existing L298N coast/brake/reversal semantics as an incidental refactor.
+
+### Stage 1 implementation note — wheel-speed estimator slice
+
+The first isolated Stage 1 slice now exists as
+`robot_wheel_speed_estimator.h/.c`. It is HAL-independent and host-testable. It consumes one
+wheel's projected encoder snapshot, applies the configured pulse-age limit, reuses the existing
+pulse-period conversion math, and separates no-edge, no-period, valid, stale and direction-unknown
+states. The host test is
+`docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c`.
+
+This closes only the pure estimation primitive. The adapter still must construct the per-wheel
+input from an atomic encoder snapshot, supply commissioned scaling/freshness values, track
+H-bridge direction validity across the measured pulse interval, and integrate the estimator with
+the PI/L298N sequence. It must not infer physical stopped state from no-edge/stale feedback.
+

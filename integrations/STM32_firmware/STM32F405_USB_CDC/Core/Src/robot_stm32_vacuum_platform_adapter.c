@@ -412,7 +412,6 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
             (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
             ROBOT_L298N_WHEEL_LEFT : ROBOT_L298N_WHEEL_RIGHT;
         RobotL298nStatus status;
-        uint32_t now_us;
 
         if ((adapter->control.control_valid != 0U) &&
             ((now_us - adapter->control.updated_at_us) <=

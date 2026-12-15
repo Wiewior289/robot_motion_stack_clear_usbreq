@@ -214,3 +214,43 @@ No physical relay, contact, motor or INA226 address test is claimed by this docu
 The available Omron relay is reported as a 5 V AC/DC coil, 250 V AC / 10 A contact device. Exact part number and DC switching rating are not recorded. Do not infer a 10 A DC rating from the AC marking. Verify the manufacturer's DC rating at the actual battery voltage and measured inrush/stall current before commissioning.
 
 The active firmware relay module still only initializes PC1 LOW and exposes a guarded permit-request API. It is not yet connected to local ARM, complete interlock evaluation, STOP/fault/watchdog handling, CH4 output control or relay-contact feedback. No physical E-STOP test is claimed.
+## 13. Post-relay bus-voltage feedback and relay module update (2026-12-15)
+
+The intended INA226 wiring is distinct from mechanical relay-contact feedback:
+
+- Both INA226 VBUS inputs are intended to connect to the common MAINBOARD supply rail downstream of the relay NO contact.
+- Both INA226 VCC pins and I2C logic remain powered from the always-on STM32/USB-side supply, independent of the switched MAINBOARD rail.
+- INA226 VBUS measures the downstream bus relative to GND. VCC powers the monitor; it is not the measured MAINBOARD rail.
+- 0x41 remains assigned to main-brush current and 0x44 to vacuum current. Their VBUS measurements can additionally observe the shared post-relay bus if the physical VBUS wiring is common as intended.
+
+This is named post-relay bus-voltage feedback. It is not an auxiliary contact and does not directly prove mechanical contact position. A candidate policy, not yet commissioned, is:
+
+| Relay request / measured bus | Candidate interpretation |
+|---|---|
+| Permit ON; valid VBUS rises above a validated threshold after settling | POWER_PRESENT |
+| Permit OFF; valid VBUS falls below a validated threshold after the measured discharge interval | POWER_ISOLATED |
+| Permit OFF; valid VBUS remains above threshold beyond the validated maximum decay interval | POWER_ISOLATION_FAULT candidate |
+| VBUS sample invalid, stale or unavailable | POWER_STATE_UNKNOWN |
+
+Do not implement these states with guessed thresholds or delays. Measure MAINBOARD capacitance/discharge, account for backfeed and alternate supplies, validate sensor age and VCC independence, and define hysteresis. If the monitor loses VCC, its reading is unavailable, not proof of 0 V. Independent branch protection and the physical NC E-STOP coil interruption remain required.
+
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. The visible case marking includes 10 A at 30 VDC and 10 A at 28 VDC. The module includes its own driver circuitry and 3-pin control header; it is not a bare relay coil. Trigger polarity, pin order, input voltage, isolation and actual board topology must be verified before wiring. The previous Omron-coil assumption and PC1 -> MOSFET CH4 -> bare coil path must not be copied to this board without a deliberate topology decision. The physical NC E-STOP must still interrupt the relay's energization path independently of MCU software. The printed DC rating does not establish suitability for the actual inductive battery load; verify the manufacturer's rating, inrush/stall current, suppression and board thermal behavior.
+
+## 14. Event confirmation and visual-motion anomaly policy (2026-12-15)
+
+Event detection is split into candidate generation, temporal confirmation, classification, latch/re-arm and procedure execution. A single observation is not automatically a confirmed safety event.
+
+### Lift and impact
+
+- Lift/tip is a latched safety event, particularly for a mower with a blade. Accelerometer data can expose transient specific-force/orientation changes, but a stationary robot held at a new height does not produce a direct height measurement. Use a time window and validated mounting transform; after confirmation, retain the latch until explicit local re-arm. The platform-specific response must disable the blade and define traction behavior.
+- Strong impact is a distinct event class. Preserve signed XYZ acceleration and gyro data over a bounded window, including peak and duration. Do not map the signed accelerometer vector directly to the direction of the external impact until controlled physical pushes validate that interpretation.
+
+### YOLO, visual tracking and visual odometry
+
+YOLO object detection and visual odometry are not synonyms. YOLO produces object/class/box observations. Visual odometry is a separate motion-estimation pipeline that tracks scene features or equivalent visual references across frames and estimates camera/robot motion.
+
+The agreed confirmation principle for a vision-derived motion anomaly is temporal persistence across multiple frames. If the tracking reference is lost, the pipeline must acquire a new reference and require consistent subsequent observations before confirming an anomaly. Frame count, N-of-M rule, time window, confidence threshold and reference-reacquisition criteria remain deliberately unspecified until the final camera/Exynos 9810 PCB mounting angle is fixed and data is measured.
+
+Visual odometry is deferred behind the base hardware and local motion-control work. Once implemented, compare only age-qualified visual estimates with timestamped Android command history and available wheel/IMU motion feedback. A 360-degree yaw estimate or other command/observation contradiction is a candidate supervisory anomaly, not a direct motor command. Preserve command ID, frame/track/reference identity, sample sequence, capture timestamp and local receive timestamp; do not subtract unsynchronized Android and STM32 clocks. Lost/stale reference or a stale frame cannot confirm the anomaly. STM32 owns the final stop, latch and recovery decision.
+
+No new vision payload fields or numeric event IDs are defined by this architecture addendum. Additive protocol changes require the versioned control-link contract and golden vectors before implementation.

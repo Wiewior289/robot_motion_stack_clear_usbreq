@@ -20,8 +20,14 @@ start PWM. `RobotL298nDrive_StartZero()` is the explicit start operation.
 `RobotL298nDrive_SetWheel()` accepts signed permille in [-1000, 1000].
 Positive and negative polarity are configurable independently because motor
 lead orientation is a mechanical wiring fact, not inferable from GPIO names.
-The driver first writes zero duty, then changes the bridge inputs, then applies
-the requested magnitude. A zero command selects coast (both inputs low).
+The current implementation of `SetWheel()` still contains an internal direction-GPIO
+write when applying a nonzero command. The adapter also calls
+`RobotL298nDrive_PrepareDirection()` and records its direction epoch before
+`SetWheel()`, but the driver does not yet retain/enforce a prepared-direction token.
+Therefore the required ordering (prepare direction -> confirm epoch -> capture fresh
+atomic encoder baseline -> apply nonzero duty) is not yet guaranteed by the driver
+contract. This is an implementation gap to close before startup acquisition is wired.
+A zero command selects coast (both inputs low).
 
 `RobotL298nDrive_Brake()` remains a low-level electrical capability but is not used by the vacuum-platform adapter. The platform's normal stop/reversal policy is COAST: PWM zero and both bridge inputs low. `RobotL298nDrive_Stop()` coasts both wheels.
 
@@ -44,3 +50,24 @@ Run the STM32F405 CubeIDE target build, then bench-test with wheels lifted.
 Verify each motor's physical forward polarity with a low duty command, set the
 per-wheel inversion flags accordingly, and check coast/brake behavior. No
 hardware test or target build is claimed by this source change.
+
+
+## Direction-preparation integration gap (2026-12-15)
+
+The intended startup contract requires the driver to make direction preparation an
+explicit, enforceable phase. The target behavior is:
+
+1. PWM duty is zero.
+2. `PrepareDirection(wheel, sign)` sets the bridge polarity and records that polarity
+   as prepared.
+3. The adapter confirms the direction epoch and captures a fresh atomic encoder
+   pulse-count baseline.
+4. A nonzero `SetWheel()` is accepted only when its sign matches the prepared
+   direction. `SetWheel()` must not independently rewrite direction GPIOs.
+5. COAST/STOP clear the prepared direction.
+
+The current source does not yet implement all of these conditions: the driver structure
+has no prepared-direction field, and `SetWheel()` can still write direction pins. This
+is a known source/contract integration gap, not a verified property. Add driver-level
+host tests for zero-duty-before-direction, rejection without preparation, rejection of
+a mismatched sign, and successful matching-sign application before integrating startup.

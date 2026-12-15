@@ -1,5 +1,6 @@
 #include "robot_stm32_vacuum_platform_adapter.h"
 
+#include <limits.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -34,7 +35,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
     (void)memset(adapter, 0, sizeof(*adapter));
 
     if ((encoder == NULL) || (config == NULL) ||
-        (encoder->initialized == 0U) || (encoder->capture_active == 0U))
+        (encoder->initialized == 0U) || (encoder->capture_active == 0U) ||
+        (config->differential_drive.max_update_interval_us == 0U) ||
+        (config->differential_drive.max_update_interval_us >
+         (uint32_t)INT32_MAX))
         return 0U;
 
     (void)memset(&validation_input, 0, sizeof(validation_input));

@@ -12,6 +12,7 @@ typedef struct { uint32_t apply_count; } FakePlatform;
 typedef struct {
     RobotMotionBench *bench;
     uint32_t now_us, accepted, rejected;
+    uint8_t last_status;
 } CallbackContext;
 
 static RobotMotionPlatformResult fake_read(void *context, RobotMotionPlatformFeedback *out)
@@ -35,6 +36,7 @@ static const RobotMotionPlatformOps fake_ops = { fake_read, fake_apply, fake_sto
 static void on_czar_frame(void *context, const CzarRequest *request)
 {
     CallbackContext *cb = (CallbackContext *)context;
+    cb->last_status = request->status;
     if (RobotMotionBench_Accept(cb->bench, request, cb->now_us) != 0U) cb->accepted++;
     else cb->rejected++;
 }
@@ -78,7 +80,7 @@ static void test_czar_to_controller_fail_closed(void)
     assert(bench.control_dispatcher.motion_controller_ready==0U);
 
     app_len=make_command(app); frame_len=make_frame(frame,app,(uint16_t)app_len);
-    CzarParser_Init(&parser); cb.bench=&bench; cb.now_us=now; cb.accepted=0U; cb.rejected=0U;
+    CzarParser_Init(&parser); cb.bench=&bench; cb.now_us=now; cb.accepted=0U; cb.rejected=0U; cb.last_status=0xFFU;
     CzarParser_Feed(&parser,frame,frame_len,on_czar_frame,&cb);
     assert(parser.dispatched_frame_count==1U && cb.accepted==1U && cb.rejected==0U);
     assert(bench.occupied!=0U);
@@ -96,7 +98,7 @@ static void test_czar_to_controller_fail_closed(void)
     assert(RobotMotionController_GetState(&controller)==ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
     assert(bench.control_dispatcher.motion_controller_ready==0U);
 }
-static void test_bad_crc_never_reaches_bench(void)
+static void test_bad_crc_is_returned_as_transport_error_without_application_dispatch(void)
 {
     CzarParser parser; RobotMotionBench bench; CallbackContext cb;
     uint8_t app[ROBOT_MOTION_MAX_MESSAGE_SIZE];
@@ -107,12 +109,22 @@ static void test_bad_crc_never_reaches_bench(void)
     cb.bench=&bench; cb.now_us=3000U; cb.accepted=0U; cb.rejected=0U;
     CzarParser_Feed(&parser,frame,total,on_czar_frame,&cb);
     assert(parser.crc_error_count==1U && parser.dispatched_frame_count==1U);
-    assert(cb.accepted==0U && bench.accepted_requests==0U && bench.occupied==0U);
+    /* CRC_ERROR is a valid transport-level error transaction: it must reach
+     * the bench so firmware can return a CZAR CRC_ERROR response. */
+    assert(cb.accepted==1U && cb.rejected==0U);
+    assert(cb.last_status==CZAR_STATUS_CRC_ERROR);
+    assert(bench.accepted_requests==1U && bench.occupied!=0U);
+    assert(bench.request.status==CZAR_STATUS_CRC_ERROR);
+    assert(bench.request.payload==NULL && bench.request.payload_len==0U);
+    assert(RobotMotionBench_ProcessWithTrace(&bench,fake_clock,NULL,&now,NULL,NULL)==1U);
+    assert(RobotMotionBench_IsProcessed(&bench)!=0U);
+    assert(bench.response_payload_len==0U);
+    assert(bench.control_dispatcher.last_command_valid==0U);
 }
 int main(void)
 {
     test_czar_to_controller_fail_closed();
-    test_bad_crc_never_reaches_bench();
+    test_bad_crc_is_returned_as_transport_error_without_application_dispatch();
     puts("ROBOT FIRMWARE MOTION PATH tests: PASS");
     return 0;
 }

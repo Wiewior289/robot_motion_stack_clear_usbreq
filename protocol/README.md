@@ -19,6 +19,7 @@ the body layout and semantics for their message families.
    response formats.
 7. `ROBOT_FAULT_FLAGS_V1.md` defines the shared FAULT_FLAGS bitmask used by MOTION_STATUS and
    PLATFORM_TELEMETRY.
+8. `ROBOT_SERVICE_TIMING_V1.md` defines read-only service timing diagnostics.
 
 Do not change CZAR V1 or the existing core message bodies to add a new application feature.
 Use an additive message type with an explicit body contract and literal vectors, or introduce a

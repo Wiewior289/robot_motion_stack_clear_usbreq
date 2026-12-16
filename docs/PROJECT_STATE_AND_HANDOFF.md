@@ -1472,3 +1472,36 @@ was changed. CI must pass before this fixture is labelled `HOST_TESTED`.
 No control scheduler integration, frequency selection, timeout selection,
 CubeMX change, GPIO/PWM/L298N activation, ARM/readiness change or production
 motion parameter change was made. Motion remains fail-closed.
+
+
+## 2026-12-16 service timing readout implementation
+
+The passive `RobotServiceTimingProbe` now has an additive application readout path.
+
+- `ROBOT_SERVICE_TIMING_V1.md` allocates application types 0x17/0x18. CZAR V1 remains unchanged.
+- The C codec is transport-independent and has literal request/response golden vectors.
+- The STM32 application router accepts only the 0x17 request direction; 0x18 is response-only.
+- `RobotMotionBench` returns the six probe counters through the existing CZAR response owner.
+- RESET returns the pre-reset snapshot and sets a pending flag. The next
+  `RobotFirmwareApp_Service()` applies the reset before the next probe Begin, after the previous
+  call's End. This excludes the RESET-request service call from the subsequent measurement window.
+- SNAPSHOT reads completed calls only. It does not reset or pause the probe.
+- The Linux one-shot client is `tools/robot_service_timing.py`. It performs one request, validates
+  CZAR CRC and both correlation layers, sends the existing ACK, and writes CSV. RESET is followed
+  by one SNAPSHOT request to verify that counters are zero.
+- No periodic polling, unsolicited telemetry, printf path, new USB endpoint or direct transport
+  write was added.
+
+Verification at handoff:
+- Service timing codec C golden-vector host test: PASS.
+- Bench routing / snapshot / deferred-reset host test: PASS.
+- Existing timing probe host test: PASS.
+- Existing CZAR-to-motion-controller fail-closed host test: PASS with the new module linked.
+- STM32F405 full compile/link CI run 49908011508 was still running when this handoff was written;
+  do not label the firmware build PASS until that run completes successfully.
+- No physical target test has been performed for the new readout. USB CDC enumeration, wiring and
+  host serial-port identity must be checked before issuing hardware instructions.
+
+Safety boundary unchanged: this feature does not initialize PWM/L298N, enable ARM, set dispatcher
+readiness, change motion scheduling or energize an actuator. The scheduler remains disconnected
+from `RobotFirmwareApp_Service()`.

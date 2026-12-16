@@ -1,4 +1,5 @@
 #include "robot_stm32_vacuum_platform_adapter.h"
+#include "robot_motion_controller.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -791,6 +792,43 @@ static void test_motion_platform_ops_bridge_is_fail_closed(void)
 }
 
 
+
+static void test_firmware_controller_binding_stays_fail_closed(void)
+{
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotControlDispatcher dispatcher;
+    RobotMotionController controller;
+    RobotMotionControllerConfig config = {0};
+    const RobotMotionPlatformOps *ops =
+        RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps();
+
+    RobotControlDispatcher_Init(&dispatcher);
+    memset(&controller, 0, sizeof(controller));
+
+    assert(ops != NULL);
+    assert(RobotMotionController_Init(
+        &controller, &dispatcher, ops, &adapter, &config) == 1U);
+    assert(controller.dispatcher == &dispatcher);
+    assert(controller.platform == ops);
+    assert(controller.platform_context == &adapter);
+    assert(controller.initialized == 1U);
+    assert(controller.state == ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(controller.armed == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+
+    assert(ops->read_feedback(&adapter, &controller.feedback) ==
+           ROBOT_MOTION_PLATFORM_ERROR);
+    assert(RobotMotionController_Arm(&controller, 1000U) == 0U);
+
+    RobotMotionController_Step(&controller, 2000U);
+    assert(controller.state == ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(controller.armed == 0U);
+    assert(controller.fault_flags == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+    assert(adapter.initialized == 0U);
+    assert(adapter.drive_started == 0U);
+}
+
 static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
 {
     RobotWheelEncoder encoder;
@@ -1051,6 +1089,7 @@ int main(void)
     test_pwm_start_failure_latches_adapter_output_fault();
     test_stale_pi_duty_expires_to_l298n_coast();
     test_motion_platform_ops_bridge_is_fail_closed();
+    test_firmware_controller_binding_stays_fail_closed();
     test_single_cycle_startup_shared_handoff_and_common_fault();
     test_zero_target_wheel_is_excluded_from_control_gate();
     test_zero_target_cancels_prepared_direction_before_pwm();

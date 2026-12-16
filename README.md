@@ -92,10 +92,7 @@ non-blocking output sequencer and L298N driver. The adapter now has a source-lev
 single-cycle traction service with per-wheel modes, independent startup acquisition,
 active-wheel feedback gating, shared feed-forward + PI handoff and common post-handoff
 feedback fault. Host-test fixtures and CI steps have been added for the service and real
-L298N driver; check the current workflow result before assigning HOST_TESTED. The service
-is not connected to the firmware runtime. Motion-controller/runtime integration, physical
-stop qualification and hardware commissioning remain incomplete; missing encoder pulses
-are not proof of a physical stopped-state.
+L298N driver; check the current workflow result before assigning HOST_TESTED. The adapter is now bound to a firmware-owned `RobotMotionController` through `RobotMotionPlatformOps`, and the controller is stepped from `RobotFirmwareApp_Service()`. This is a fail-closed software binding only: the adapter is deliberately uninitialized, its production configuration is not commissioned, ARM remains impossible, and the L298N/PWM driver is not attached or started. The existing main-loop call cadence is not yet a verified fixed-rate control schedule. Physical stop qualification and hardware commissioning remain incomplete; missing encoder pulses are not proof of a physical stopped-state.
 
 
 
@@ -106,6 +103,6 @@ validity, shared bumpless feed-forward + PI handoff, prepared-direction enforcem
 L298N driver, non-blocking reversal sequencing and common latched COAST-both fault after
 post-handoff feedback loss. The new adapter and driver host-test sources and CI steps are
 committed; consult the current handoff for the latest workflow result before treating them
-as HOST_TESTED. The service is not connected to the firmware runtime. Caller-supplied duty,
+as HOST_TESTED. The controller runtime binding exists but remains fail-closed; the adapter is not initialized and the driver/PWM are not attached or started. Caller-supplied duty,
 timeouts, speed limits, PI gains and reversal deadtime remain uncommissioned; readiness,
 interlocks, ARM, physical stopped-state and motor enable remain fail-closed.

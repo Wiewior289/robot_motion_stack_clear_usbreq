@@ -7,6 +7,8 @@
 #include "usbd_cdc_if.h"
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
+#include "robot_motion_controller.h"
+#include "robot_stm32_vacuum_platform_adapter.h"
 #include "robot_wheel_encoder.h"
 #include "robot_estop_relay.h"
 #include "robot_motion_led.h"
@@ -103,6 +105,15 @@ static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 
 static RobotMotionBench motion_bench;
 static RobotWheelEncoder wheel_encoder;
+
+/*
+ * Runtime binding only. The platform adapter is deliberately NOT initialized:
+ * no production wheel geometry/estimator/startup/stop limits are commissioned,
+ * and the L298N driver/PWM are not attached or started.
+ */
+static RobotStm32VacuumPlatformAdapter motion_platform_adapter;
+static RobotMotionController motion_controller;
+static const RobotMotionControllerConfig motion_controller_config = {0};
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
 static uint32_t czar_pending_rx_us = 0U;
@@ -731,6 +742,25 @@ void RobotFirmwareApp_Init(void)
     Error_Handler();
   }
 
+  /*
+   * Close the software ownership chain while preserving the physical gate.
+   * Zero controller limits intentionally make local ARM impossible until a
+   * commissioned configuration is supplied. The platform adapter remains
+   * uninitialized, so its callbacks cannot report valid readiness/interlocks
+   * or accept a body-velocity target. No L298N/PWM initialization occurs here.
+   */
+  if (RobotMotionController_Init(
+          &motion_controller,
+          &motion_bench.control_dispatcher,
+          RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps(),
+          &motion_platform_adapter,
+          &motion_controller_config) == 0U)
+  {
+    Error_Handler();
+  }
+  RobotControlDispatcher_SetMotionControllerReady(
+      &motion_bench.control_dispatcher, 0U);
+
   RobotMotionLed_Init();
 
   /* LCD is an observer only. An unverified PCF8574 mapping keeps it disabled. */
@@ -743,6 +773,14 @@ void RobotFirmwareApp_Init(void)
 
 void RobotFirmwareApp_Service(void)
 {
+
+    /*
+     * Service the portable motion state machine from the firmware application.
+     * This is a cooperative call at the existing main-loop cadence, not yet a
+     * commissioned fixed-rate motion tick. The adapter is uninitialized and
+     * controller config is zero, so feedback/ARM remain fail-closed.
+     */
+    RobotMotionController_Step(&motion_controller, TIM2->CNT);
 
     /* Advance local brush/vacuum leases and force outputs OFF on link loss. */
     RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);

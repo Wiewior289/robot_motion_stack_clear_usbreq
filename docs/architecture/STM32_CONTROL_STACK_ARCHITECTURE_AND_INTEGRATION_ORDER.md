@@ -91,10 +91,7 @@ Legend:
 
 ### Motion path is not yet closed
 
-The firmware application currently initializes the motion bench and wheel encoder. The bench routes
-DRIVE_PRESET / MOTION_COMMAND to RobotControlDispatcher, but the inspected application service
-path does not instantiate RobotMotionController, call `Arm()` or `Step()`, or bind a concrete
-`RobotMotionPlatformOps`. Dispatcher readiness therefore remains disabled in the bench path.
+The firmware application initializes the motion bench and wheel encoder, then binds a firmware-owned `RobotMotionController` to the bench dispatcher and the vacuum adapter `RobotMotionPlatformOps`. `RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()`. This is a deliberately fail-closed binding only: the adapter is not initialized, controller limits are zero, no local ARM path exists, and dispatcher readiness remains disabled. The current service call follows the cooperative main-loop cadence, not a measured fixed-rate control schedule.
 A protocol response or dispatcher ACCEPTED result must not be interpreted as physical execution.
 
 ### Encoder capture is newer than some older notes
@@ -239,13 +236,7 @@ conflates requested state with measured/applied state.
 
 ## 5. Immediate next implementation slice
 
-The next code slice should be **Stage 1: the concrete STM32F405 platform adapter**, preceded by
-the Stage 0 hardware capability/pin map confirmation. Do not start by enabling dispatcher readiness
-or by changing CubeMX pin assignments.
-
-The adapter is the missing bridge between already-existing portable motion logic and actual
-hardware. Once its feedback contract is real, controller integration becomes a bounded, testable
-change. The event engine should wait until motion and peripheral feedback are trustworthy.
+The concrete STM32F405 adapter and its source-level `RobotMotionPlatformOps` bridge now exist, and the firmware-owned Motion Controller is bound to them in a fail-closed runtime shell. The next code slice is not motor enable: first establish a deterministic control period/overrun policy, commission the adapter configuration from measurements, implement physical interlock/E-STOP feedback and local PC13 ARM qualification, then test controller stop/lease/watchdog/fault behavior with a simulated platform. Do not initialize or attach the L298N driver, start PWM, or enable dispatcher readiness before those prerequisites. Do not change CubeMX pin assignments as part of this slice.
 
 ## 6. Scope protection
 

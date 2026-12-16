@@ -1288,3 +1288,44 @@ The dispatcher API comment now correctly includes DRIVE_PRESET as a handled type
 ### Deliberate non-goals
 
 This change does not instantiate RobotMotionController, connect RobotMotionPlatformOps to firmware runtime, set dispatcher readiness, enable motor outputs, implement telemetry codecs/snapshot production, or add VISION_EVENT. The current fail-closed motion gate remains unchanged. USB CDC, CZAR stop-and-wait, ACK/retry and TX ownership are unchanged.
+
+
+## 2026-12-16 firmware Motion Controller runtime binding
+
+### Implemented
+
+`robot_firmware_app.c` now owns static storage for `RobotMotionController` and `RobotStm32VacuumPlatformAdapter`. During `RobotFirmwareApp_Init()`, the controller is initialized against the existing `motion_bench.control_dispatcher` instance and the adapter's `RobotMotionPlatformOps`. `RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()`.
+
+```text
+ROBOT CONTROL LINK request
+  -> RobotApplicationRouter
+  -> RobotMotionBench
+  -> RobotControlDispatcher
+  -> RobotMotionController
+  -> RobotMotionPlatformOps
+  -> RobotStm32VacuumPlatformAdapter callbacks
+```
+
+### Deliberately fail-closed
+
+- The platform adapter object is zero-initialized but `RobotStm32VacuumPlatformAdapter_Init()` is not called. Production wheel geometry, estimator thresholds, startup duty, stop qualifier and reversal timing are not commissioned.
+- The L298N driver is not initialized, attached or started. PWM channels are not started by this integration.
+- `RobotMotionControllerConfig` is all-zero. This is intentionally not an operational configuration; `RobotMotionController_Arm()` rejects it because watchdog, stop timeout, lease maximum, motion limits and preset rates are not supplied.
+- The adapter callbacks cannot report platform readiness, interlocks or physically stopped state. The dispatcher is explicitly held not-ready.
+- No PC13 sampling/debounce/ARM path or fault-clear path is added.
+- No automatic reset/re-arm behavior is added.
+
+The controller step currently runs once per call to the existing cooperative `RobotFirmwareApp_Service()`. That loop is not a fixed-rate motion scheduler and no production service period/WCET has been selected or measured. This call is only a fail-closed runtime integration point; do not treat it as permission to initialize the adapter or enable motors.
+
+### Host verification
+
+The existing vacuum-platform adapter host suite now also links the dispatcher and Motion Controller. A new test verifies that the exact adapter ops table with an uninitialized adapter returns unavailable feedback, ARM is rejected, a controller service pass remains SAFE_STANDBY, dispatcher readiness remains false, and no drive is started.
+
+### Next prerequisites before any output path is enabled
+
+1. Select and document a deterministic control period and overrun policy, then measure it on target.
+2. Commission adapter geometry, wheel estimator age/scale, startup acquisition, stop qualifier, PI and reversal values from measurements.
+3. Implement and verify physical interlock and E-STOP relay/contact feedback predicates; requested PC1 state is not contact feedback.
+4. Implement PC13 release qualification, debounce and fresh press-edge handling. Keep fault reset separate and fault-class-aware.
+5. Add runtime tests for STOP, command lease, link watchdog, stale feedback and stop timeout with a simulated platform before hardware enable.
+6. Only after these prerequisites, consider adapter Init/AttachDrive/StartDrive. Do not use test fixture values as production settings.

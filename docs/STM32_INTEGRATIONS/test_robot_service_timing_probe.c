@@ -43,7 +43,8 @@ int main(void)
     assert(snapshot.sample_count == 2U);
 
     assert(RobotServiceTimingProbe_Begin(&probe, 200U) == 1U);
-    assert(RobotServiceTimingProbe_GetSnapshot(&probe, &snapshot) == 0U);
+    assert(RobotServiceTimingProbe_GetSnapshot(&probe, &snapshot) == 1U);
+    assert(snapshot.sample_count == 2U);
     assert(RobotServiceTimingProbe_Reset(&probe) == 0U);
     assert(RobotServiceTimingProbe_End(&probe, 202U) == 1U);
     assert(RobotServiceTimingProbe_Reset(&probe) == 1U);

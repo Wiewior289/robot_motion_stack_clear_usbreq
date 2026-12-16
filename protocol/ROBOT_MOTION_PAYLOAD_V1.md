@@ -78,6 +78,8 @@ uses its own sender-side MESSAGE_ID and carries the request MESSAGE_ID in its bo
 | 0x14 | DRIVE_PRESET | Android -> STM32 | Defined in [ROBOT_CONTROL_LINK_V1.md](ROBOT_CONTROL_LINK_V1.md) |
 | 0x15 | PLATFORM_TELEMETRY_REQUEST | Android -> STM32 | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
 | 0x16 | PLATFORM_TELEMETRY | STM32 -> Android | Defined in [PLATFORM_TELEMETRY_V1.md](PLATFORM_TELEMETRY_V1.md) |
+| 0x17 | SERVICE_TIMING_REQUEST | Android -> STM32 | Defined in [ROBOT_SERVICE_TIMING_V1.md](ROBOT_SERVICE_TIMING_V1.md) |
+| 0x18 | SERVICE_TIMING_RESPONSE | STM32 -> Android | Defined in [ROBOT_SERVICE_TIMING_V1.md](ROBOT_SERVICE_TIMING_V1.md) |
 | 0x20 | VISION_EVENT | Android -> STM32 | Reserved proposal; no complete body contract or codec |
 | 0x30 | CONFIG_COMMAND | Android -> STM32 | Defined in [ROBOT_MOTION_CONFIG_V1.md](ROBOT_MOTION_CONFIG_V1.md) |
 | 0x31 | CONFIG_RESPONSE | STM32 -> Android | Defined in [ROBOT_MOTION_CONFIG_V1.md](ROBOT_MOTION_CONFIG_V1.md) |

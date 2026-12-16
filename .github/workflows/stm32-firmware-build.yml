@@ -10,6 +10,7 @@ on:
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"
+      - "tools/robot_service_timing.py"
       - "tests/test_lcd2004_static.py"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c"
@@ -276,4 +277,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Static observer contract tests
         run: python3 tests/test_lcd2004_static.py
+      - name: Service timing client syntax check
+        run: python3 -m py_compile tools/robot_service_timing.py
 

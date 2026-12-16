@@ -1497,8 +1497,7 @@ Verification at handoff:
 - Bench routing / snapshot / deferred-reset host test: PASS.
 - Existing timing probe host test: PASS.
 - Existing CZAR-to-motion-controller fail-closed host test: PASS with the new module linked.
-- STM32F405 full compile/link CI run 49908011508 was still running when this handoff was written;
-  do not label the firmware build PASS until that run completes successfully.
+- STM32F405 full compile/link CI run 49908011508 for commit `70fffe98bee5a44ef26f8af336f73b4f0fda7bb3`: PASS; ELF/HEX/BIN/MAP artifacts uploaded. The latest-HEAD CI run is also checking the Python syntax step and expanded message-direction tests.
 - No physical target test has been performed for the new readout. USB CDC enumeration, wiring and
   host serial-port identity must be checked before issuing hardware instructions.
 

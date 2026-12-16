@@ -54,11 +54,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install ARM GNU Toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
-
       - name: STM32 application router host tests
         run: |
           cc -std=c99 -Wall -Wextra -Werror -pedantic \
@@ -206,6 +201,11 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_wheel_startup_acquisition.c \
             -o "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
           "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
+
+      - name: Install ARM GNU Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
 
       - name: Compile and link STM32F405 firmware
         env:

@@ -86,7 +86,7 @@ uses its own sender-side MESSAGE_ID and carries the request MESSAGE_ID in its bo
 | 0x32 | MOTION_RESULT_V2 | STM32 -> Android | Defined in [ROBOT_MOTION_RESULT_V2.md](ROBOT_MOTION_RESULT_V2.md) |
 | 0x33 | MOTION_RESULT_V2_DIAGNOSTIC | STM32 -> Android | Defined in [ROBOT_MOTION_RESULT_V2.md](ROBOT_MOTION_RESULT_V2.md)
 
-Message bodies for 0x03, 0x10–0x16 are specified by the companion control-link / telemetry
+Message bodies for 0x03, 0x10–0x18 are specified by the companion control-link / telemetry / service-timing
 contracts; 0x30/0x31 and 0x32/0x33 are specified by the configuration and result-V2 contracts.
 VISION_EVENT (0x20) remains reserved and must not be transmitted until its body layout,
 semantics, codecs and golden vectors are complete. Adding a message type does not change the

@@ -1,0 +1,48 @@
+# ROBOT SERVICE TIMING V1 golden vectors
+
+All vectors are complete application payloads, excluding CZAR framing. Multi-byte fields are little-endian.
+
+## SERVICE_TIMING_REQUEST / SNAPSHOT
+
+- MESSAGE_ID: 0x11223344
+- OPERATION: SNAPSHOT (0x01)
+- RESERVED: zero
+- Total length: 16 bytes
+
+```
+01 17 00 00 04 00 00 00 44 33 22 11 01 00 00 00
+```
+
+## SERVICE_TIMING_RESPONSE / SNAPSHOT
+
+- MESSAGE_ID: 0x55667788
+- IN_REPLY_TO_MESSAGE_ID: 0x11223344
+- OPERATION: SNAPSHOT (0x01)
+- RESULT: OK (0x00)
+- SAMPLE_COUNT: 0x01020304
+- LAST_EXECUTION_US: 0x11223344
+- MAX_EXECUTION_US: 0x55667788
+- LAST_ENTRY_INTERVAL_US: 0x99AABBCC
+- MAX_ENTRY_INTERVAL_US: 0xDDEEFF00
+- INVALID_CALL_COUNT: 0x0A0B0C0D
+- Total length: 44 bytes
+
+```
+01 18 00 00 20 00 00 00 88 77 66 55
+44 33 22 11 01 00 00 00
+04 03 02 01 44 33 22 11 88 77 66 55
+CC BB AA 99 00 FF EE DD 0D 0C 0B 0A
+```
+
+## SERVICE_TIMING_REQUEST / RESET
+
+- MESSAGE_ID: 0x00000022
+- OPERATION: RESET (0x02)
+- RESERVED: zero
+- Total length: 16 bytes
+
+```
+01 17 00 00 04 00 00 00 22 00 00 00 02 00 00 00
+```
+
+These fixtures are literal references. Do not generate them from the codec under test.

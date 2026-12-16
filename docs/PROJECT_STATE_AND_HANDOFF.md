@@ -1403,3 +1403,28 @@ of the entire HAL-bound main loop.
 No CZAR/control-link wire contract, ACK/retry behavior, USB transport, hardware
 initialization, readiness, ARM, adapter commissioning or motor-output permission
 was changed. CI must pass before this fixture is labelled `HOST_TESTED`.
+
+
+## 17. Deterministic control scheduler primitive (2026-12-16)
+
+### Implemented source slice
+
+- Added `robot_control_scheduler.h/.c` under the STM32F405 firmware Core Inc/Src tree.
+- Added host test `docs/STM32_INTEGRATIONS/test_robot_control_scheduler.c` and a dedicated step in `.github/workflows/stm32-firmware-build.yml`.
+- Scheduler uses the existing 32-bit monotonic microsecond clock domain, accepts an explicit nonzero period and start-lateness tolerance, maintains a fixed phase, and never replays missed cycles in a catch-up burst.
+- It records maximum cycle execution time and counts start-deadline and execution overruns. Either overrun latches the scheduler until reinitialization.
+- Intervals are constrained to less than 2^31 microseconds so signed-difference deadline comparisons remain wrap-safe.
+- Invalid configuration, overlapping Poll calls, and Complete without an active cycle are rejected.
+
+### Deliberately not integrated or enabled
+
+- No control period or lateness tolerance has been selected. Do not invent 50/100/200 Hz or any other value.
+- The scheduler is currently a HAL-independent primitive, not yet called from `RobotFirmwareApp_Service()`.
+- No firmware service cadence has been changed. No timer allocation, CubeMX `.ioc`, GPIO, PWM, L298N, relay, ARM, or dispatcher-readiness behavior has been changed.
+- The next integration requires measured target execution-time and loop-latency evidence, then a reviewed period/tolerance selection and an explicit overrun response policy. An overrun must not be silently treated as a normal skipped tick.
+
+### Verification status
+
+- Source and host test are committed; the dedicated CI run is the verification gate.
+- No local compiler execution, physical-board timing measurement, firmware flash, or actuator test is claimed by this handoff.
+- Motion remains fail-closed: zero controller limits, uninitialized platform adapter, dispatcher readiness false, and no L298N/PWM attachment.

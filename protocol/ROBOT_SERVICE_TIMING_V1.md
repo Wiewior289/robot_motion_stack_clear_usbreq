@@ -34,7 +34,7 @@ issue a new SNAPSHOT request to verify the reset.
 
 ## SERVICE_TIMING_RESPONSE (0x18)
 
-Body, exactly 28 bytes. All multi-byte fields are little-endian.
+Body, exactly 32 bytes. All multi-byte fields are little-endian.
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|

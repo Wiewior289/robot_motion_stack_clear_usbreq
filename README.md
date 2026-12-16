@@ -29,11 +29,14 @@ wheel targets, PI primitives, non-blocking L298N coast/quiet/deadtime sequencing
 fail-closed `RobotMotionPlatformOps` bridge. The accepted primary design is an adapter-owned
 per-wheel control-mode manager (INACTIVE / STARTUP / CLOSED_LOOP / FAULT) with a shared,
 bumpless startup-to-PI handoff and common post-handoff traction fault. The passive per-wheel
-startup-acquisition helper remains the qualification mechanism. This manager and the
-continuous adapter service cycle are not implemented yet; the current adapter API still
-splits feedback, PI and output steps. Local interlocks, physically
-qualified stopped-state feedback and commissioning remain incomplete; no motion is enabled by
-the current application.
+startup-acquisition helper remains the qualification mechanism. The single-cycle traction
+service is implemented and host-tested. A firmware-owned Motion Controller is now bound to
+the adapter callbacks and stepped from RobotFirmwareApp_Service(), but the adapter is not
+initialized because production geometry, estimator, startup, stop and reversal parameters
+are not commissioned. The L298N driver/PWM are not attached or started; controller limits
+remain zero, ARM is impossible, and dispatcher readiness stays false. The existing main-loop
+cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
+stopped-state feedback and hardware commissioning remain incomplete; no motion is enabled.
 
 ## Android build
 

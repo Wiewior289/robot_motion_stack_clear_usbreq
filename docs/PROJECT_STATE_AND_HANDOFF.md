@@ -1229,3 +1229,62 @@ The Android workflow on the same commit remains independently failing at `RobotC
 ### Sequencer semantic correction from host test (2026-12-15)
 
 The first implementation added a same-direction restart bypass based on the last energized sign. The existing `test_latest_requested_sign_wins_during_wait` correctly exposed that this is too permissive after a COAST has actually been confirmed: when a pending reversal is cancelled and the latest target returns to the previous sign, the sequence must remain in WAIT until both the configured coast/deadtime interval and encoder quiet qualification are satisfied. The bypass is removed. Only first-ever energization bypasses the quiet/deadtime gate; a same-direction duty update while the wheel is still energized remains an immediate APPLY. Any confirmed COAST after prior energization rearms the gate for the next nonzero command, whichever sign is requested. This preserves the pre-existing sequencer test/contract and avoids treating a momentary requested reversal as proof that the rotor has stopped.
+
+
+## 2026-12-16 STM32 application-router audit and implementation
+
+### Repository snapshot and source path
+
+Audited branch: `work/repository-contract-audit-2026-12-15`  
+Base HEAD before this change: `a46ce5786f31e41b1bba70812266ebd30823a128`
+
+The repository does not contain a separate `robot_czar_link.c`. The transport implementation is `czar_protocol.c/.h`; the firmware application owns the parser callback, stop-and-wait transaction state and USB TX pump in `robot_firmware_app.c`.
+
+Actual request path before the change:
+
+```text
+main.c
+  -> RobotFirmwareApp_PreInit / Init / Service
+  -> CDC_Read + CzarParser_Feed
+  -> CZAR_OnFrame
+  -> RobotMotionBench_Accept
+  -> CZAR_TxPump
+  -> RobotMotionBench_ProcessWithTrace
+  -> response payload
+  -> Czar_BuildResponse / CDC_Transmit_FS
+  -> matching ACK / RobotMotionBench_Complete
+```
+
+`main.c` remains a CubeMX entry point and calls the application service continuously. `robot_firmware_app.c` owns the USB/CZAR transaction and response lifecycle. The bench routed CONFIG_COMMAND, PERIPHERAL_COMMAND, HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET internally, then sent every remaining payload to the IMU decoder. There was no standalone common application-message router.
+
+### Contract-derived routing
+
+The common application header is checked before invoking any message handler. Routing recognizes Android-to-STM32 request types:
+
+- `0x01 IMU_BATCH`
+- `0x10 HEARTBEAT`
+- `0x11 MOTION_COMMAND`
+- `0x12 PERIPHERAL_COMMAND`
+- `0x14 DRIVE_PRESET`
+- `0x15 PLATFORM_TELEMETRY_REQUEST` (defined, but not implemented in the current runtime)
+- `0x30 CONFIG_COMMAND`
+
+Known response-direction types `0x02`, `0x03`, `0x13`, `0x16`, `0x31`, `0x32` and `0x33` are not accepted as requests. `0x20 VISION_EVENT` remains reserved and unsupported. Message-specific decoders continue to own their body lengths and field validation.
+
+### Implemented change
+
+Added HAL-independent `robot_application_router.c/.h`. It validates the common application header schema version, flags/reserved fields, payload bounds and agreement between BODY_LEN and the actual payload length.
+
+`RobotMotionBench_ProcessWithTrace()` now invokes this router before configuration, peripheral, control-dispatcher or IMU processing. Only an explicit IMU_BATCH route can enter the detector pipeline. Invalid common headers map to CZAR STATUS_PAYLOAD_ERROR; unregistered, response-only, reserved and currently unimplemented message types map to CZAR STATUS_UNSUPPORTED_TYPE. No CZAR frame format, application message layout or golden vector was changed.
+
+The dispatcher API comment now correctly includes DRIVE_PRESET as a handled type.
+
+### Verification added
+
+- Dedicated router host tests cover every currently registered incoming route, response-only message types, VISION_EVENT reservation, unknown types, schema/header validation and length boundaries.
+- The existing RobotMotionBench host test now exercises wrong-schema control input and verifies it does not refresh heartbeat state; it also checks response-only, reserved and not-yet-implemented telemetry request handling.
+- The STM32 workflow runs both host suites and still performs the full STM32F405 cross-build.
+
+### Deliberate non-goals
+
+This change does not instantiate RobotMotionController, connect RobotMotionPlatformOps to firmware runtime, set dispatcher readiness, enable motor outputs, implement telemetry codecs/snapshot production, or add VISION_EVENT. The current fail-closed motion gate remains unchanged. USB CDC, CZAR stop-and-wait, ACK/retry and TX ownership are unchanged.

@@ -1,6 +1,7 @@
 #include "robot_motion_bench.h"
 #include "robot_motion_result_v2.h"
 #include "robot_control_dispatcher.h"
+#include "robot_application_router.h"
 
 #include <string.h>
 
@@ -288,6 +289,7 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
     uint32_t detector_end;
     uint32_t response_message_id;
     size_t encoded_length = 0U;
+    RobotApplicationRoute route;
 
     if ((bench == NULL) || (bench->occupied == 0U) ||
         (bench->processed != 0U) || (clock_fn == NULL))
@@ -308,9 +310,26 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         return 1U;
     }
 
-    if ((bench->request_payload_len >= 2U) &&
-        (bench->request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
-        (bench->request_payload[1] == ROBOT_MOTION_TYPE_CONFIG_COMMAND))
+    decode_status = RobotApplicationRouter_Classify(
+        bench->request_payload, bench->request_payload_len, &route);
+    if (decode_status != ROBOT_MOTION_STATUS_OK)
+    {
+        if (decode_status == ROBOT_MOTION_STATUS_UNSUPPORTED_TYPE)
+        {
+            bench->request.status = CZAR_STATUS_UNSUPPORTED_TYPE;
+            bench->unsupported_application_types++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+        }
+        bench->response_payload_len = 0U;
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if (route == ROBOT_APPLICATION_ROUTE_CONFIG_COMMAND)
     {
         RobotMotionConfigMessage command;
         size_t config_length = 0U;
@@ -374,9 +393,7 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
      * bench backend reports all four channels unavailable, so ON is rejected
      * until a real, commissioned adapter replaces the backend callbacks.
      */
-    if ((bench->request_payload_len >= 2U) &&
-        (bench->request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
-        (bench->request_payload[1] == ROBOT_CONTROL_TYPE_PERIPHERAL_COMMAND))
+    if (route == ROBOT_APPLICATION_ROUTE_PERIPHERAL_COMMAND)
     {
         RobotControlPeripheralCommand peripheral_command;
         RobotControlPeripheralStatus peripheral_status;
@@ -439,10 +456,9 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
      * Motion Controller has explicitly declared itself ready. In this bench
      * build readiness remains false, so commands are safely rejected.
      */
-    if ((bench->request_payload_len >= 2U) &&
-        ((bench->request_payload[1] == ROBOT_CONTROL_TYPE_HEARTBEAT) ||
-         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_MOTION_COMMAND) ||
-         (bench->request_payload[1] == ROBOT_CONTROL_TYPE_DRIVE_PRESET)))
+    if ((route == ROBOT_APPLICATION_ROUTE_HEARTBEAT) ||
+        (route == ROBOT_APPLICATION_ROUTE_MOTION_COMMAND) ||
+        (route == ROBOT_APPLICATION_ROUTE_DRIVE_PRESET))
     {
         uint8_t handled = 0U;
         size_t control_length = 0U;
@@ -478,6 +494,15 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
             bench->processed = 1U;
             return 1U;
         }
+    }
+
+    if (route != ROBOT_APPLICATION_ROUTE_IMU_BATCH)
+    {
+        bench->request.status = CZAR_STATUS_UNSUPPORTED_TYPE;
+        bench->unsupported_application_types++;
+        bench->response_payload_len = 0U;
+        bench->processed = 1U;
+        return 1U;
     }
 
     decode_status = RobotMotion_DecodeImuBatch(bench->request_payload,

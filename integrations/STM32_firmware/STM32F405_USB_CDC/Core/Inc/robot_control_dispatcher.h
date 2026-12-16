@@ -83,9 +83,9 @@ uint8_t RobotControlDispatcher_TakeNextCommand(
     RobotControlQueuedCommand *out_command);
 
 /*
- * Dispatches only HEARTBEAT and MOTION_COMMAND application payloads.
- * handled is set to 1 for either recognized message type, including malformed
- * payloads. Unsupported application types leave handled at 0.
+ * Dispatches HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET application payloads.
+ * handled is set to 1 for a recognized type, including malformed payloads.
+ * Unsupported application types leave handled at 0.
  */
 RobotMotionStatus RobotControlDispatcher_Process(
     RobotControlDispatcher *dispatcher,

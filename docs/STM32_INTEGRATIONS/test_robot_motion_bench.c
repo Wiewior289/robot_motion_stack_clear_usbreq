@@ -1,5 +1,6 @@
 #include "robot_motion_bench.h"
 #include "robot_control_link_v1.h"
+#include "robot_application_router.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -443,6 +444,84 @@ static void test_config_set_v2_axis_detection_and_session_reset(void)
     RobotMotionBench_Complete(&bench);
 }
 
+
+static void make_empty_app_message(uint8_t payload[ROBOT_MOTION_HEADER_SIZE],
+                                   uint8_t message_type,
+                                   uint8_t schema_version)
+{
+    memset(payload, 0, ROBOT_MOTION_HEADER_SIZE);
+    payload[0] = schema_version;
+    payload[1] = message_type;
+    payload[8] = 1U;
+}
+
+static void test_application_router_direction_and_header_guards(void)
+{
+    RobotMotionBench bench;
+    CzarRequest request;
+    RobotControlHeartbeat heartbeat;
+    RobotControlMotionStatus motion_status;
+    const CzarRequest *response_request;
+    const uint8_t *response_payload;
+    uint16_t response_len;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t payload_len = 0U;
+    TestContext context = {{1U, 2U}, 0U, 0U, 0U};
+    static const uint8_t non_request_types[] = {
+        ROBOT_CONTROL_TYPE_MOTION_STATUS,
+        ROBOT_APPLICATION_TYPE_PLATFORM_TELEMETRY_REQUEST,
+        ROBOT_APPLICATION_TYPE_PLATFORM_TELEMETRY,
+        ROBOT_APPLICATION_TYPE_VISION_EVENT
+    };
+    size_t i;
+
+    RobotMotionBench_Init(&bench);
+    memset(&heartbeat, 0, sizeof(heartbeat));
+    heartbeat.message_id = 100U;
+    heartbeat.heartbeat_counter = 1U;
+    assert(RobotControlLinkV1_EncodeHeartbeat(
+        &heartbeat, payload, sizeof(payload), &payload_len) == ROBOT_MOTION_STATUS_OK);
+    make_request(&request, payload, (uint16_t)payload_len);
+    assert(RobotMotionBench_Accept(&bench, &request, 100U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(bench.control_dispatcher.heartbeat_seen == 1U);
+    assert(bench.control_dispatcher.last_heartbeat_us == 100U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response_payload, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_OK);
+    assert(RobotControlLinkV1_DecodeMotionStatus(
+        response_payload, response_len, &motion_status) == ROBOT_MOTION_STATUS_OK);
+    RobotMotionBench_Complete(&bench);
+
+    /* A wrong schema version must not reach or mutate the control dispatcher. */
+    payload[0] = 2U;
+    make_request(&request, payload, (uint16_t)payload_len);
+    assert(RobotMotionBench_Accept(&bench, &request, 200U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response_payload, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_PAYLOAD_ERROR);
+    assert(response_payload == NULL && response_len == 0U);
+    assert(bench.control_dispatcher.last_heartbeat_us == 100U);
+    RobotMotionBench_Complete(&bench);
+
+    /* Response-only, reserved and unimplemented telemetry types are rejected. */
+    for (i = 0U; i < sizeof(non_request_types); i++)
+    {
+        make_empty_app_message(payload, non_request_types[i],
+                               ROBOT_MOTION_SCHEMA_VERSION);
+        make_request(&request, payload, ROBOT_MOTION_HEADER_SIZE);
+        assert(RobotMotionBench_Accept(&bench, &request, 300U + (uint32_t)i) == 1U);
+        assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+        assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                            &response_payload, &response_len) == 1U);
+        assert(response_request->status == CZAR_STATUS_UNSUPPORTED_TYPE);
+        assert(response_payload == NULL && response_len == 0U);
+        assert(bench.control_dispatcher.last_heartbeat_us == 100U);
+        RobotMotionBench_Complete(&bench);
+    }
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -450,6 +529,7 @@ int main(void)
     test_application_error_mapping();
     test_config_set_v2_axis_detection_and_session_reset();
     test_control_plane_dispatch_without_motion_executor();
+    test_application_router_direction_and_header_guards();
     puts("ROBOT MOTION bench dispatcher tests: PASS");
     return 0;
 }

@@ -556,7 +556,7 @@ Aktualny stan repozytorium obejmuje:
 - tymczasowa częstotliwość testowa Android wynosi 500 ms; nie jest to zdefiniowany próg watchdog ani gwarancja czasu reakcji STM32;
 - ANDROID_STATE jest obecnie wysyłany jako 0x00 (wartość nieokreślona), ponieważ kontrakt nie definiuje jeszcze enumeracji tego pola; FLAGS pozostaje 0;
 - testy Java korelacji MOTION_STATUS obejmujące zgodne identyfikatory, błędny IN_REPLY_TO_MESSAGE_ID, błędny COMMAND_ID i heartbeat z COMMAND_ID=0;
-- STM32 `RobotControlDispatcher` routes HEARTBEAT and MOTION_COMMAND separately from IMU analysis, tracks session-scoped heartbeat progression, and provides a bounded P0 STOP / P1 latest-wins SET_MOTION handoff. Runtime Motion Controller readiness remains false, so HEARTBEAT returns SAFE_STANDBY and STOP/SET_MOTION are explicitly rejected as REJECTED_BAD_STATE; no motor executor or physical stop path exists yet;
+- STM32 `RobotApplicationRouter` validates the common application header and request direction before dispatch; `RobotControlDispatcher` handles HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET separately from IMU analysis, tracks session-scoped heartbeat progression, and provides a bounded P0 STOP / P1 latest-wins SET_MOTION handoff. Runtime Motion Controller readiness remains false, so HEARTBEAT returns SAFE_STANDBY and STOP/SET_MOTION are explicitly rejected as REJECTED_BAD_STATE; no motor executor or physical stop path exists yet;
 - literalne golden vectors dla komunikatów control-link, w tym DRIVE_PRESET i PERIPHERAL_COMMAND/PERIPHERAL_STATUS; nie traktować samej obecności fixture jako dowodu pełnego pokrycia testami każdego kodeka;
 - SWD-visible STM32 detector lifecycle trace: SAMPLE_INGRESS, TRIGGER_MARKED, WINDOW_READY, CLASSIFICATION_DONE oraz znaczniki wysłania i zakończenia feedbacku.
 
@@ -751,7 +751,7 @@ The current STM32 bench dispatcher intentionally returns REJECTED_BAD_STATE for 
 
 ### 17.10. STM32 Application Dispatcher foundation
 
-The STM32 control application path is separated from IMU batch analysis in `robot_control_dispatcher.c/.h`. `RobotMotionBench` remains the CZAR/IMU bench adapter and delegates HEARTBEAT and MOTION_COMMAND payloads to this module.
+The STM32 application path now classifies each complete ROBOT MOTION V1 payload through the HAL-independent `robot_application_router.c/.h` before dispatch. `RobotMotionBench` remains the current CZAR/IMU bench adapter and delegates HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET to `robot_control_dispatcher.c/.h`; PERIPHERAL_COMMAND, CONFIG_COMMAND and IMU_BATCH retain their separate handlers. PLATFORM_TELEMETRY_REQUEST is recognized by the router but remains unimplemented and is rejected as unsupported until its codecs and snapshot runtime exist.
 
 - The dispatcher has no USB, HAL, GPIO, PWM, ADC or encoder dependencies. It runs synchronously in the existing main-loop application context and performs no blocking calls or dynamic allocation.
 - A CZAR session change resets heartbeat progression, command replay state, queued commands and command lease state. Motion Controller readiness is preserved as a separately owned initialization state.

@@ -24,7 +24,7 @@ are not implemented yet. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path h
 flashed and verified on the physical board (2026-12-14); see
 `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
 pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
-exists. The vacuum-platform adapter contains atomic encoder feedback projection, differential
+exists. A HAL-independent STM32 application-message router validates the common header and request direction before bench dispatch. The vacuum-platform adapter contains atomic encoder feedback projection, differential
 wheel targets, PI primitives, non-blocking L298N coast/quiet/deadtime sequencing and a
 fail-closed `RobotMotionPlatformOps` bridge. The accepted primary design is an adapter-owned
 per-wheel control-mode manager (INACTIVE / STARTUP / CLOSED_LOOP / FAULT) with a shared,

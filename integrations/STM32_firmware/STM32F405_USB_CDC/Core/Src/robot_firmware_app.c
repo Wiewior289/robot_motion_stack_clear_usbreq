@@ -719,6 +719,18 @@ static void CZAR_TxPump(void)
   }
 }
 
+uint8_t RobotFirmwareApp_GetServiceTimingSnapshot(
+    RobotServiceTimingProbeSnapshot *out_snapshot)
+{
+  return RobotServiceTimingProbe_GetSnapshot(&service_timing_probe,
+                                             out_snapshot);
+}
+
+uint8_t RobotFirmwareApp_ResetServiceTimingSnapshot(void)
+{
+  return RobotServiceTimingProbe_Reset(&service_timing_probe);
+}
+
 void RobotFirmwareApp_PreInit(void)
 {
 

@@ -98,7 +98,7 @@ public class RobotControlLinkV1Test {
     public void peripheralCommandAndStatusGoldenVectorsAreByteExact() {
         byte[] commandGolden = hex(
                 "01 12 00 00 08 00 00 00 44 33 22 11 " +
-                "88 77 66 55 04 01 E8 03");
+                "88 77 66 55 03 01 E8 03");
         RobotControlLinkV1.PeripheralCommand command =
                 new RobotControlLinkV1.PeripheralCommand(
                         0x11223344, 0x55667788,
@@ -111,7 +111,7 @@ public class RobotControlLinkV1Test {
 
         byte[] statusGolden = hex(
                 "01 13 00 00 10 00 00 00 88 77 66 55 " +
-                "44 33 22 11 88 77 66 55 04 01 FF 02 00 00 00 00");
+                "44 33 22 11 88 77 66 55 03 01 FF 02 00 00 00 00");
         RobotControlLinkV1.PeripheralStatus status =
                 new RobotControlLinkV1.PeripheralStatus(
                         0x55667788, 0x11223344, 0x55667788,

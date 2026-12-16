@@ -28,6 +28,7 @@ int main(void)
     assert(snapshot.last_entry_interval_us == 20U);
     assert(snapshot.max_entry_interval_us == 20U);
     assert(snapshot.invalid_call_count == 2U);
+    assert(RobotServiceTimingProbe_Reset(&probe) == 1U);
 
     assert(RobotServiceTimingProbe_Begin(&probe, 0xFFFFFFF0UL) == 1U);
     assert(RobotServiceTimingProbe_End(&probe, 0x00000005UL) == 1U);
@@ -39,7 +40,7 @@ int main(void)
     assert(snapshot.max_execution_us == 21U);
     assert(snapshot.last_entry_interval_us == 48U);
     assert(snapshot.max_entry_interval_us == 48U);
-    assert(snapshot.sample_count == 4U);
+    assert(snapshot.sample_count == 2U);
 
     assert(RobotServiceTimingProbe_Begin(&probe, 200U) == 1U);
     assert(RobotServiceTimingProbe_GetSnapshot(&probe, &snapshot) == 0U);

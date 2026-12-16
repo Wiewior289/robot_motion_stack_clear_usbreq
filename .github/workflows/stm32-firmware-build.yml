@@ -20,6 +20,8 @@ on:
       - "docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c"
       - "docs/STM32_INTEGRATIONS/test_robot_application_router.c"
       - "docs/STM32_INTEGRATIONS/test_robot_motion_bench.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_motion_controller.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c"
       - "tests/stm32_host_stubs/**"
       - ".github/workflows/stm32-firmware-build.yml"
   pull_request:
@@ -34,6 +36,10 @@ on:
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_stop_qualifier.c"
       - "docs/STM32_INTEGRATIONS/test_robot_differential_drive.c"
       - "docs/STM32_INTEGRATIONS/test_robot_l298n_drive.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_application_router.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_motion_bench.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_motion_controller.c"
+      - "docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c"
       - "tests/stm32_host_stubs/**"
       - ".github/workflows/stm32-firmware-build.yml"
   workflow_dispatch:
@@ -111,6 +117,27 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_motion_controller.c \
             -o "$RUNNER_TEMP/test_robot_motion_controller"
           "$RUNNER_TEMP/test_robot_motion_controller"
+
+      - name: Full CZAR to Motion Controller fail-closed host test
+        run: |
+          cc -std=c99 -Wall -Wextra -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/czar_protocol.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_application_router.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_result_v2.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_detector_v2.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_signal_preprocessor.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_window_classifier.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_peripheral_controller.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
+            docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c \
+            -lm -o "$RUNNER_TEMP/test_robot_firmware_motion_path"
+          "$RUNNER_TEMP/test_robot_firmware_motion_path"
 
       - name: Vacuum platform adapter encoder feedback host tests
         run: |

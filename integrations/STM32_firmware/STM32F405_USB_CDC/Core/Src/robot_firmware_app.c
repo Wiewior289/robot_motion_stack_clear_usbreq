@@ -750,6 +750,7 @@ void RobotFirmwareApp_Init(void)
     Error_Handler();
   }
   RobotServiceTimingProbe_Init(&service_timing_probe);
+  RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
 
   /* TIM5 CH1/CH2 are single-channel wheel pulse inputs; direction is inferred. */
   if (RobotWheelEncoder_Init(&wheel_encoder, &htim5) == 0U)
@@ -788,6 +789,8 @@ void RobotFirmwareApp_Init(void)
 
 void RobotFirmwareApp_Service(void)
 {
+    /* Apply an explicit timing reset only after the previous call ended. */
+    (void)RobotMotionBench_ApplyPendingServiceTimingReset(&motion_bench);
     (void)RobotServiceTimingProbe_Begin(&service_timing_probe, TIM2->CNT);
 
     /*

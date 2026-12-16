@@ -8,6 +8,7 @@
 #include "robot_motion_detector_v2.h"
 #include "robot_control_dispatcher.h"
 #include "robot_peripheral_controller.h"
+#include "robot_service_timing_probe.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -52,6 +53,8 @@ typedef struct
     RobotMotionDetectorV2 adaptive_detector;
     RobotControlDispatcher control_dispatcher;
     RobotPeripheralController peripheral_controller;
+    RobotServiceTimingProbe *service_timing_probe;
+    uint8_t service_timing_reset_pending;
     uint16_t response_payload_len;
 
     uint32_t next_message_id;
@@ -73,6 +76,9 @@ typedef struct
 } RobotMotionBench;
 
 void RobotMotionBench_Init(RobotMotionBench *bench);
+void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
+                                            RobotServiceTimingProbe *probe);
+uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench);
 uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
                                 const CzarRequest *request,
                                 uint32_t rx_timestamp_us);

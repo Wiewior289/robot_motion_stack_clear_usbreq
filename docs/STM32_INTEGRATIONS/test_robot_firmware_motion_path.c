@@ -103,7 +103,7 @@ static void test_bad_crc_is_returned_as_transport_error_without_application_disp
     CzarParser parser; RobotMotionBench bench; CallbackContext cb;
     uint8_t app[ROBOT_MOTION_MAX_MESSAGE_SIZE];
     uint8_t frame[CZAR_REQUEST_HEADER_SIZE+ROBOT_MOTION_MAX_MESSAGE_SIZE+CZAR_CRC_SIZE];
-    size_t n, total;
+    size_t n, total; uint32_t now=3000U;
     RobotMotionBench_Init(&bench); n=make_command(app); total=make_frame(frame,app,(uint16_t)n);
     frame[total-1U]^=0x80U; CzarParser_Init(&parser);
     cb.bench=&bench; cb.now_us=3000U; cb.accepted=0U; cb.rejected=0U;

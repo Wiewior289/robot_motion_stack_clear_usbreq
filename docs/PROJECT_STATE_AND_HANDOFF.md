@@ -1425,6 +1425,6 @@ was changed. CI must pass before this fixture is labelled `HOST_TESTED`.
 
 ### Verification status
 
-- Source and host test are committed; the dedicated CI run is the verification gate.
+- Source and host test are committed. In STM32 workflow run `49898648643`, all host-test steps completed successfully, including `Deterministic control scheduler host tests`; the static observer contract job also passed. ARM toolchain installation and final firmware compile/link were still in progress at the last status check.
 - No local compiler execution, physical-board timing measurement, firmware flash, or actuator test is claimed by this handoff.
 - Motion remains fail-closed: zero controller limits, uninitialized platform adapter, dispatcher readiness false, and no L298N/PWM attachment.

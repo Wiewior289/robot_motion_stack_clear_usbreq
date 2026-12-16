@@ -1329,3 +1329,41 @@ The existing vacuum-platform adapter host suite now also links the dispatcher an
 4. Implement PC13 release qualification, debounce and fresh press-edge handling. Keep fault reset separate and fault-class-aware.
 5. Add runtime tests for STOP, command lease, link watchdog, stale feedback and stop timeout with a simulated platform before hardware enable.
 6. Only after these prerequisites, consider adapter Init/AttachDrive/StartDrive. Do not use test fixture values as production settings.
+
+
+## 2026-12-16 Motion Controller runtime binding verification follow-up
+
+### Fresh repository state
+
+Branch: `work/repository-contract-audit-2026-12-15`  
+Base HEAD: `c4ce738e1a44ec8fcedbed79683663248cf91868`
+
+The firmware ownership chain was already bound in commit `00deaaefa8a5d39ca364818e7aa12bd883fb5527`; this follow-up does not duplicate or alter that binding.
+
+### Current runtime binding
+
+- `RobotFirmwareApp_Init()` initializes the firmware-owned `RobotMotionController` with the exact `motion_bench.control_dispatcher` instance and `RobotStm32VacuumPlatformAdapter_GetMotionPlatformOps()`.
+- `RobotFirmwareApp_Service()` calls `RobotMotionController_Step()`.
+- `RobotMotionBench_ProcessWithTrace()` routes the decoded HEARTBEAT / MOTION_COMMAND / DRIVE_PRESET into that dispatcher.
+- Controller configuration remains all-zero; adapter remains uninitialized; readiness is explicitly false; L298N/PWM are not initialized, attached or started.
+- No local ARM, fault-clear or physical interlock feedback path is implemented.
+
+This closes the source-level software ownership binding only. It does not create an operational or motor-enabled path.
+
+### Verification gap identified and addressed
+
+The standalone `docs/STM32_INTEGRATIONS/test_robot_motion_controller.c` already exercises a simulated platform through the real dispatcher/controller modules, including command application, command lease stop, link-watchdog stop, fault latch, preset mapping, uncommissioned ARM rejection and platform apply failure. It was not independently invoked by the STM32 workflow; the adapter workflow only exercised a fail-closed binding smoke test.
+
+Added a dedicated `Robot Motion Controller host tests` workflow step compiling:
+- `robot_control_link_v1.c`
+- `robot_control_dispatcher.c`
+- `robot_motion_controller.c`
+- `test_robot_motion_controller.c`
+
+No protocol, transport, CubeMX, GPIO, PWM or production configuration changes are made by this follow-up.
+
+### Remaining boundary
+
+The standalone controller test exercises dispatcher-to-controller behavior with a simulated `RobotMotionPlatformOps`; it does not execute the complete firmware `RobotMotionBench` / CZAR callback / `RobotFirmwareApp_Service()` path. The exact firmware binding is covered separately by the adapter host smoke test and STM32 compile/link. A later host application harness can cover that complete call path without enabling hardware outputs.
+
+The STM32 service still uses cooperative main-loop cadence, not a measured deterministic control tick. Adapter commissioning, local ARM qualification, physical interlock/E-STOP feedback and target timing verification remain open. No motor enable is authorized.

@@ -93,7 +93,7 @@ These fixtures are literal references. Do not regenerate them from the codecs un
 
 ```
 01 12 00 00 08 00 00 00 44 33 22 11
-88 77 66 55 04 01 E8 03
+88 77 66 55 03 01 E8 03
 ```
 
 ## PERIPHERAL_STATUS / VACUUM ON rejected because channel is unavailable
@@ -110,5 +110,5 @@ These fixtures are literal references. Do not regenerate them from the codecs un
 
 ```
 01 13 00 00 10 00 00 00 88 77 66 55
-44 33 22 11 88 77 66 55 04 01 FF 02 00 00 00 00
+44 33 22 11 88 77 66 55 03 01 FF 02 00 00 00 00
 ```

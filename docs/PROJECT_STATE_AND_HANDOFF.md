@@ -1504,3 +1504,17 @@ Verification at handoff:
 Safety boundary unchanged: this feature does not initialize PWM/L298N, enable ARM, set dispatcher
 readiness, change motion scheduling or energize an actuator. The scheduler remains disconnected
 from `RobotFirmwareApp_Service()`.
+
+
+### USB connector evidence and remaining power check
+
+The WeAct STM32F4 64-pin CoreBoard V1.1 schematic confirms the Type-C connector's DP1/DP2
+pins connect to PA12 / USB_DP and DN1/DN2 connect to PA11 / USB_DN. CC1 and CC2 each have
+5.1 kOhm pull-downs, consistent with a USB device connection. The current CubeMX IOC also
+sets PA11/PA12 to USB_OTG_FS Device_Only, and `usb_device.c` registers the USB CDC class.
+
+This confirms the data-path mapping, not the board's complete VBUS power arrangement. The
+schematic shows solder bridge SB3 between VBUS and VCC; its fitted/open state and the actual
+external VCC supply arrangement have not been verified. The platform hardware contract
+explicitly leaves USB VBUS ownership unresolved. Do not connect USB while external VCC or
+another 5 V source is attached until SB3 state and power-path isolation are checked.

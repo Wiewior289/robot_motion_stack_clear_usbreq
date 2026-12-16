@@ -330,3 +330,19 @@ target compilation, then a separately reviewed runtime integration change.
 
 The earlier "implementation status at this decision" section is historical and describes
 the state before this source update; this section is the current implementation record.
+
+
+### 2026-12-16 deterministic scheduler implementation slice
+
+A HAL-independent fixed-phase scheduler primitive is now implemented in
+`robot_control_scheduler.h/.c` with host tests. It requires an explicit period and
+start-lateness tolerance, uses wrap-safe 32-bit microsecond deadlines, does not execute
+catch-up bursts, measures cycle execution duration, and latches deadline/execution overruns.
+
+This primitive is not yet integrated into `RobotFirmwareApp_Service()`. The firmware's
+current main-loop cadence remains unqualified. No control frequency or lateness tolerance
+is selected until target measurements establish the loop latency and worst-case execution
+budget. Do not initialize the scheduler with a guessed production period. Before runtime
+integration, define the overrun response so a latched scheduler fault cannot leave a future
+active control loop silently running without scheduled updates. The current fail-closed
+controller configuration and disabled outputs remain unchanged.

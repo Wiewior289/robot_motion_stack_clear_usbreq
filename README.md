@@ -34,7 +34,7 @@ service is implemented and host-tested. A firmware-owned Motion Controller is no
 the adapter callbacks and stepped from RobotFirmwareApp_Service(), but the adapter is not
 initialized because production geometry, estimator, startup, stop and reversal parameters
 are not commissioned. The L298N driver/PWM are not attached or started; controller limits
-remain zero, ARM is impossible, and dispatcher readiness stays false. A HAL-independent fixed-phase control scheduler primitive now exists with explicit period/tolerance configuration, wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting. It is host-testable but is not yet integrated into the firmware service path: no control frequency or lateness budget has been selected from target measurements. A separate passive service timing probe now measures the actual cooperative service execution time and entry interval using TIM2; its host-tested snapshot API is integrated, but USB readout and physical target measurements remain pending. The existing main-loop cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
+remain zero, ARM is impossible, and dispatcher readiness stays false. A HAL-independent fixed-phase control scheduler primitive now exists with explicit period/tolerance configuration, wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting. It is host-testable but is not yet integrated into the firmware service path: no control frequency or lateness budget has been selected from target measurements. A separate passive service timing probe measures cooperative service execution time and entry interval using TIM2. Its additive SERVICE_TIMING V1 readout (0x17/0x18) uses the existing CZAR response owner; C codec, literal vectors, bench routing and deferred reset are implemented and host-tested. Physical target measurements remain pending. The existing main-loop cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
 stopped-state feedback and hardware commissioning remain incomplete; no motion is enabled.
 
 ## Android build
@@ -62,6 +62,21 @@ APK outputs:
 - USB Probe: `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/build/outputs/apk/debug/stm32_usb_probe-debug.apk`
 
 The Android build uses compile SDK 36, minimum SDK 24 and Java 11 source compatibility. The build tool itself runs on JDK 17. No NDK is configured yet because the current IMU acquisition/filter path is Java-only; add native code only when a measured requirement justifies JNI/C++.
+
+## STM32 service timing diagnostics
+
+The one-shot Linux client is `tools/robot_service_timing.py`. Install pyserial and run one
+snapshot after a measurement window:
+
+```sh
+python3 -m pip install pyserial
+python3 tools/robot_service_timing.py --port /dev/ttyACM0 --operation snapshot --csv timing.csv
+```
+
+Use `--operation reset` to capture the pre-reset counters, request a deferred reset, then
+verify the reset with one follow-up snapshot. The utility does not poll continuously. Confirm
+the actual CDC serial device and USB wiring first; do not assume that the USB-C connector is
+wired as CDC on every board revision. The full STM32 build must pass before flashing.
 
 ## STM32 build
 

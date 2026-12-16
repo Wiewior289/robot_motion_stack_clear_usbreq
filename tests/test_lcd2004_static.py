@@ -43,12 +43,19 @@ class LcdObserverContractTests(unittest.TestCase):
         renderer = self.read("Core/Src/lcd_renderer.c")
         self.assertIn("LCDRenderer_GetRenderCount", renderer)
 
-    def test_mapping_is_fail_closed_until_verified(self):
+    def test_mapping_gate_is_fail_closed_when_profile_is_unverified(self):
         header = self.read("Core/Inc/lcd2004_board_config.h")
-        self.assertIn("#define LCD2004_PCF8574_MAPPING_VERIFIED 0U", header)
         board = self.read("Core/Src/lcd2004_board_config.c")
+
+        # The profile is verified on the assembled HM-style backpack. Keep
+        # the compile-time gate fail-closed for any future unverified profile.
+        self.assertIn("#if (LCD2004_PCF8574_MAPPING_VERIFIED == 1U)", board)
+        self.assertIn("return LCD2004_Init(&board_lcd_config);", board)
+        self.assertIn("#else", board)
         self.assertIn("LCD2004_Init((const LCD2004Config *)0)", board)
-        self.assertIn("LCD2004_DEFAULT_ADDRESS", board)
+        self.assertIn("return 0U;", board)
+        self.assertIn("#if (LCD2004_PCF8574_MAPPING_VERIFIED > 1U)", header)
+        self.assertIn("LCD2004_DEFAULT_ADDRESS", self.read("Core/Inc/lcd2004_driver.h"))
 
     def test_queue_capacity_and_one_event_per_render(self):
         header = self.read("Core/Inc/lcd_diagnostic.h")
@@ -69,14 +76,35 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertIn("HAL_I2C_EV_IRQHandler(&hi2c2)", irq)
         self.assertIn("HAL_I2C_ER_IRQHandler(&hi2c2)", irq)
 
-    def test_main_observer_does_not_invent_motion_state(self):
+    def test_lcd_observer_is_initialized_and_serviced_by_firmware_app(self):
         main = self.read("Core/Src/main.c")
-        self.assertIn("LCD_DiagnosticInit();", main)
-        self.assertIn("I2CAsyncTransport_Init(&hi2c2);", main)
-        self.assertIn("LCDRenderer_Service(HAL_GetTick());", main)
-        self.assertIn("LCD2004_Service();", main)
+        app = self.read("Core/Src/robot_firmware_app.c")
+        i2c = main.index("MX_I2C2_Init();")
+        app_init = main.index("RobotFirmwareApp_Init();")
+        self.assertLess(i2c, app_init)
+
+        init_start = app.index("void RobotFirmwareApp_Init(void)")
+        service_start = app.index("void RobotFirmwareApp_Service(void)", init_start)
+        init_body = app[init_start:service_start]
+        self.assertIn("LCD_DiagnosticInit();", init_body)
+        self.assertIn("LCDRenderer_Init();", init_body)
+        self.assertIn("I2CAsyncTransport_Init(&hi2c2);", init_body)
+        self.assertIn("(void)LCD2004_BoardInit();", init_body)
+        self.assertLess(init_body.index("I2CAsyncTransport_Init(&hi2c2);"),
+                        init_body.index("(void)LCD2004_BoardInit();"))
+
+        service_end = app.index("\\n}", service_start)
+        service_body = app[service_start:service_end]
+        self.assertIn("LCD_ObserveSources();", service_body)
+        self.assertIn("LCDRenderer_Service(HAL_GetTick());", service_body)
+        self.assertIn("LCD2004_Service();", service_body)
         self.assertIn('"MOTION CTRL: N/A"', self.read("Core/Src/lcd_renderer.c"))
-        self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", main)
+        self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", app)
+
+        # The CubeMX entry point owns application lifecycle, not LCD internals.
+        self.assertIn("RobotFirmwareApp_Init();", main)
+        self.assertIn("RobotFirmwareApp_Service();", main)
+        self.assertNotIn("LCD_DiagnosticInit();", main)
 
     def test_board_mapping_is_explicit_and_enabled(self):
         board = self.read("Core/Inc/lcd2004_board_config.h")

@@ -39,6 +39,8 @@ new schema version only when an existing message's bytes/semantics must change.
 | 0x14 | DRIVE_PRESET | Android -> STM32 | ROBOT_CONTROL_LINK_V1.md | C/Java codecs and dispatcher mapping exist; no active motor executor |
 | 0x15 | PLATFORM_TELEMETRY_REQUEST | Android -> STM32 | PLATFORM_TELEMETRY_V1.md | Contract and literal vector exist; codecs/runtime pending |
 | 0x16 | PLATFORM_TELEMETRY | STM32 -> Android | PLATFORM_TELEMETRY_V1.md | Contract and literal vector exist; codecs/snapshot/runtime pending |
+| 0x17 | SERVICE_TIMING_REQUEST | Android -> STM32 | ROBOT_SERVICE_TIMING_V1.md | Contract and C codec; firmware route pending |
+| 0x18 | SERVICE_TIMING_RESPONSE | STM32 -> Android | ROBOT_SERVICE_TIMING_V1.md | Contract and C codec; firmware route pending |
 | 0x20 | VISION_EVENT | Android -> STM32 | No complete contract | Proposal/reserved; must not be transmitted |
 | 0x30 | CONFIG_COMMAND | Android -> STM32 | ROBOT_MOTION_CONFIG_V1.md | C/Java implementation exists; see its tests/vectors |
 | 0x31 | CONFIG_RESPONSE | STM32 -> Android | ROBOT_MOTION_CONFIG_V1.md | C/Java implementation exists; see its tests/vectors |

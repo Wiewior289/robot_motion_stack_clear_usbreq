@@ -93,7 +93,7 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertLess(init_body.index("I2CAsyncTransport_Init(&hi2c2);"),
                         init_body.index("(void)LCD2004_BoardInit();"))
 
-        service_end = app.index("\\n}", service_start)
+        service_end = app.index("\n}", service_start)
         service_body = app[service_start:service_end]
         self.assertIn("LCD_ObserveSources();", service_body)
         self.assertIn("LCDRenderer_Service(HAL_GetTick());", service_body)

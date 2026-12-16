@@ -1367,3 +1367,39 @@ No protocol, transport, CubeMX, GPIO, PWM or production configuration changes ar
 The standalone controller test exercises dispatcher-to-controller behavior with a simulated `RobotMotionPlatformOps`; it does not execute the complete firmware `RobotMotionBench` / CZAR callback / `RobotFirmwareApp_Service()` path. The exact firmware binding is covered separately by the adapter host smoke test and STM32 compile/link. A later host application harness can cover that complete call path without enabling hardware outputs.
 
 The STM32 service still uses cooperative main-loop cadence, not a measured deterministic control tick. Adapter commissioning, local ARM qualification, physical interlock/E-STOP feedback and target timing verification remain open. No motor enable is authorized.
+
+
+## 2026-12-16 CZAR-to-motion-controller host integration test
+
+A dedicated host integration fixture was added at
+`docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c`. It sends a byte-built
+CZAR V1 request through the real incremental `CzarParser_Feed()`, then uses the
+same `RobotMotionBench_Accept()` payload-copy boundary used by the firmware
+`CZAR_OnFrame()` callback. It processes the application message through the real
+`RobotMotionBench_ProcessWithTrace()`, which classifies the application header
+and dispatches the control message into the same dispatcher instance owned by
+`RobotMotionController`. The test then calls the controller service step with a
+fake `RobotMotionPlatformOps`.
+
+The test deliberately uses the all-zero, uncommissioned controller configuration
+that is active in firmware. It proves that a syntactically valid SET_MOTION
+arriving over CZAR is decoded and reaches dispatcher policy, but is not accepted
+for execution while readiness/ARM are unavailable; the fake platform must never
+receive `apply_body_velocity()`. A second case corrupts the CZAR CRC and verifies
+that the request never reaches bench acceptance.
+
+The STM32 workflow now compiles and runs this integration fixture and includes
+the test source in both push and pull-request path filters.
+
+**Scope boundary:** the test exercises the real parser, bench, router, dispatcher,
+controller and platform-ops interface. The callback wrapper is a host fixture
+that calls the same bench acceptance API as the production static
+`CZAR_OnFrame()`; it does not compile the HAL-bound `robot_firmware_app.c`
+or invoke the literal static callback/`RobotFirmwareApp_Service()` function.
+The firmware runtime binding itself remains covered by cross-compile/link and
+source integration. This is intentionally not claimed as a literal host execution
+of the entire HAL-bound main loop.
+
+No CZAR/control-link wire contract, ACK/retry behavior, USB transport, hardware
+initialization, readiness, ARM, adapter commissioning or motor-output permission
+was changed. CI must pass before this fixture is labelled `HOST_TESTED`.

@@ -202,9 +202,6 @@ jobs:
             -o "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
           "$RUNNER_TEMP/test_robot_wheel_startup_acquisition"
 
-      - name: Static observer contract tests
-        run: python3 tests/test_lcd2004_static.py
-
       - name: Install ARM GNU Toolchain
         run: |
           sudo apt-get update
@@ -225,3 +222,11 @@ jobs:
             ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.bin
             ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.map
           if-no-files-found: error
+  static-observer-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Static observer contract tests
+        run: python3 tests/test_lcd2004_static.py
+

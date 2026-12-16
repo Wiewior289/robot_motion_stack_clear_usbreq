@@ -10,6 +10,7 @@
 #include "robot_motion_controller.h"
 #include "robot_stm32_vacuum_platform_adapter.h"
 #include "robot_wheel_encoder.h"
+#include "robot_service_timing_probe.h"
 #include "robot_estop_relay.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
@@ -105,6 +106,7 @@ static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 
 static RobotMotionBench motion_bench;
 static RobotWheelEncoder wheel_encoder;
+static RobotServiceTimingProbe service_timing_probe;
 
 /*
  * Runtime binding only. The platform adapter is deliberately NOT initialized:
@@ -735,6 +737,7 @@ void RobotFirmwareApp_Init(void)
   {
     Error_Handler();
   }
+  RobotServiceTimingProbe_Init(&service_timing_probe);
 
   /* TIM5 CH1/CH2 are single-channel wheel pulse inputs; direction is inferred. */
   if (RobotWheelEncoder_Init(&wheel_encoder, &htim5) == 0U)
@@ -773,6 +776,7 @@ void RobotFirmwareApp_Init(void)
 
 void RobotFirmwareApp_Service(void)
 {
+    (void)RobotServiceTimingProbe_Begin(&service_timing_probe, TIM2->CNT);
 
     /*
      * Service the portable motion state machine from the firmware application.
@@ -821,4 +825,5 @@ void RobotFirmwareApp_Service(void)
     LCD_ObserveSources();
     LCDRenderer_Service(HAL_GetTick());
     LCD2004_Service();
+    (void)RobotServiceTimingProbe_End(&service_timing_probe, TIM2->CNT);
 }

@@ -763,7 +763,7 @@ void RobotFirmwareApp_Init(void)
 
   RobotMotionLed_Init();
 
-  /* LCD is an observer only. An unverified PCF8574 mapping keeps it disabled. */
+  /* LCD is an observer only; the validated HM-style PCF8574 profile is enabled. */
   LCD_DiagnosticInit();
   LCDRenderer_Init();
   I2CAsyncTransport_Init(&hi2c2);

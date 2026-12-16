@@ -2,6 +2,7 @@
 #include "robot_motion_result_v2.h"
 #include "robot_control_dispatcher.h"
 #include "robot_application_router.h"
+#include "robot_service_timing_link_v1.h"
 
 #include <string.h>
 
@@ -221,6 +222,24 @@ void RobotMotionBench_Init(RobotMotionBench *bench)
         ROBOT_MOTION_BENCH_PERIPHERAL_MAX_LEASE_US);
 }
 
+void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
+                                            RobotServiceTimingProbe *probe)
+{
+    if (bench != NULL)
+        bench->service_timing_probe = probe;
+}
+
+uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench)
+{
+    if ((bench == NULL) || (bench->service_timing_reset_pending == 0U))
+        return 0U;
+    if ((bench->service_timing_probe == NULL) ||
+        (RobotServiceTimingProbe_Reset(bench->service_timing_probe) == 0U))
+        return 0U;
+    bench->service_timing_reset_pending = 0U;
+    return 1U;
+}
+
 uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
                                 const CzarRequest *request,
                                 uint32_t rx_timestamp_us)
@@ -383,6 +402,57 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         {
             bench->request.status = CZAR_STATUS_OK;
             bench->response_payload_len = (uint16_t)config_length;
+        }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if (route == ROBOT_APPLICATION_ROUTE_SERVICE_TIMING_REQUEST)
+    {
+        RobotServiceTimingRequest timing_request;
+        RobotServiceTimingResponse timing_response;
+
+        if ((bench->service_timing_probe == NULL) ||
+            (RobotServiceTimingLinkV1_DecodeRequest(
+                bench->request_payload, bench->request_payload_len,
+                &timing_request) != ROBOT_MOTION_STATUS_OK) ||
+            (RobotServiceTimingProbe_GetSnapshot(
+                bench->service_timing_probe, &timing_response.snapshot) == 0U))
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+            bench->processed = 1U;
+            return 1U;
+        }
+
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U)
+            bench->next_message_id = 1U;
+        timing_response.message_id = response_message_id;
+        timing_response.in_reply_to_message_id = timing_request.message_id;
+        timing_response.operation = timing_request.operation;
+        timing_response.result =
+            (timing_request.operation == ROBOT_SERVICE_TIMING_OPERATION_RESET) ?
+            ROBOT_SERVICE_TIMING_RESULT_RESET_SCHEDULED :
+            ROBOT_SERVICE_TIMING_RESULT_OK;
+
+        if (RobotServiceTimingLinkV1_EncodeResponse(
+                &timing_response,
+                bench->response_payload,
+                sizeof(bench->response_payload),
+                &encoded_length) != ROBOT_MOTION_STATUS_OK)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->response_payload_len = 0U;
+            bench->application_decode_errors++;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)encoded_length;
+            if (timing_request.operation == ROBOT_SERVICE_TIMING_OPERATION_RESET)
+                bench->service_timing_reset_pending = 1U;
         }
         bench->processed = 1U;
         return 1U;

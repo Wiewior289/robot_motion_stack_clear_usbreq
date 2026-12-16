@@ -148,7 +148,6 @@ def main() -> int:
     try:
         with serial.Serial(args.port, args.baud, timeout=0.05,
                            write_timeout=args.timeout) as port:
-            port.dtr = True
             time.sleep(0.1)
             result = exchange(port, session_id, sequence, message_id,
                               operation, args.timeout)

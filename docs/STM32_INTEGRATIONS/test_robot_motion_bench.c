@@ -1,4 +1,5 @@
 #include "robot_motion_bench.h"
+#include "robot_service_timing_link_v1.h"
 #include "robot_control_link_v1.h"
 #include "robot_application_router.h"
 
@@ -522,6 +523,71 @@ static void test_application_router_direction_and_header_guards(void)
     }
 }
 
+static void test_service_timing_snapshot_and_deferred_reset(void)
+{
+    RobotMotionBench bench;
+    RobotServiceTimingProbe probe;
+    RobotServiceTimingRequest timing_request;
+    RobotServiceTimingResponse timing_response;
+    CzarRequest request;
+    const CzarRequest *response_request;
+    const uint8_t *response_payload;
+    uint16_t response_len;
+    uint8_t payload[ROBOT_SERVICE_TIMING_REQUEST_WIRE_SIZE];
+    size_t payload_len = 0U;
+    TestContext context = {{1U, 2U}, 0U, 0U, 0U};
+
+    RobotMotionBench_Init(&bench);
+    RobotServiceTimingProbe_Init(&probe);
+    RobotMotionBench_SetServiceTimingProbe(&bench, &probe);
+    assert(RobotServiceTimingProbe_Begin(&probe, 100U) == 1U);
+    assert(RobotServiceTimingProbe_End(&probe, 112U) == 1U);
+    assert(RobotServiceTimingProbe_Begin(&probe, 150U) == 1U);
+    assert(RobotServiceTimingProbe_End(&probe, 169U) == 1U);
+
+    timing_request.message_id = 0x1234U;
+    timing_request.operation = ROBOT_SERVICE_TIMING_OPERATION_SNAPSHOT;
+    assert(RobotServiceTimingLinkV1_EncodeRequest(
+        &timing_request, payload, sizeof(payload), &payload_len) == ROBOT_MOTION_STATUS_OK);
+    make_request(&request, payload, (uint16_t)payload_len);
+    assert(RobotMotionBench_Accept(&bench, &request, 200U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response_payload, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_OK);
+    assert(RobotServiceTimingLinkV1_DecodeResponse(
+        response_payload, response_len, &timing_response) == ROBOT_MOTION_STATUS_OK);
+    assert(timing_response.in_reply_to_message_id == timing_request.message_id);
+    assert(timing_response.snapshot.sample_count == 2U);
+    assert(timing_response.snapshot.last_execution_us == 19U);
+    assert(timing_response.snapshot.max_execution_us == 19U);
+    assert(timing_response.snapshot.last_entry_interval_us == 50U);
+    assert(timing_response.snapshot.max_entry_interval_us == 50U);
+    RobotMotionBench_Complete(&bench);
+
+    timing_request.message_id++;
+    timing_request.operation = ROBOT_SERVICE_TIMING_OPERATION_RESET;
+    assert(RobotServiceTimingLinkV1_EncodeRequest(
+        &timing_request, payload, sizeof(payload), &payload_len) == ROBOT_MOTION_STATUS_OK);
+    make_request(&request, payload, (uint16_t)payload_len);
+    assert(RobotMotionBench_Accept(&bench, &request, 250U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response_payload, &response_len) == 1U);
+    assert(RobotServiceTimingLinkV1_DecodeResponse(
+        response_payload, response_len, &timing_response) == ROBOT_MOTION_STATUS_OK);
+    assert(timing_response.result == ROBOT_SERVICE_TIMING_RESULT_RESET_SCHEDULED);
+    assert(timing_response.snapshot.sample_count == 2U);
+    assert(bench.service_timing_reset_pending == 1U);
+    RobotMotionBench_Complete(&bench);
+
+    assert(RobotMotionBench_ApplyPendingServiceTimingReset(&bench) == 1U);
+    assert(bench.service_timing_reset_pending == 0U);
+    assert(RobotServiceTimingProbe_GetSnapshot(&probe, &timing_response.snapshot) == 1U);
+    assert(timing_response.snapshot.sample_count == 0U);
+    assert(timing_response.snapshot.max_execution_us == 0U);
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -530,6 +596,7 @@ int main(void)
     test_config_set_v2_axis_detection_and_session_reset();
     test_control_plane_dispatch_without_motion_executor();
     test_application_router_direction_and_header_guards();
+    test_service_timing_snapshot_and_deferred_reset();
     puts("ROBOT MOTION bench dispatcher tests: PASS");
     return 0;
 }

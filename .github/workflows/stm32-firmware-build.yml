@@ -175,6 +175,8 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_peripheral_controller.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_link_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_probe.c \
             docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c \
             -lm -o "$RUNNER_TEMP/test_robot_firmware_motion_path"
           "$RUNNER_TEMP/test_robot_firmware_motion_path"

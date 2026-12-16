@@ -80,7 +80,7 @@ uint8_t RobotServiceTimingProbe_GetSnapshot(
     const RobotServiceTimingProbe *probe,
     RobotServiceTimingProbeSnapshot *out_snapshot)
 {
-    if ((probe == NULL) || (out_snapshot == NULL) || (probe->active != 0U))
+    if ((probe == NULL) || (out_snapshot == NULL))
     {
         return 0U;
     }

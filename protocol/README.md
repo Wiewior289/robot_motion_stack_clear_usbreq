@@ -58,6 +58,7 @@ literal golden vectors, C/Java codecs, dispatch routing and tests as one reviewe
 - `ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md`
 - `ROBOT_CONTROL_LINK_V1_GOLDEN_VECTORS.md`
 - `PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md`
+- `ROBOT_SERVICE_TIMING_V1_GOLDEN_VECTORS.md`
 - Configuration and result-V2 fixtures are maintained with their respective contracts/tests;
   add a dedicated vector file if the current fixture location is unclear.
 

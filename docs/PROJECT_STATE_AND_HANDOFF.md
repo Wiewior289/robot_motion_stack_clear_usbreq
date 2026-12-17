@@ -13,8 +13,8 @@
 ## Current reconciled snapshot (2026-12-17)
 
 - Audited branch: `work/repository-contract-audit-2026-12-15`.
-- Audited source/runtime HEAD: `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`. Documentation reconciliation commits have since advanced the branch to `b715bc7ccf624260a5b321019ad32e2b9388ac6c`; no firmware or Android source was changed in those documentation commits.
-- Android workflow at source/runtime audit HEAD: PASS, run `49909382916`. The Android workflow for the latest documentation HEAD was running as run `50178193420` at the last status check.
+- Audited source/runtime HEAD: `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`. Documentation reconciliation and final audit clean-up have since advanced the branch through `e58687c0dcb5cc6e9f7e7e98734a69f7e6fa4061`; those commits changed documentation only, not firmware or Android source.
+- Android workflow at source/runtime audit HEAD: PASS, run `49909382916`. Android workflow at documentation revision `b715bc7` later completed PASS, run `50178193420`; run `50178627328` for `eef2237` was in progress at the latest check, and `e58687c` contains documentation-only changes after it.
 - Latest STM32F405 build: PASS, run `49908570463` on `7f2124210efe6bb8df419658318b56fb8f616a9d`. The commits from that STM32-tested revision through the current documentation HEAD contain documentation-only changes; firmware sources are unchanged.
 - The controller is instantiated, bound to the bench dispatcher and platform-ops callbacks, and stepped from `RobotFirmwareApp_Service()`. This is a fail-closed cooperative runtime binding, not an enabled motion path.
 - The scheduler primitive is implemented and host-tested but is not called by the firmware runtime. It does not yet pace `RobotMotionController_Step()`.

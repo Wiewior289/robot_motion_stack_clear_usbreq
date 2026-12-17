@@ -38,14 +38,21 @@ movement. All values must be reviewed against target measurements and the physic
 - A production overrun threshold and resulting fault transition remain OPEN until these
   measurements exist. Do not infer WCET from host tests or a public example.
 
-## 3. Safety semantics retained
+## 3. Target safety requirements (not active in the current firmware)
 
-- Link watchdog expiry revokes remote motion authority and causes local stop behavior.
-- Command lease expiry stops the active command even if HEARTBEAT continues.
-- Android reconnect or a fresh HEARTBEAT never resumes a previous command.
-- STOP is handled locally by STM32 and cannot wait for an Android retry.
-- If STOP cannot be physically confirmed within the commissioned timeout, remain latched
-  in FAULT / safe state; do not retry motion.
+The following are acceptance semantics for the completed motion controller, not a claim
+that the current firmware is already executing them on the physical platform. The portable
+controller contains related watchdog/lease/stop logic, but its configuration is zero,
+dispatcher readiness is false, and the platform adapter is not initialized. The running
+firmware rejects STOP/SET_MOTION as REJECTED_BAD_STATE; no physical stop operation is active.
+
+
+- Requirement: link watchdog expiry must revoke remote motion authority and request a local stop.
+- Requirement: command lease expiry must stop the active command even if HEARTBEAT continues.
+- Requirement: Android reconnect or a fresh HEARTBEAT must never resume a previous command.
+- Requirement: a valid STOP must be handled locally by STM32 and must not wait for an Android retry.
+- Requirement: if STOP cannot be physically confirmed within the commissioned timeout, remain
+  latched in FAULT / safe state; do not retry motion.
 - Android request/retry is status recovery only, never the stop mechanism.
 - Post-relay INA226 VBUS is bus-voltage feedback, not mechanical relay-contact feedback.
   POWER_ISOLATED requires a validated threshold, persistence interval, sample validity/age,

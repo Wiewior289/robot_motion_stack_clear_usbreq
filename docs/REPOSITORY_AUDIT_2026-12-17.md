@@ -3,7 +3,7 @@
 Repository: `Wiewior289/robot_motion_stack_clear_usbreq`  
 Branch: `work/repository-contract-audit-2026-12-15`  
 Source/runtime revision audited: `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`  
-Documentation reconciliation HEAD: `b715bc7ccf624260a5b321019ad32e2b9388ac6c`
+Documentation status verified through `e58687c0dcb5cc6e9f7e7e98734a69f7e6fa4061` (documentation-only commits after the source/runtime audit)
 
 This is a current status digest, not a replacement for normative protocol or hardware contracts. Older dated handoff entries describe earlier implementation stages. Use this digest and current source/contracts for present behavior.
 
@@ -116,6 +116,8 @@ The relay module's onboard Q1 drives its coil; PC1 connects directly to S. PC1 i
 - Corrected old descriptions that claimed the controller was not connected to firmware. Current state is controller initialized/bound/stepped cooperatively, but still fail-closed.
 - Corrected old descriptions that claimed adapter estimator/startup/PI source was absent. Those modules exist in source; adapter Init remains withheld.
 - Marked old pre-binding implementation plans and handoffs as historical where they contradicted current source.
+- Marked the early echo-only CZAR integration README as historical and corrected its obsolete claim that the current firmware has no application dispatcher.
+- Changed the provisional timing profile's watchdog/lease/STOP statements from active-sounding prose to explicit target requirements.
 - Updated the control-link contract: STOP/SET_MOTION are rejected because readiness remains false, not because a controller is absent.
 - Rewrote the data-path document to distinguish the integrated Android USB Probe from the separate standalone Motion Probe.
 - Kept CZAR V1, C/Java runtime logic, Android UI behavior and physical wiring unchanged.
@@ -127,10 +129,11 @@ At source/runtime audit revision `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`:
 - Latest STM32F405 firmware build PASS, run `49908570463` on `7f2124210efe6bb8df419658318b56fb8f616a9d`.
 - Comparison showed the intervening commits through the source/runtime audit revision were documentation-only; firmware source was unchanged.
 
-Documentation reconciliation HEAD `b715bc7ccf624260a5b321019ad32e2b9388ac6c`:
-- Android workflow run `50178193420` was in progress at the last recorded check.
-- No firmware or Android source files were changed by the reconciliation commits.
-- No new firmware build was triggered by documentation-only changes in the STM32 workflow path filter.
+Documentation verification through `e58687c0dcb5cc6e9f7e7e98734a69f7e6fa4061`:
+- Android workflow on `b715bc7ccf624260a5b321019ad32e2b9388ac6c`: PASS, run `50178193420`.
+- Android workflow on `eef2237e5aef0afe630b7b9e894280b11f953be3`: IN_PROGRESS at the last recorded check, run `50178627328`. The later `e58687c` commit only changes documentation.
+- The comparison from STM32-tested revision `7f2124210efe6bb8df419658318b56fb8f616a9d` through `e58687c` contains documentation files only; firmware source is unchanged.
+- No new STM32 build was required by the workflow's firmware path filter because no firmware source or build configuration changed.
 
 This audit did not flash firmware, change hardware wiring, activate the relay, initialize the adapter, start PWM or energize motors.
 

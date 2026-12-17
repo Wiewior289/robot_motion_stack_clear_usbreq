@@ -1,5 +1,13 @@
 # CZAR V1 protocol module and STM32 integration
 
+> Historical staged implementation log. Several early sections below describe the initial
+> echo-only CZAR benchmark before the application router and current RobotMotionBench runtime
+> were added. Do not treat those early “current main.c” statements as current behavior.
+> For present source/runtime state read `docs/PROJECT_STATE_AND_HANDOFF.md` and
+> `docs/REPOSITORY_AUDIT_2026-12-17.md`. This file remains useful for protocol test commands,
+> transport implementation notes and the historical development sequence.
+
+
 CZAR V1 is the transport contract in `protocol/CZAR_V1.md`. The application-level
 Robot Motion message contract is separate: `protocol/ROBOT_MOTION_PAYLOAD_V1.md`.
 They are independently versioned and must not be merged into one parser.
@@ -25,22 +33,24 @@ They are independently versioned and must not be merged into one parser.
   `USBD_BUSY` leaves the response pending for a later retry.
 - The parser callback copies the payload before returning because the parser's
   payload pointer refers to its internal working buffer.
-- TIM2 is initialized directly in `main.c` as a 32-bit free-running 1 MHz
-  counter. Its prescaler is derived from the live APB1 timer clock. With the
-  current clock tree (PCLK1=42 MHz, APB1 timer clock=84 MHz), PSC=83. Wraparound
-  occurs every 2^32 microseconds (about 71.6 minutes).
+- TIM2 is configured by the CubeMX-generated clock/timer setup as a 32-bit timebase.
+  `RobotFirmwareApp_Init()` starts it with `HAL_TIM_Base_Start(&htim2)` before the
+  service loop. With the current clock tree (PCLK1=42 MHz, APB1 timer clock=84 MHz),
+  PSC=83 gives 1 MHz; wraparound occurs every 2^32 microseconds (about 71.6 minutes).
 
 ### Current diagnostic behavior versus transport capability
 
-The current STM32 bench handler still echoes a valid request payload for its USB
-diagnostic benchmark. That is an application policy, not a CZAR V1 requirement.
-The generic response builder accepts a caller-selected response payload that may
-differ in content and length from the request. This is required for MOTION_RESULT.
+The echo behavior described in the first sentence was used by the initial CZAR transport
+benchmark and is superseded. The current firmware routes application payloads through
+`RobotApplicationRouter` and `RobotMotionBench`; IMU_BATCH and control-link messages use
+their application codecs/handlers, while SERVICE_TIMING requests use the existing response
+owner. CZAR V1 remains opaque to application semantics. The generic response builder accepts
+a caller-selected response payload that may differ in content and length from the request;
+this is required for MOTION_RESULT and other application responses.
 
-The current firmware emits empty payloads for non-OK diagnostic statuses. The planned
-application adapter must map malformed application payloads to PAYLOAD_ERROR and
-unsupported application message types to UNSUPPORTED_TYPE. That dispatcher is not
-implemented in the current main.c yet.
+Transport-level non-OK diagnostic status behavior remains separate from application-level
+PAYLOAD_ERROR / UNSUPPORTED_TYPE mapping. Do not use the historical echo benchmark text as
+a description of the current application router.
 
 ## Host-side synthetic tests
 
@@ -80,8 +90,9 @@ discontinuity reset, and response serialization with a payload different from th
 - A CRC-valid unsupported version is silently discarded.
 - The transport parser never validates application payload contents.
 - An OK response carries the application-selected response payload; echo is not required.
-- The current main.c handler remains an echo diagnostic until the application dispatcher
-  is integrated.
+- Historical initial-transport note: the echo diagnostic preceded application dispatch. The
+  current application router and bench dispatcher are integrated in `robot_firmware_app.c`;
+  the transport parser still treats PAYLOAD as opaque.
 
 ## ROBOT MOTION payload V1 C codec (Step A)
 
@@ -108,8 +119,9 @@ ROBOT MOTION payload V1 codec tests: PASS
 ```
 
 The codec decodes IMU_BATCH, encodes IMU_BATCH byte-for-byte, decodes MOTION_RESULT,
-and encodes MOTION_RESULT. It has no HAL, USB CDC or CZAR dependency. The main-loop
-dispatcher, detector and LED pattern state machine remain a separate Step B.
+and encodes MOTION_RESULT. It has no HAL, USB CDC or CZAR dependency. The following
+historical Step B section records the later main-loop dispatcher, detector and LED
+integration; those components are now part of the current firmware application path.
 
 
 ## Step B: STM32 bench dispatcher and LED integration

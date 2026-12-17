@@ -217,7 +217,7 @@ Remaining documentation review items:
 4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
 5. The current peripheral backend rejects all actuator channels as unavailable.
 6. No INA226 acquisition/threshold path was found in the active firmware.
-7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU.
+7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 logic remains powered from independent board VCC while USB CDC remains connected to Android. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
 9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
 
@@ -636,8 +636,10 @@ encoder test has yet been performed.
    sequencing with non-blocking coast/quiet/deadtime handling.
 5. Produce coherent feedback validity, interlocks, faults and measured stopped-state semantics.
 
-No adapter is instantiated, no PWM is started, no motion controller is integrated, and no traction
-output behavior changed in this slice.
+Historical checkpoint at this 2026-12-15 encoder-estimator slice: adapter/controller runtime
+binding had not yet been added. This status was superseded by later adapter source integration
+and the 2026-12-16 firmware Motion Controller runtime binding. Current state: controller
+initialized and stepped cooperatively; adapter Init withheld; PWM/L298N outputs not started.
 
 
 
@@ -681,8 +683,10 @@ invalid direction and ambiguous pulse duration. The STM32 workflow now includes 
 adds the active work branch to its push filters; the earlier workflow branch list did not include
 this work branch, so push-triggered CI would not have run there.
 
-The helper is not yet called by a concrete platform adapter. No PI, L298N, PWM, motion-controller
-or firmware runtime path was changed. No physical test or commissioning was performed.
+Historical checkpoint for the initial H-bridge direction-tracker helper: it had not yet been
+consumed by the adapter. Later adapter changes integrated direction tracking, PI and L298N
+sequencing into the source-level service. The adapter is still not initialized in firmware and
+no physical target commissioning is claimed.
 
 ### Remaining Stage 1 work
 
@@ -796,7 +800,9 @@ Extended `robot_stm32_vacuum_platform_adapter` with:
 A target sign change resets that wheel's integral state. Invalid feedback resets both PI states,
 zeros both duty requests and invalidates the control output. The first valid feedback sample
 establishes the PI time origin and produces no duty request; a later valid sample is required
-before PI can run. The adapter still does not call L298N or start PWM.
+before PI can run. At this differential-target/PI implementation checkpoint, L298N/PWM output calls had not yet
+been added. Later sections document adapter-side L298N binding and sequencing; firmware still
+does not initialize or start the output driver.
 
 ### Explicit startup limitation
 
@@ -815,8 +821,10 @@ wheel's direction epoch becomes ambiguous. The CI host-test compile command link
 500 mm/s wheel limit, proportional gain Q8=256 and zero integral gain) are test-only, not
 production tuning.
 
-No L298N/PWM operation, motion-controller callback, runtime scheduling, startup strategy,
-physical stopped-state proof or hardware commissioning is included in this slice.
+At this historical differential/PI host-test checkpoint, L298N/PWM operations, controller
+callback binding and startup/runtime scheduling were not yet present. Later dated sections
+document the source-level driver, startup and controller-binding additions. Physical stop
+qualification and hardware commissioning remain incomplete.
 
 ## 26. Differential/PI host-test link correction (2026-12-15)
 
@@ -1010,13 +1018,12 @@ inferred H-bridge direction. It has separate first-edge and period-acquisition t
 count alone is not valid speed feedback. Its host test and CI step cover state progression,
 timeouts, timer wrap and pulse-count wrap.
 
-The helper is not yet integrated into RobotStm32VacuumPlatformAdapter. The adapter does not yet
-run startup duty or perform a bumpless handoff to PI. Do not claim startup motion is implemented
-or enable runtime outputs. Next: integrate two independent helper instances under the adapter's
-single traction-output owner; hold startup duty on commanded wheels until all active wheels are
-READY; latch one traction fault and coast both wheels on any acquisition timeout; seed PI for
-bumpless handoff; add adapter-level host tests for pair coordination and fault behavior. Runtime
-and hardware commissioning remain separate gates.
+Historical checkpoint before the later adapter-owned startup/traction-service implementation:
+the helper had not yet been integrated, and startup duty/bumpless handoff were still open.
+Subsequent implementation sections in this handoff document the adapter-owned service,
+per-wheel control modes and coordinated startup-to-PI handoff in source/host tests. The adapter
+is not initialized in firmware; runtime readiness, ARM, interlocks and physical commissioning
+remain separate gates.
 
 
 ## 12. Decision update — active-wheel control and complete-pair odometry (2026-12-15)
@@ -1027,7 +1034,7 @@ DECIDED: the traction-control gate requires valid, fresh, direction-qualified fe
 
 DECIDED: odometry has a stricter completeness rule than traction control. Differential body velocity requires a valid pair of wheel estimates. If one wheel estimate is unavailable, odometry is invalid/unavailable; never synthesize zero for the missing wheel. Maintain separate per-wheel estimate status, active-wheel control validity and complete-pair odometry validity.
 
-IMPLEMENTATION STATUS: this decision is normative in docs/STM32_WHEEL_STARTUP_ACQUISITION.md. The current adapter source still has one aggregate feedback_valid gate and has not yet implemented the separate active-wheel control gate, complete-pair odometry projection, coordinated startup acquisition and bumpless PI handoff. These are explicit implementation gaps, not completed features. The adapter remains outside active firmware runtime; readiness, interlocks and physical stopped-state remain fail-closed. No motor runtime enablement is authorized by this decision.
+HISTORICAL IMPLEMENTATION STATUS at this decision checkpoint: the adapter still had an aggregate feedback gate and lacked the active-wheel/complete-pair/startup handoff features. Later 2026-12-15 source changes implement these features in the adapter's source-level traction service and host fixtures. Current runtime boundary: adapter Init is not called by firmware, dispatcher readiness remains false, and interlocks/physical stopped-state remain fail-closed. No motor runtime enablement is authorized.
 
 
 ## 20. Primary wheel-control adapter decision and implementation handoff (2026-12-15)
@@ -1213,12 +1220,13 @@ The workflow is configured to compile these tests and the STM32 target. Their pr
 in the repository is not proof of a PASS; the matching GitHub Actions result must be
 checked and recorded separately.
 
-The service is source-level IMPLEMENTED but is not connected to the firmware runtime.
-No claim is made here for target execution, physical PWM/GPIO timing, motor behavior,
-electrical noise immunity on the assembled platform, measured deadtime, stop threshold,
-or hardware commissioning. Startup duty, acquisition timeouts, reversal deadtime, motor
-speed limits and PI parameters remain caller-supplied. Readiness, interlocks, ARM,
-physical stopped-state and motor enable remain fail-closed.
+Historical checkpoint at the 2026-12-15 traction-service implementation: the adapter-owned
+service was implemented in source but its firmware binding had not yet been added. The later
+2026-12-16 runtime binding connects the controller to the adapter callbacks and steps the
+controller cooperatively. Adapter Init and runtime traction execution remain withheld. No
+claim is made here for target PWM/GPIO timing, motor behavior, electrical noise immunity,
+measured deadtime, stop threshold or hardware commissioning. Startup duty, acquisition
+timeouts, reversal deadtime, motor speed limits and PI parameters remain caller-supplied.
 
 
 ### Stop-qualifier floor correction after CI failure (2026-12-15)
@@ -1304,7 +1312,11 @@ The dispatcher API comment now correctly includes DRIVE_PRESET as a handled type
 
 ### Deliberate non-goals
 
-This change does not instantiate RobotMotionController, connect RobotMotionPlatformOps to firmware runtime, set dispatcher readiness, enable motor outputs, implement telemetry codecs/snapshot production, or add VISION_EVENT. The current fail-closed motion gate remains unchanged. USB CDC, CZAR stop-and-wait, ACK/retry and TX ownership are unchanged.
+Historical non-goals for the 2026-12-16 application-router slice, before the next
+`2026-12-16 firmware Motion Controller runtime binding` section. The controller binding was
+added immediately afterward. Current state: controller initialized/stepped cooperatively;
+adapter not initialized; dispatcher readiness false; no motor outputs enabled. This router
+change still did not implement PLATFORM_TELEMETRY codecs/snapshot production or VISION_EVENT.
 
 
 ## 2026-12-16 firmware Motion Controller runtime binding
@@ -1546,17 +1558,26 @@ This correction concerns the STM32 board's USB-C power pins. It does not qualify
 separate INA226 VBUS measurement wiring or prove relay contact position/load suitability.
 
 
-The WeAct STM32F4 64-pin CoreBoard V1.1 schematic confirms the Type-C connector's DP1/DP2
-pins connect to PA12 / USB_DP and DN1/DN2 connect to PA11 / USB_DN. CC1 and CC2 each have
-5.1 kOhm pull-downs, consistent with a USB device connection. The current CubeMX IOC also
-sets PA11/PA12 to USB_OTG_FS Device_Only, and `usb_device.c` registers the USB CDC class.
+### USB-C connector data and board power-domain correction (2026-12-17)
 
-This confirms the data-path mapping, not the board's complete VBUS power arrangement. The
-schematic shows solder bridge SB3 between VBUS and VCC; its fitted/open state and the actual
-external VCC supply arrangement have not been verified. The platform hardware contract
-explicitly leaves USB VBUS ownership unresolved. Do not connect USB while external VCC or
-another 5 V source is attached until SB3 state and power-path isolation are checked.
+The WeAct STM32F4 64-pin CoreBoard V1.1 schematic maps Type-C DP1/DP2 to PA12 / USB_DP and
+DN1/DN2 to PA11 / USB_DN. CC1 and CC2 have 5.1 kOhm pull-downs. CubeMX configures PA11/PA12
+as USB_OTG_FS Device_Only and `usb_device.c` registers USB CDC.
 
+Physical board inspection reported by the project owner closes the previous SB3/VBUS
+uncertainty for this board revision:
+- SB3 is not populated; only the unpopulated solder pads are present.
+- Board VCC and USB-C connector VBUS are separated.
+- The PCB includes reverse-current protection; external VCC does not feed the Android
+  host's USB VBUS.
+- The intended operating arrangement is STM32 board VCC from the robot pack through its
+  logic regulator, with USB CDC data connected to the Android Exynos host.
+- This is specific to the inspected WeAct board. Do not generalize it to other carrier
+  boards or revisions.
+
+This correction concerns the STM32 board's USB-C power pins. It does not qualify separate
+INA226 VBUS measurement wiring, relay contact position/load suitability or relay feedback.
+ 
 
 ## 2026-12-17 physical service-timing evidence
 

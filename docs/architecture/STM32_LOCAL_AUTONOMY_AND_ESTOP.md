@@ -103,7 +103,7 @@ Preserve TIM2 as the 1 MHz 32-bit monotonic timebase and TIM5 as the separate wh
 - Reset/startup: PC1 is driven LOW before runtime services.
 SUPERSEDED: an earlier proposal used a separate external transistor stage between PC1 and the relay-control domain. The selected Songle relay module already has onboard Q1; current prototype wiring is direct PC1 -> module S, with module + supplied from USB-side +5 V through the physical NC E-STOP and module - connected to common logic GND. MOSFET-module CH4 is unused.
 - Physical button: normally-closed contact in series with relay-coil supply, independent of MCU firmware.
-- Power contact: normally-open relay contact interrupts the battery feed to MAINBOARD. STM32 remains USB-powered independently. Verify the contact is in series with the intended battery feed.
+- Power contact: normally-open relay contact interrupts the battery feed to MAINBOARD. STM32 logic remains powered from its independent always-on VCC supply; USB CDC remains connected to the Android host. On the inspected WeAct board SB3 is unpopulated, VCC and connector USB VBUS are separated, and reverse-current protection is present. Verify the relay contact is in series with the intended battery feed.
 - Feedback: a separate contact/feedback input is needed to prove contact state. Current PC1 implementation only knows requested GPIO state.
 - No automatic re-arm after E-STOP, MCU reset, watchdog or link loss.
 
@@ -206,7 +206,7 @@ Exit: measured freshness under full IMU/control load; camera/Android loss is saf
 
 ## 11. Current implementation boundary
 
-The current commit adds PC1 to CubeMX pin configuration and GPIO initialization and introduces `robot_estop_relay.c/.h`. It initializes LOW and requires both local ARM and safety-interlock booleans before requesting HIGH. The active firmware has not yet connected a physical local ARM source, complete platform adapter, contact feedback or runtime permit request. Therefore the relay remains OFF in the current running application.
+The firmware initializes PC1 LOW through `RobotEstopRelay_Init()` and provides a guarded `RobotEstopRelay_RequestPermit()` API. The firmware-owned Motion Controller is now bound to the dispatcher and platform callback interface, but the vacuum adapter is not initialized, no physical local ARM source/debounce path exists, no contact feedback is available, and no runtime caller invokes `RobotEstopRelay_RequestPermit()`. Therefore the relay remains de-energized in the current running application. This is a source/runtime status statement, not a physical E-STOP qualification.
 
 No physical relay, contact, motor or INA226 address test is claimed by this document.
 

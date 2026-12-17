@@ -1,7 +1,7 @@
 # ROBOT CONTROL LINK V1
 ## Kontrakt komunikacji Android / Exynos ↔ STM32
 
-**Status:** kontrakt aplikacyjny V1; komunikaty sterujące są zdefiniowane, integracja wykonawcza pozostaje częściowa  
+**Status:** kontrakt aplikacyjny V1; komunikaty sterujące i dispatcher/controller boundary są zaimplementowane. Motion Controller jest związany z firmware i wykonywany kooperacyjnie, ale readiness pozostaje false, adapter nie jest inicjalizowany, a fizyczne wykonanie ruchu pozostaje fail-closed.  
 **Warstwa transportowa:** CZAR V1  
 **Warstwa aplikacyjna:** wspólny nagłówek ROBOT MOTION PAYLOAD V1 + komunikaty sterujące + PLATFORM TELEMETRY V1  
 **Interfejs:** USB CDC-ACM  
@@ -734,7 +734,7 @@ Android starts a periodic HEARTBEAT producer after the initial STM32 configurati
 - ANDROID_STATE is currently sent as 0x00 because the protocol has not assigned an enum to that field. FLAGS is sent as zero; flag semantics remain undefined.
 - Android counts queued rejections, completed TX operations, and validated MOTION_STATUS replies. The session CSV includes HEARTBEAT_QUEUED, HEARTBEAT_SEND_BEGIN, HEARTBEAT_SEND_END and MOTION_STATUS records.
 
-This stage exercises the end-to-end HEARTBEAT request/response path. It does not implement the STM32 link watchdog, command lease, motor control, or a physical stop path. The current STM32 bench dispatcher responds with SAFE_STANDBY; this is not evidence that a watchdog is active.
+This stage exercises the end-to-end HEARTBEAT request/response path. The portable dispatcher and Motion Controller contain heartbeat freshness, link-watchdog and command-lease logic, but the firmware controller configuration is zero, the controller is not armed and readiness remains false. Therefore the watchdog/lease logic is not an active, target-qualified motion safety response. The current STM32 bench response is SAFE_STANDBY; this is not evidence that an active watchdog stop has been exercised.
 
 ### 17.9. Runtime STOP and SET_MOTION producers
 
@@ -747,7 +747,7 @@ Android exposes two non-USB command producer entry points while the capture sess
 - The existing `executeCzar()` response path validates MOTION_STATUS type, exact payload length, IN_REPLY_TO_MESSAGE_ID and COMMAND_ID. A valid MOTION_STATUS with REJECTED_* is a successfully correlated response, not an accepted command.
 - Session CSV records MOTION_STATUS details; sparse trace markers include queue offer/rejection, scheduler dequeue, command send begin/end, command result and reported motion state.
 
-The current STM32 bench dispatcher intentionally returns REJECTED_BAD_STATE for both STOP and SET_MOTION because no Motion Controller or motor executor is connected. Consequently, this stage validates Android producer/scheduler/transport/correlation behavior only. It must not be interpreted as a working stop function or permission to energize motors. STOP priority applies to queued work and does not preempt a transaction already owned by the TX worker.
+The current firmware initializes the Motion Controller, binds it to the dispatcher and calls `RobotMotionController_Step()` from `RobotFirmwareApp_Service()`. However, `motion_controller_ready` remains false because controller configuration is zero and the platform adapter is not initialized. The dispatcher therefore returns REJECTED_BAD_STATE for both STOP and SET_MOTION. Consequently, this stage validates Android producer/scheduler/transport/correlation behavior and the firmware rejection path only. It is not a working physical stop path and does not permit motor energization. STOP priority applies to queued Android work and does not preempt a transaction already owned by the TX worker.
 
 ### 17.10. STM32 Application Dispatcher foundation
 
@@ -760,9 +760,9 @@ The STM32 application path now classifies each complete ROBOT MOTION V1 payload 
 - The command handoff has two fixed slots: dedicated P0 STOP and P1 SET_MOTION. STOP clears a pending SET_MOTION and is returned first. A newer pending SET_MOTION replaces the older pending SET_MOTION. SET_MOTION is rejected while STOP is pending.
 - Command IDs are session-scoped and must advance modulo 32 bits. The most recent command result is cached: replay of the same COMMAND_ID and same command data returns the cached result without re-enqueueing; reuse of that ID with different data is rejected. Older IDs are rejected and never executed again.
 - The command lease starts when SET_MOTION is accepted into the dispatcher. HEARTBEAT does not refresh it. The lease remains active while an accepted STOP is waiting in the P0 slot and is cleared when the Motion Controller takes that STOP. `RobotControlDispatcher_IsCommandLeaseExpired()` uses unsigned TIM2 elapsed-time arithmetic. A future Motion Controller must check the lease before applying a dequeued SET_MOTION; queue dequeue alone is not permission to energize an output.
-- `motion_controller_ready` defaults to false. The current bench does not enable it, so all motion commands continue to return REJECTED_BAD_STATE. The queue is exercised by host tests with readiness explicitly enabled; no production consumer exists yet.
+- `motion_controller_ready` defaults to false. Firmware instantiates the controller and calls its Step function, but deliberately keeps readiness false because the controller config is zero and the platform adapter is not initialized. As a result, runtime motion commands continue to return REJECTED_BAD_STATE. Host tests separately exercise the queue with readiness explicitly enabled; the production controller consumer is present but cannot take commands while readiness remains false.
 
-These APIs establish routing, bounded handoff and timing state only. The next integration step is a real Motion Controller that consumes `RobotControlDispatcher_TakeNextCommand()`, owns the motion state machine, applies local interlocks and performs the stop sequence. Until that exists, ACCEPTED cannot be returned by the running firmware and no physical motor output is enabled by this module.
+These APIs establish routing, bounded handoff and timing state. The firmware-owned Motion Controller now consumes `RobotControlDispatcher_TakeNextCommand()` in its Step function, but dispatcher readiness remains false and the platform adapter is not initialized. The next step is not to add a second controller: it is to qualify the adapter, local ARM/interlocks and deterministic control schedule before readiness can be enabled. ACCEPTED is not currently returned by the running firmware for motion commands, and no physical motor output is enabled.
 
 
 
@@ -839,8 +839,8 @@ RESULT: 1 ACCEPTED, 2 REJECTED_BAD_STATE, 3 REJECTED_RANGE, 4 REJECTED_EXPIRED, 
 
 Android jest źródłem ograniczonych żądań, obserwacji i interfejsem operatora. Nie jest właścicielem GPIO, PWM, wyjść MOSFET, przekaźnika E-STOP ani fizycznej decyzji o dopuszczeniu napędu. STM32 podejmuje decyzję ACCEPTED/REJECTED na podstawie lokalnego feedbacku (FB), aktualności i wiarygodności danych, interlocków, lokalnego ARM, stanu maszyny, command lease, watchdogów i aktywnych faultów. Każda komenda wykonawcza musi przejść lokalną walidację; Android nie może ominąć ani wyłączyć interlocków.
 
-E-STOP power path (accepted prototype): relay-module + receives STM32 USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; PC1 `ESTOP_RELAY_EN` connects directly to module S (3.3 V); onboard Q1 drives the coil. Relay NO power contact is in series with the battery feed to MAINBOARD. MOSFET-module CH4 is unused. STM32 remains powered from Android USB while MAINBOARD battery feed is open. PC1 is a permit command, not contact feedback. Contact feedback and welded-contact detection are not yet implemented. No automatic re-arm after STOP, E-STOP, reset, watchdog, link loss or fault.
+E-STOP power path (accepted prototype): relay-module + receives Android-host USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; PC1 `ESTOP_RELAY_EN` connects directly to module S (3.3 V); onboard Q1 drives the coil. Relay NO power contact is in series with the battery feed to MAINBOARD. MOSFET-module CH4 is unused. STM32 board logic is powered on the independent VCC domain while USB CDC remains connected to Android; on the inspected WeAct board USB-C VBUS and VCC are separated, SB3 is unpopulated and reverse-current protection is present. PC1 is a permit command, not contact feedback. Contact feedback and welded-contact detection are not yet implemented. No automatic re-arm after STOP, E-STOP, reset, watchdog, link loss or fault.
 
-The available Omron relay is reported as a 5 V AC/DC coil with 250 V AC / 10 A contact marking. Exact part number and DC switching rating are not part of this protocol contract. Do not infer a DC rating from the AC marking. Verify the manufacturer rating for the actual battery voltage and measured inrush/stall current in the hardware commissioning record.
+Historical inventory text about an available Omron 5 V AC/DC relay is superseded by the selected Songle SRD-05VDC-SL-C relay module documented in `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`. This protocol does not define relay electrical ratings. Do not infer DC interruption suitability from an AC contact marking; verify the exact module/relay data and load conditions in the hardware commissioning record.
 
 Accepted current-monitor assignment: INA226 `0x41` (A1=GND, A0=VS) = main-brush current; INA226 `0x44` (A1=VS, A0=GND) = vacuum-motor current. These are hardware assignments, not fields or semantics added to the V1 wire format.

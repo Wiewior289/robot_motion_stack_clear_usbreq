@@ -6,7 +6,7 @@ A modular Android + STM32 motion-control workspace. The repository keeps indepen
 
 Before continuing implementation, read [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md) and the [2026-12-17 repository audit](docs/REPOSITORY_AUDIT_2026-12-17.md). The handoff records implementation chronology; the audit digest is the current cross-layer status summary. Keep both synchronized with source, contracts, test results and hardware evidence.
 
-- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: existing Android USB Host / CZAR V1 diagnostic application; the future manual motion console is a separate tab in this app and reuses its USB service/TX owner.
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: Android USB Host / CZAR V1 diagnostic application with LINK and TESTS/LOCAL tabs, local and synthetic IMU profiles, bounded RAM/rotating CSV logging, and SERVICE TIMING V1 requests routed through its single TX owner. Traction DRY_RUN is not integrated.
 - `integrations/STM32_firmware/STM32F405_USB_CDC`: STM32F405 USB CDC firmware and frozen CZAR V1 implementation.
 - `modules/android_imu_probe`: Android sensor acquisition, timestamp preservation, per-sensor ring buffers and rolling vector averages.
 - `modules/robot_motion_payload`: pure-Java application payload and control-link codecs; platform telemetry codecs are not implemented yet.

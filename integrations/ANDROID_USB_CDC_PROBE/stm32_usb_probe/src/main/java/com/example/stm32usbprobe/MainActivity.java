@@ -1991,7 +1991,6 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void stopCapture() {
         if (!captureRunning.getAndSet(false)) return;
         syntheticGeneratorRunning.set(false);
-        localOnlyCapture = false;
         cancelHeartbeatProducer();
         reader.stop();
         txExecutor.execute(() -> {
@@ -2003,6 +2002,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            localOnlyCapture = false;
             SessionLogger current = logger;
             if (current != null) lastRunRamRows = current.snapshotRecentRows();
             logger = null;

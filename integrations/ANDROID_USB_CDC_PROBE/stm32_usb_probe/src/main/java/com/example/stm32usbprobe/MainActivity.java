@@ -934,6 +934,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         batchAttempted.set(0L);
         batchTokenCounter.set(0L);
         txQueueDrops.set(0L);
+        sensorSequenceAccel = sensorSequenceGyro = sensorSequenceGame = 0L;
         captureRunning.set(true);
 
         int registered = 1;
@@ -2026,8 +2027,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     }
 
     private void stopCapture() {
-        if (!captureRunning.getAndSet(false)) return;
         syntheticGeneratorRunning.set(false);
+        if (!captureRunning.getAndSet(false)) return;
         cancelHeartbeatProducer();
         reader.stop();
         txExecutor.execute(() -> {
@@ -2043,16 +2044,20 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             SessionLogger current = logger;
             if (current != null) lastRunRamRows = current.snapshotRecentRows();
             logger = null;
+            String savedCsvPath = "";
             if (current != null) {
                 current.close();
-                appendLog("SESSION LOG: " + current.getFile().getAbsolutePath());
+                savedCsvPath = current.getFile().getAbsolutePath();
             }
+            final String resultPath = savedCsvPath;
             runOnUiThread(() -> {
                 startButton.setEnabled(isUsbConnected());
                 stopButton.setEnabled(false);
                 setTuningControlsEnabled(false);
                 if (localCaptureButton != null) localCaptureButton.setEnabled(true);
-                if (testStatusView != null) testStatusView.setText("STOPPED: " + activeTestScenario);
+                if (testStatusView != null) testStatusView.setText("STOPPED: " + activeTestScenario
+                        + "\nRAM rows retained: " + lastRunRamRows.size()
+                        + "\nCSV segment: " + resultPath);
             });
             refreshStatus();
         });

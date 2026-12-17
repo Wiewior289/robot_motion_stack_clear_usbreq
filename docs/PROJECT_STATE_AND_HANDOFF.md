@@ -24,6 +24,20 @@
 
 This snapshot supersedes older status sentences below where they describe the earlier pre-binding/pre-readout state. Historical implementation chronology is retained for traceability; the latest source state is described here and in the current contracts.
 
+## Android bench-test integration snapshot (2026-12-18)
+
+Implementation branch: `work/android-bench-tabs-recorder-2026-12-18`.
+
+The Android USB Probe now contains LINK and TESTS/LOCAL tabs. The TESTS/LOCAL tab supports local physical SensorManager capture and deterministic synthetic IMU profiles (stationary, smooth tilt, directional sweep, impulse and mixed). Local-only mode enters the existing bounded sample queue and batch collector but does not enqueue USB telemetry. Separate USB end-to-end synthetic profile buttons use the existing IMU batch scheduler and single CZAR TX owner. HEARTBEAT remains on its existing producer. The test tab exposes P0 MOTION STOP and a zero-velocity SET_MOTION request for command-path validation; these are not physical motion/stop qualification.
+
+Android SERVICE TIMING V1 request/response codec is implemented against the literal 0x17/0x18 vectors. A coalesced P2 diagnostic slot was added to the shared Java priority scheduler; it is serviced by the existing TX owner, after P0/P1 and before IMU telemetry. It does not create another USB writer or change CZAR V1 or the frozen 32-byte response body.
+
+SessionLogger retains the newest 8,192 rows in RAM and rotates eight CSV segments, each capped at 16 MiB. The maximum retained CSV footprint is approximately 128 MiB per session; segment wrap overwrites the oldest segment. This replaces unbounded single-file growth. The RAM ring is process-local and is not persistent across process death.
+
+Boundary: traction DRY_RUN with synthetic encoder feedback/mock outputs is not implemented by this Android change. The STM32 traction service still lacks an active firmware runtime call; PWM/L298N remain unattached/unstarted. The production event/action procedure engine is also not integrated. Do not mark those scenarios as run.
+
+Android CI for the initial integrated branch revision: run `50185700600` was in progress at the time this handoff update was written. Update this status from the final workflow result before merging or distributing an APK.
+
 ## 1. Evidence and status vocabulary
 
 Use these labels in documentation and handoffs. A status applies to a specific capability, not to an entire module.

@@ -18,7 +18,7 @@
 - Latest STM32F405 build: PASS, run `49908570463` on `7f2124210efe6bb8df419658318b56fb8f616a9d`. The commits from that STM32-tested revision through the current documentation HEAD contain documentation-only changes; firmware sources are unchanged.
 - The controller is instantiated, bound to the bench dispatcher and platform-ops callbacks, and stepped from `RobotFirmwareApp_Service()`. This is a fail-closed cooperative runtime binding, not an enabled motion path.
 - The scheduler primitive is implemented and host-tested but is not called by the firmware runtime. It does not yet pace `RobotMotionController_Step()`.
-- The vacuum adapter source implements encoder projection, estimator, differential targets, PI and L298N output sequencing, but the firmware leaves the adapter uninitialized. Controller configuration is zero; dispatcher readiness is false; no runtime ARM caller, active PC13 debounce path, relay-permit request path or initialized PWM/L298N output exists.
+- The vacuum adapter callback bridge and single-cycle traction service exist in source; the service implementation is in `robot_stm32_vacuum_traction_service.c` and is host-tested. Firmware binds only the callbacks: it calls neither adapter Init nor adapter Service. Controller configuration is zero; dispatcher readiness is false; no runtime ARM caller, active PC13 debounce path, relay-permit request path or initialized PWM/L298N output exists.
 - A physical service-timing snapshot is now available (2026-12-17); see the target evidence note appended below.
 - USB-C board VBUS/VCC isolation is confirmed for the current WeAct board: SB3 is unpopulated, reverse-current protection is present, and external VCC supply can coexist with the Android USB CDC data connection without backfeed. This is distinct from INA226 VBUS sensing, which remains a separate uncommissioned measurement path.
 
@@ -111,7 +111,7 @@ MOTION_COMMAND / DRIVE_PRESET
      [SOURCE EXISTS; OUTPUT DRIVER NOT ATTACHED OR STARTED]
 ```
 
-`RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()` at the existing cooperative main-loop cadence. The controller config is zero, the adapter is not initialized and dispatcher readiness is false. The runtime has no caller of `RobotMotionController_Arm()`; PC13 is only configured in CubeMX and is not sampled/debounced by application logic. Therefore no motion request can reach an active traction-output path. Do not change the readiness gate merely to make a command return ACCEPTED.
+`RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()` at the existing cooperative main-loop cadence. The controller config is zero, the adapter is not initialized, and the separate `RobotStm32VacuumPlatformAdapter_Service()` cycle in `robot_stm32_vacuum_traction_service.c` is not called by the firmware application. Dispatcher readiness is false. The runtime has no caller of `RobotMotionController_Arm()`; PC13 is only configured in CubeMX and is not sampled/debounced by application logic. Therefore no motion request can reach an active traction-output path. Do not change the readiness gate merely to make a command return ACCEPTED.
 
 
 Peripheral path:
@@ -1326,7 +1326,7 @@ change still did not implement PLATFORM_TELEMETRY codecs/snapshot production or 
 
 ### Implemented
 
-`robot_firmware_app.c` now owns static storage for `RobotMotionController` and `RobotStm32VacuumPlatformAdapter`. During `RobotFirmwareApp_Init()`, the controller is initialized against the existing `motion_bench.control_dispatcher` instance and the adapter's `RobotMotionPlatformOps`. `RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()`.
+`robot_firmware_app.c` owns static storage for `RobotMotionController` and `RobotStm32VacuumPlatformAdapter`. During `RobotFirmwareApp_Init()`, the controller is initialized against the existing `motion_bench.control_dispatcher` instance and the adapter's `RobotMotionPlatformOps`. `RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()`. The adapter-owned traction cycle is implemented in `robot_stm32_vacuum_traction_service.c` and has a host test, but the firmware application does not call `RobotStm32VacuumPlatformAdapter_Init()` or `RobotStm32VacuumPlatformAdapter_Service()`.
 
 ```text
 ROBOT CONTROL LINK request

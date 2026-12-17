@@ -29,11 +29,13 @@ wheel targets, PI primitives, non-blocking L298N coast/quiet/deadtime sequencing
 fail-closed `RobotMotionPlatformOps` bridge. The accepted primary design is an adapter-owned
 per-wheel control-mode manager (INACTIVE / STARTUP / CLOSED_LOOP / FAULT) with a shared,
 bumpless startup-to-PI handoff and common post-handoff traction fault. The passive per-wheel
-startup-acquisition helper remains the qualification mechanism. The single-cycle traction
-service is implemented and host-tested. A firmware-owned Motion Controller is now bound to
-the adapter callbacks and stepped from RobotFirmwareApp_Service(), but the adapter is not
-initialized because production geometry, estimator, startup, stop and reversal parameters
-are not commissioned. The L298N driver/PWM are not attached or started; controller limits
+startup-acquisition helper remains the qualification mechanism. The single-cycle traction service is implemented in
+`robot_stm32_vacuum_traction_service.c` and host-tested. A firmware-owned Motion Controller
+is bound to the adapter callbacks and stepped from `RobotFirmwareApp_Service()`, but firmware
+does not call either `RobotStm32VacuumPlatformAdapter_Init()` or
+`RobotStm32VacuumPlatformAdapter_Service()`. The controller therefore does not advance the
+adapter-owned estimator/startup/PI/output cycle; production geometry, estimator, startup, stop
+and reversal parameters are also not commissioned. The L298N driver/PWM are not attached or started; controller limits
 remain zero, ARM is impossible, and dispatcher readiness stays false. A HAL-independent fixed-phase control scheduler primitive now exists with explicit period/tolerance configuration, wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting. It is host-testable but is not yet integrated into the firmware service path: no control frequency or lateness budget has been selected from target measurements. A separate passive service timing probe measures cooperative service execution time and entry interval using TIM2. Its additive SERVICE_TIMING V1 readout (0x17/0x18) uses the existing CZAR response owner; C codec, literal vectors, bench routing and deferred reset are implemented and host-tested. A physical-board snapshot was captured on 2026-12-17: 712,558 completed samples, last/max service execution 79/121 µs, last/max entry interval 81/123 µs, invalid calls 0. This is an external-workload baseline of the full cooperative service function, not a measured fixed-rate control tick. The existing main-loop cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
 stopped-state feedback and hardware commissioning remain incomplete; no motion is enabled.
 
@@ -115,7 +117,7 @@ non-blocking output sequencer and L298N driver. The adapter now has a source-lev
 single-cycle traction service with per-wheel modes, independent startup acquisition,
 active-wheel feedback gating, shared feed-forward + PI handoff and common post-handoff
 feedback fault. Host-test fixtures and CI steps have been added for the service and real
-L298N driver; check the current workflow result before assigning HOST_TESTED. The adapter is now bound to a firmware-owned `RobotMotionController` through `RobotMotionPlatformOps`, and the controller is stepped from `RobotFirmwareApp_Service()`. This is a fail-closed software binding only: the adapter is deliberately uninitialized, its production configuration is not commissioned, ARM remains impossible, and the L298N/PWM driver is not attached or started. The existing main-loop call cadence is not yet a verified fixed-rate control schedule. Physical stop qualification and hardware commissioning remain incomplete; missing encoder pulses are not proof of a physical stopped-state.
+L298N driver; check the current workflow result before assigning HOST_TESTED. The adapter callbacks are bound to a firmware-owned `RobotMotionController` through `RobotMotionPlatformOps`, and the controller is stepped from `RobotFirmwareApp_Service()`. This is only a fail-closed callback binding: firmware does not call adapter Init or the single-cycle traction Service, adapter production configuration is not commissioned, ARM remains impossible, and the L298N/PWM driver is not attached or started. The existing main-loop call cadence is not yet a verified fixed-rate control schedule. Physical stop qualification and hardware commissioning remain incomplete; missing encoder pulses are not proof of a physical stopped-state.
 
 
 

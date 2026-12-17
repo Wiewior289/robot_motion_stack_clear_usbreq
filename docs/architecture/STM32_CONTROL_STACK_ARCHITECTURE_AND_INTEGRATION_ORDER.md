@@ -74,7 +74,7 @@ Legend:
 | PERIPHERAL_COMMAND / STATUS | C codec, Java-side protocol definitions/tests, bench routing and response | Implemented at protocol/manager level | Confirm complete Android codec coverage and add the operator UI; physical channels remain unavailable in default bench backend |
 | Robot Control Dispatcher | Bounded STOP/P1 motion slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Connected to the firmware-owned RobotMotionController through RobotMotionBench | Physical readiness remains false; peripheral routing remains in RobotMotionBench / RobotPeripheralController |
 | RobotMotionController | State machine, explicit Arm/Disarm, Step, stop/fault logic, host tests | Initialized in firmware and stepped from RobotFirmwareApp_Service() | Cooperative main-loop cadence only; zero config; no runtime ARM caller; no fixed-rate scheduler integration |
-| Platform adapter interface | `RobotMotionPlatformOps` contract plus source-level callbacks, encoder projection, estimator, differential targets, startup acquisition, PI and L298N sequencing | Callback bridge bound to controller in firmware | Adapter Init is not called; no configured geometry/limits; feedback/interlocks/stopped state not target-qualified; PWM/L298N output not attached or started |
+| Platform adapter interface | `RobotMotionPlatformOps` callback bridge plus single-cycle traction service in `robot_stm32_vacuum_traction_service.c` | Callback bridge bound to controller; traction service host-tested | Firmware calls neither adapter Init nor adapter Service; no configured geometry/limits; feedback/interlocks/stopped state not target-qualified; PWM/L298N output not attached or started |
 | L298N low-level driver | Signed duty, PWM binding, coast/brake, reversal refusal; adapter source binds per-wheel sequencers to coast + encoder-derived quiet qualification + deadtime + apply | Source-level driver/adapter path implemented and host-testable | Not initialized, attached or started by firmware; quiet threshold/deadtime need target commissioning; encoder quiet is not proof of physical zero or certified stop |
 | PWM primitive | STM32 PWM output primitive and tests | Implemented | Final timer/channel/frequency/duty configuration must be verified against actual hardware |
 | Encoder capture and estimate | TIM5 CH1/CH2 input capture; age-qualified estimator; direction epoch; adapter-side snapshot projection | Capture is started by firmware Init; estimator/projection are implemented in adapter source | Adapter remains uninitialized, so estimator is not active in runtime feedback; verify electrical levels, pulse waveform and calibrated scaling on target |
@@ -91,7 +91,7 @@ Legend:
 
 ### Motion path is not yet closed
 
-The firmware application initializes the motion bench and wheel encoder, binds a firmware-owned `RobotMotionController` to the bench dispatcher and the vacuum adapter `RobotMotionPlatformOps`, and calls `RobotMotionController_Step()` from `RobotFirmwareApp_Service()`. This is a deliberately fail-closed runtime binding: the adapter is not initialized, controller limits are zero, no runtime ARM caller exists, and dispatcher readiness remains disabled. The service call follows cooperative main-loop cadence, not a measured fixed-rate control schedule. The HAL-independent scheduler primitive exists but is not called by this service path.
+The firmware application initializes the motion bench and wheel encoder, binds a firmware-owned `RobotMotionController` to the bench dispatcher and the vacuum adapter `RobotMotionPlatformOps`, and calls `RobotMotionController_Step()` from `RobotFirmwareApp_Service()`. This is a fail-closed controller binding only. The firmware does not call `RobotStm32VacuumPlatformAdapter_Init()` or `RobotStm32VacuumPlatformAdapter_Service()`; the separate traction-service translation unit is source/host-tested but not part of the active runtime cycle. Controller limits are zero, no runtime ARM caller exists, dispatcher readiness remains disabled. The controller Step call follows cooperative main-loop cadence, not a measured fixed-rate control schedule. The HAL-independent control scheduler primitive exists but is not called by this service path.
 A protocol response or dispatcher ACCEPTED result must not be interpreted as physical execution.
 
 ### Encoder capture and adapter feedback implementation
@@ -156,11 +156,15 @@ motion loop second, then expose it to Android, and only then automate events.
 Source-level building blocks now exist: TIM5 input capture, atomic per-wheel snapshot,
 age-qualified wheel-speed estimator, direction epoch tracking, differential target generation,
 per-wheel PI, startup acquisition, non-blocking coast/quiet/deadtime sequencing, signed-duty
-L298N driver and a `RobotMotionPlatformOps` callback bridge.
+L298N driver, a `RobotMotionPlatformOps` callback bridge and the single-cycle traction service
+in `robot_stm32_vacuum_traction_service.c`. The traction service has a host fixture, but the
+firmware application does not call it.
 
 Remaining work is not to recreate these modules. It is to:
-1. Review every source module and its host-test/CI evidence as one adapter chain.
-2. Initialize the adapter only after its complete configuration is supplied from measured
+1. Integrate adapter Init, drive attachment/start and the single-cycle Service function into
+   the firmware-owned control runtime, with explicit safe-state handling.
+2. Review every source module and its host-test/CI evidence as one adapter chain.
+3. Initialize the adapter only after its complete configuration is supplied from measured
    geometry, encoder scale, current/thermal limits, direction polarity and stop behavior.
 3. Verify target encoder levels, edge polarity, pulse capture and speed estimates.
 4. Qualify per-wheel startup acquisition, bumpless PI handoff and reversal sequencing on a

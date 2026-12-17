@@ -1,6 +1,6 @@
 # Robot control, Android link and safety architecture
 
-Status: system ownership and safety architecture; control-link runtime has partial integration. The firmware-owned Motion Controller is bound to the dispatcher and stepped cooperatively, but the platform adapter is not initialized and physical motion/safety remain fail-closed and uncommissioned.
+Status: system ownership and safety architecture; control-link runtime has partial integration. The firmware-owned Motion Controller is bound to the dispatcher and stepped cooperatively, but the platform adapter Init and single-cycle Service are not called in the firmware runtime. Physical motion/safety remain fail-closed and uncommissioned.
 
 This document records system-level ownership and safety requirements. The normative message contract is `protocol/ROBOT_CONTROL_LINK_V1.md`. Runtime source integration must not be confused with configured/qualified physical behavior.
 
@@ -218,8 +218,8 @@ Implemented in the repository today:
 - STM32 IMU_BATCH detector and MOTION_RESULT V1/V2 diagnostic response paths;
 - firmware-owned RobotMotionController initialization, dispatcher binding and cooperative
   `RobotMotionController_Step()` call from `RobotFirmwareApp_Service()`;
-- vacuum-platform adapter source: encoder snapshot projection, age-qualified wheel estimator,
-  differential targets, PI, startup acquisition, L298N driver/sequencer and PlatformOps callbacks;
+- vacuum-platform adapter callback bridge and separate single-cycle traction-service source
+  (`robot_stm32_vacuum_traction_service.c`), with host-test fixture;
 - HAL-independent fixed-phase control scheduler primitive with host tests;
 - passive service timing probe plus SERVICE_TIMING V1 C codec, vectors, bench route and Linux
   one-shot capture utility.
@@ -227,7 +227,8 @@ Implemented in the repository today:
 Current runtime/commissioning boundary:
 
 - RobotMotionController config is zero and dispatcher readiness is false.
-- The platform adapter is not initialized; no runtime ARM caller exists and PC13 has no
+- The platform adapter is not initialized and its single-cycle traction Service function is
+  not called from `RobotFirmwareApp_Service()`; no runtime ARM caller exists and PC13 has no
   application debounce/edge qualification path.
 - The scheduler primitive is not integrated into the firmware service path; current controller
   Step cadence is the cooperative main-loop cadence, not a verified fixed-rate tick.

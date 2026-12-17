@@ -17,7 +17,7 @@ The repository contains a substantial, independently testable Android/STM32 moti
 | IMU diagnostic path | Integrated Android IMU batching -> CZAR -> STM32 detector/result path; physical board baseline exists. |
 | Control messages | HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET codecs/routing exist; dispatcher/controller boundary is bound. |
 | Motion Controller | Initialized and stepped cooperatively; fail-closed because configuration is zero and readiness remains false. |
-| Traction adapter | Source modules for estimator, kinematics, PI, startup handoff and L298N sequencing exist; adapter Init is not called in firmware. |
+| Traction adapter | Adapter callbacks are bound; source-level single-cycle service exists in `robot_stm32_vacuum_traction_service.c` and is host-tested. Firmware calls neither adapter Init nor that Service function. |
 | Control scheduler | Portable primitive and host tests exist; scheduler is not called from firmware service. |
 | Physical motion | Disabled and not commissioned. |
 
@@ -56,11 +56,12 @@ Source-level modules include:
 - per-wheel startup acquisition and shared startup-to-PI handoff;
 - non-blocking coast/quiet/deadtime and direction-reversal sequencing;
 - signed-duty L298N driver;
-- vacuum-platform adapter and `RobotMotionPlatformOps` callbacks;
+- vacuum-platform adapter callback bridge and `RobotMotionPlatformOps`;
+- adapter-owned single-cycle traction service in `robot_stm32_vacuum_traction_service.c`;
 - portable `RobotMotionController`;
 - fixed-phase `RobotControlScheduler`.
 
-The firmware owns a static adapter object and binds its callbacks, but does **not** call `RobotStm32VacuumPlatformAdapter_Init()`. Therefore adapter estimator/PI/output service is not active in the runtime feedback path. The L298N driver is not initialized, attached or started; no traction PWM channel is started.
+The STM32CubeIDE project includes the full `Core` source path, and the adapter host fixture calls the single-cycle traction service. However, the application runtime only binds the controller to adapter callbacks: `RobotFirmwareApp_Init()` does **not** call `RobotStm32VacuumPlatformAdapter_Init()`, and `RobotFirmwareApp_Service()` does **not** call `RobotStm32VacuumPlatformAdapter_Service()`. Thus the adapter-owned estimator/startup/PI/output cycle is not active in runtime. The L298N driver is not initialized, attached or started; no traction PWM channel is started.
 
 The scheduler is not called by `RobotFirmwareApp_Service()`; no motion-control period or scheduler overrun-to-safe-state integration has been selected.
 

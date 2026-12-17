@@ -47,14 +47,17 @@ Android HEARTBEAT / MOTION_COMMAND / DRIVE_PRESET
        - command replay/freshness and lease
   -> firmware-owned RobotMotionController
   -> RobotMotionPlatformOps callbacks
-  -> vacuum-platform adapter [BOUND, NOT INITIALIZED]
+  -> vacuum-platform adapter callbacks [BOUND, NOT INITIALIZED]
+  -> adapter-owned traction service
+     [robot_stm32_vacuum_traction_service.c; HOST-TESTED, NO FIRMWARE CALL]
   -> encoder estimator / differential targets / PI / L298N sequencers
      [SOURCE IMPLEMENTED; OUTPUT DRIVER NOT STARTED]
 ```
 
 The controller is initialized with zero configuration and stepped from
 `RobotFirmwareApp_Service()` at cooperative main-loop cadence. The platform adapter is not
-initialized, dispatcher readiness remains false, no production caller of
+initialized, and the adapter-owned single-cycle Service function is not called by the firmware
+application. Dispatcher readiness remains false, no production caller of
 `RobotMotionController_Arm()` exists, and PC13 is not sampled/debounced by application code.
 The deterministic scheduler primitive exists with host tests but is not integrated into the
 firmware service. Therefore the command path reaches the controller boundary but cannot

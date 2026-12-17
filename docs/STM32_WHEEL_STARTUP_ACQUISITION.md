@@ -1,6 +1,6 @@
 # Wheel startup acquisition contract
 
-Status: DECIDED contract; portable helper and adapter-owned traction service IMPLEMENTED in source and host-test scope. Firmware Motion Controller is bound to the adapter callbacks, but adapter Init is not called; active traction runtime and hardware commissioning remain disabled.
+Status: DECIDED contract; portable helper and adapter-owned traction service IMPLEMENTED in source and host-test scope. The service is implemented in `robot_stm32_vacuum_traction_service.c`; firmware binds PlatformOps callbacks but calls neither adapter Init nor adapter Service. Active traction runtime and hardware commissioning remain disabled.
 Scope: first differential-drive vacuum test platform, two single-channel optical wheel encoders, STM32F405 and L298N traction bridge.
 
 ## Single ownership
@@ -50,7 +50,7 @@ This contract does not authorize firmware runtime integration or motor energizat
 
 ## Continuous adapter, control-feedback and odometry contract (DECIDED 2026-12-15)
 
-The platform adapter is the single continuous motion-service owner. Its deterministic service cycle consumes one atomic left/right encoder snapshot, updates both wheel estimators, evaluates active-wheel feedback requirements, advances startup/PI control, and applies both wheel outputs through the existing output sequencers. The firmware application must call this service at a bounded cadence; it must not independently schedule per-wheel PWM writers.
+The platform adapter is designed as the single continuous motion-service owner. Its deterministic service cycle, implemented in `robot_stm32_vacuum_traction_service.c`, consumes one atomic left/right encoder snapshot, updates both wheel estimators, evaluates active-wheel feedback requirements, advances startup/PI control, and applies both wheel outputs through the existing output sequencers. The firmware application must call this service at a bounded cadence; the current `RobotFirmwareApp_Service()` does not yet call it. Do not independently schedule per-wheel PWM writers.
 
 Three validity concepts are deliberately separate:
 
@@ -165,9 +165,11 @@ is unavailable.
 
 The mode manager, continuous service cycle, independent startup progression, shared
 startup-to-PI handoff, PI tracking/seed and common post-handoff traction fault are now
-implemented in `RobotStm32VacuumPlatformAdapter_Service()` and its host-test fixture.
-The service consumes one atomic pair snapshot and is intended to be the sole production
-traction cycle. The older split update/control/apply functions remain for compatibility
+implemented by `RobotStm32VacuumPlatformAdapter_Service()` in the separate
+`robot_stm32_vacuum_traction_service.c` translation unit and exercised by the adapter
+host-test fixture. The firmware application does not currently call this function. The
+service consumes one atomic pair snapshot and is intended to be the sole production
+traction cycle when integrated. The older split update/control/apply functions remain for compatibility
 and diagnostics; do not combine them with Service() or use them as a second writer.
 
 A STARTUP wheel that has reached READY must still have a currently VALID estimate while

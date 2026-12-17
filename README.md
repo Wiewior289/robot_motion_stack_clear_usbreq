@@ -34,7 +34,7 @@ service is implemented and host-tested. A firmware-owned Motion Controller is no
 the adapter callbacks and stepped from RobotFirmwareApp_Service(), but the adapter is not
 initialized because production geometry, estimator, startup, stop and reversal parameters
 are not commissioned. The L298N driver/PWM are not attached or started; controller limits
-remain zero, ARM is impossible, and dispatcher readiness stays false. A HAL-independent fixed-phase control scheduler primitive now exists with explicit period/tolerance configuration, wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting. It is host-testable but is not yet integrated into the firmware service path: no control frequency or lateness budget has been selected from target measurements. A separate passive service timing probe measures cooperative service execution time and entry interval using TIM2. Its additive SERVICE_TIMING V1 readout (0x17/0x18) uses the existing CZAR response owner; C codec, literal vectors, bench routing and deferred reset are implemented and host-tested. Physical target measurements remain pending. The existing main-loop cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
+remain zero, ARM is impossible, and dispatcher readiness stays false. A HAL-independent fixed-phase control scheduler primitive now exists with explicit period/tolerance configuration, wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting. It is host-testable but is not yet integrated into the firmware service path: no control frequency or lateness budget has been selected from target measurements. A separate passive service timing probe measures cooperative service execution time and entry interval using TIM2. Its additive SERVICE_TIMING V1 readout (0x17/0x18) uses the existing CZAR response owner; C codec, literal vectors, bench routing and deferred reset are implemented and host-tested. A physical-board snapshot was captured on 2026-12-17: 712,558 completed samples, last/max service execution 79/121 µs, last/max entry interval 81/123 µs, invalid calls 0. This is an external-workload baseline of the full cooperative service function, not a measured fixed-rate control tick. The existing main-loop cadence is not a verified fixed-rate control schedule. Local interlocks, physically qualified
 stopped-state feedback and hardware commissioning remain incomplete; no motion is enabled.
 
 ## Android build
@@ -74,9 +74,15 @@ python3 tools/robot_service_timing.py --port /dev/ttyACM0 --operation snapshot -
 ```
 
 Use `--operation reset` to capture the pre-reset counters, request a deferred reset, then
-verify the reset with one follow-up snapshot. The utility does not poll continuously. Confirm
-the actual CDC serial device and USB wiring first; do not assume that the USB-C connector is
-wired as CDC on every board revision. The full STM32 build must pass before flashing.
+verify the reset with one follow-up snapshot. The utility does not poll continuously. On the
+current WeAct STM32F4 CoreBoard V1.1, PA11/PA12 are connected to the USB-C D-/D+ path and CDC
+has been exercised with the Android host. SB3 is unpopulated; VCC is separated from USB-C
+VBUS and reverse-current protection is present. The board can use an external pack/regulator
+supply on VCC while USB CDC remains connected, without feeding the host VBUS. This is a
+board-specific observation, not a generic statement about other STM32 boards. It is also
+separate from the INA226 VBUS sense inputs, whose physical wiring remains unverified. Confirm
+the actual Linux CDC device name before running the utility. The full STM32 build must pass
+before flashing.
 
 ## STM32 build
 
@@ -101,7 +107,7 @@ See [Protocol contract index](protocol/README.md), [Project State and Handoff](d
 Read [STM32 local autonomy and E-STOP](docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md) before connecting actuator power or adding Android command handling. Android sends bounded requests and timestamped observations; STM32 owns command policy, leases, local state machines, motion execution and safe behavior after link loss. The E-STOP architecture uses a de-energize-to-isolate relay contact in the MAINBOARD battery feed. The relay module is powered from STM32 USB-side +5 V, independently of the 4S1P-powered actuator MOSFET module. STM32 PC1 (3.3 V logic) connects directly to the relay module S input; the module already contains its own NPN low-side coil driver (Q1 marked J3Y), input LED and R1 marked 151 (150 ohm), plus flyback diode D1. Module + receives USB-side +5 V and module - connects to common logic GND. MOSFET-module CH4 is not used for E-STOP. The physical NC E-STOP contact interrupts the relay module's +5 V feed independently of firmware, while STM32 remains powered. The exact board header order must follow the + / - / S markings, not connector orientation. INA226 `0x41` measures main-brush current and `0x44` vacuum current. Both VBUS inputs are intended to monitor the post-relay MAINBOARD bus while VCC/I2C remain on the always-on logic supply; physical wiring is not yet commissioned.
 ### Latest hardware and perception decisions (2026-12-15)
 
-Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the E-STOP relay contact. INA226 VCC and I2C logic remain powered from the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. The physical VBUS wiring and power-domain isolation still require bench verification. Visual odometry is deferred until the Exynos 9810 PCB has its final mechanical mounting and camera angle; hardware/motion fundamentals come first. Vision-derived anomalies require temporal persistence and reference reacquisition/consistency after tracking loss; no frame count or numeric threshold is frozen yet.
+Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the E-STOP relay contact. INA226 VCC and I2C logic remain powered from the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. The WeAct STM32F4 CoreBoard V1.1 USB-C power topology has since been physically clarified by the project owner: SB3 is not populated, board VCC and connector USB VBUS are separated, and the PCB includes reverse-current protection. The intended arrangement is external pack/regulator power on VCC while USB CDC remains connected to the Android host, without backfeed into host VBUS. This statement concerns the STM32 board connector power path only; it does not verify the separate INA226 VBUS sense wiring. Visual odometry is deferred until the Exynos 9810 PCB has its final mechanical mounting and camera angle; hardware/motion fundamentals come first. Vision-derived anomalies require temporal persistence and reference reacquisition/consistency after tracking loss; no frame count or numeric threshold is frozen yet.
 
 The STM32 firmware contains a HAL-independent, age-qualified wheel-speed estimator,
 atomic left/right TIM5 snapshot, per-wheel direction epochs, startup acquisition helper,

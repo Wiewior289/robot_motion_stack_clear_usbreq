@@ -233,7 +233,7 @@ The intended INA226 measurement topology is both VBUS inputs connected to the co
 These are documentation-level hardware observations and design intent only. No relay module, INA226 VBUS, E-STOP chain or battery-isolation test is claimed. The printed DC relay ratings do not by themselves establish suitability for the actual inductive battery load; verify load category, inrush/stall current, suppression and module thermal limits.
 ## 13. Corrected E-STOP GPIO/control mapping (2026-12-15)
 
-PC1 remains ESTOP_RELAY_EN, but it no longer controls MOSFET-module CH4. The actuator MOSFET board is powered directly from the 4S1P pack; CH4 cannot be used as an independent relay-control supply and is removed from the E-STOP path. PC1's 3.3 V output connects directly to the module S input. The module's onboard NPN Q1 (J3Y) drives its coil; R1 marking 151 is 150 ohm and D1 is the flyback diode. Module + is powered from USB-side +5 V through the physical NC E-STOP; module - connects to common logic GND. A physical NC E-STOP contact interrupts relay energization independently of MCU firmware. The relay NO contact disconnects the battery feed to MAINBOARD while STM32 remains USB-powered.
+PC1 remains ESTOP_RELAY_EN, but it no longer controls MOSFET-module CH4. The actuator MOSFET board is powered directly from the 4S1P pack; CH4 cannot be used as an independent relay-control supply and is removed from the E-STOP path. PC1's 3.3 V output connects directly to the module S input. The module's onboard NPN Q1 (J3Y) drives its coil; R1 marking 151 is 150 ohm and D1 is the flyback diode. Module + is powered from USB-side +5 V through the physical NC E-STOP; module - connects to common logic GND. A physical NC E-STOP contact interrupts relay energization independently of MCU firmware. The relay NO contact disconnects the battery feed to MAINBOARD while the STM32 logic domain remains powered from its independent always-on VCC supply.
 
 No external transistor stage is required. The module schematic identifies its onboard NPN Q1 and direct S input. Confirm the physical + / - / S markings and COM/NO/NC terminal order during bench hookup. PC1 remains default LOW; CH4 is not allocated as E-STOP control.
 
@@ -255,3 +255,18 @@ This milestone confirms CubeMX regeneration and compilation only. It does not co
 
 The next implementation stage is the concrete vacuum-platform adapter: encoder pulse-age/speed estimation, validity and stale/no-pulse policy, differential-drive targets, wheel PI, L298N sequencing and coherent platform feedback. Do not mark the motion controller ready or enable outputs until those feedback and safety contracts are implemented and tested.
 
+
+
+## 15. USB-C connector VBUS and board VCC isolation (2026-12-17)
+
+The inspected WeAct STM32F4 64-pin CoreBoard V1.1 has SB3 unpopulated (bare solder pads),
+USB-C connector VBUS separated from board VCC, and PCB reverse-current protection. The
+project owner's physical inspection confirms that the intended wiring can power board VCC
+from the robot pack through the logic regulator while USB CDC remains connected to the
+Android Exynos host, without backfeeding the host's USB VBUS.
+
+The board schematic maps USB-C D+ / D- to PA12 / PA11; CubeMX selects USB_OTG_FS Device_Only
+and the CDC class is registered. This statement closes the board connector VBUS/VCC question
+for this board, not the INA226 VBUS sense wiring. INA226 post-relay bus observation, its VCC
+supply independence, relay contact feedback and relay-load qualification remain separate
+items. No INA226 acquisition driver was found in the active STM32 firmware source tree.

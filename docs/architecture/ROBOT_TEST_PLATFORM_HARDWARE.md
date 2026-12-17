@@ -31,7 +31,7 @@ The following components have been identified for the test platform:
 | Function | Component / observation | Contract status |
 |---|---|---|
 | MCU | STM32F405RGT6, LQFP64 | Confirmed by current CubeMX project |
-| Android compute / HMI | Exynos-based Android board/phone | Exact USB host wiring and power arrangement require hardware verification |
+| Android compute / HMI | Exynos-based Android board/phone | USB Host / CDC data link exercised with the WeAct STM32 board; board-side VCC/USB-C VBUS isolation is confirmed as recorded in §5 |
 | Wheel drive | 2 × RS365S brushed DC gearmotors | Identified |
 | Dual wheel driver | L298N dual H-bridge | Selected for independent left/right wheel direction and PWM |
 | Wheel feedback | Optical IR interrupter, one channel per wheel | Identified; not quadrature |
@@ -44,7 +44,7 @@ The following components have been identified for the test platform:
 | Peripheral switching | Four-channel opto-isolated MOSFET module, FM3050K devices | Selected for brush and vacuum switching/PWM |
 | Current monitor | Up to 2 × INA226 modules, R100 (0.1 ohm) shunts | Available; assignment described below |
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
-| USB transport | Existing STM32 USB FS CDC device integration | Present in project; Android host operation still requires end-to-end commissioning |
+| USB transport | Existing STM32 USB FS CDC device integration | CDC device enumerated and used with Android USB Host; current board connector mapping is PA11/PA12 |
 
 The four-channel MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum. CH4 is not used for E-STOP. The two side brushes are one logical actuator and cannot be controlled independently. The E-STOP relay module uses STM32 USB-side +5 V and its onboard driver; PC1 connects directly to S. See §9. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
 
@@ -90,18 +90,18 @@ The traction motor current path is not yet assigned to INA226 in this hardware c
 The final schematic must explicitly show:
 - battery/source input and relay NO power contact in series with the battery feed to MAINBOARD;
 - Songle relay module powered from USB-side +5 V; PC1 drives S directly; physical NC E-STOP contact interrupts the module +5 V feed;
-- independent STM32 supply from Android USB, maintained while MAINBOARD battery feed is disconnected;
+- always-on STM32/INA226 logic VCC supply, independent from the relay-switched MAINBOARD battery feed;
 - logic supply for STM32 and Android board;
 - motor supply rail and its return path;
 - any regulator outputs and their current limits;
 - common reference/ground strategy between logic and driver inputs;
-- USB VBUS ownership and whether the Android host or STM32 board supplies it;
+- the current board-specific USB-C power topology is recorded below; do not conflate connector USB VBUS with INA226 VBUS sense inputs;
 - motor-current measurement insertion points and shunt polarity;
 - flyback/clamp paths and connector polarity;
 - fuse/current protection for each motor supply branch;
 - physical emergency power isolation independent of Android application state.
 
-Do not power motors from the STM32 logic rail. Do not assume USB VBUS may be tied to the robot battery or another 5 V rail. The USB power arrangement must be verified against both boards before connecting the cable.
+Do not power motors from the STM32 logic rail. For the inspected WeAct STM32F4 CoreBoard V1.1, SB3 is unpopulated, board VCC is separated from USB-C connector VBUS, and the PCB includes reverse-current protection. The project owner's physical inspection confirms the intended use of external pack/regulator power on VCC while USB CDC is connected to the Android host without backfeeding host VBUS. Do not bridge the SB3 pads or generalize this result to a different board/revision. This is distinct from the INA226 VBUS sense wiring, which remains a separate commissioning item.
 
 Motor wiring and switching loops should be kept physically separate from low-level encoder, I2C and MCU signal wiring. Route encoder signal with a defined return reference; document pull-up voltage and input conditioning. Verify that every signal reaching an STM32 pin is within its electrical limits.
 
@@ -249,6 +249,22 @@ The visible relay marking provides DC resistive ratings at 28/30 VDC, but it doe
 
 The four-channel MOSFET actuator board is powered directly from the 4S1P battery pack. CH4 is not used for E-STOP. The selected Songle SRD-05VDC-SL-C relay module has its own NPN low-side coil driver Q1 (J3Y), input LED, R1 marked 151 (150 ohm) and flyback diode D1.
 
-Prototype wiring: module + receives STM32 USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; module S connects directly to STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 switches the coil. The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. STM32 and INA226 logic remain USB/always-on powered so post-relay VBUS can still be observed.
+Prototype wiring: module + receives Android-host/USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; module S connects directly to STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 switches the coil. The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. The STM32/INA226 logic domain remains on its always-on VCC supply so post-relay INA226 VBUS can still be observed. USB-C connector VBUS remains isolated from board VCC on the inspected WeAct board; do not read "USB-side" as a claim that the MCU VCC rail is tied to connector VBUS.
 
 No external transistor stage is used. The module interface decision is closed for the prototype. At bench hookup, verify the marked + / - / S header and COM/NO/NC screw terminals, then test 3.3 V activation, NC interruption and the post-relay VBUS behavior. Load suitability remains a separate commissioning check.
+
+
+## 13. STM32 board USB-C VBUS / VCC isolation (2026-12-17)
+
+For the inspected WeAct STM32F4 64-pin CoreBoard V1.1:
+- SB3 is not populated; only bare solder pads are present.
+- USB-C connector VBUS and board VCC are separated.
+- A PCB diode provides reverse-current protection; the board can be powered on VCC from
+  the robot pack through the appropriate logic regulator while the Android USB Host remains
+  connected for CDC data, without feeding voltage back to host VBUS.
+- The USB-C data pins map to PA11/PA12 as documented in the firmware baseline.
+
+This is a board-specific physical observation supplied by the project owner. The diode
+reference/orientation and power-path current rating are not specified here and are not
+invented. This does not close the separate INA226 VBUS/VCC wiring, post-relay bus sensing,
+relay-contact feedback or relay-inductive-load commissioning.

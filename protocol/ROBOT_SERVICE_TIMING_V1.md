@@ -12,7 +12,7 @@ not change the timing probe, schedule control, enable motion, or emit unsolicite
 | Type | Name | Direction | Body |
 |---:|---|---|---:|
 | 0x17 | SERVICE_TIMING_REQUEST | Android -> STM32 | 4 bytes |
-| 0x18 | SERVICE_TIMING_RESPONSE | STM32 -> Android | 28 bytes |
+| 0x18 | SERVICE_TIMING_RESPONSE | STM32 -> Android | 32 bytes |
 
 Both types are allocated by the shared application registry.
 

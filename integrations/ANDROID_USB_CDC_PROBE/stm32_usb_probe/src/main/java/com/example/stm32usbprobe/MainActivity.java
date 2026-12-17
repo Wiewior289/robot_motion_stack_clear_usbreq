@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -43,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -216,6 +218,14 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile int ackRetrySessionId;
     private volatile int ackRetrySequence;
     private final AtomicBoolean captureRunning = new AtomicBoolean(false);
+    private final AtomicBoolean syntheticGeneratorRunning = new AtomicBoolean(false);
+    private final ExecutorService syntheticExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean localOnlyCapture;
+    private volatile String activeTestScenario = "LIVE_IMU";
+    private Button localCaptureButton;
+    private TextView testStatusView;
+    private View linkPageView;
+    private View testPageView;
     private final AtomicBoolean transactionRunning = new AtomicBoolean(false);
     private final AtomicLong txQueueDrops = new AtomicLong();
     private final AtomicLong schedulerBatchDrops = new AtomicLong();
@@ -383,7 +393,60 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         screen.addView(tuningScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        setContentView(screen);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout tabs = new LinearLayout(this);
+        Button linkTab = new Button(this);
+        linkTab.setText("LINK");
+        linkTab.setOnClickListener(v -> showBenchPage(false));
+        Button testsTab = new Button(this);
+        testsTab.setText("TESTS / LOCAL");
+        testsTab.setOnClickListener(v -> showBenchPage(true));
+        tabs.addView(linkTab, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tabs.addView(testsTab, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(tabs);
+
+        ScrollView testScroll = new ScrollView(this);
+        LinearLayout testPage = new LinearLayout(this);
+        testPage.setOrientation(LinearLayout.VERTICAL);
+        testPage.setPadding(16, 12, 16, 12);
+        TextView testTitle = new TextView(this);
+        testTitle.setText("BENCH SCENARIOS / ANDROID SIDE");
+        testTitle.setTextSize(18);
+        testPage.addView(testTitle);
+        TextView testInfo = new TextView(this);
+        testInfo.setText("LOCAL capture never opens or writes USB. Synthetic profiles enter the same bounded sample queue and batch collector as SensorManager samples. They are test vectors, not physical robot motion.");
+        testInfo.setTextSize(12);
+        testPage.addView(testInfo);
+        testStatusView = new TextView(this);
+        testStatusView.setText("Idle");
+        testPage.addView(testStatusView);
+        localCaptureButton = new Button(this);
+        localCaptureButton.setText("CAPTURE REAL IMU / LOCAL CSV");
+        localCaptureButton.setOnClickListener(v -> startLocalPhysicalCapture());
+        testPage.addView(localCaptureButton);
+        String[] profiles = {"STATIONARY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED"};
+        for (String profile : profiles) {
+            Button run = new Button(this);
+            run.setText("RUN SYNTHETIC: " + profile);
+            run.setOnClickListener(v -> startSyntheticScenario(profile));
+            testPage.addView(run);
+        }
+        Button stopLocal = new Button(this);
+        stopLocal.setText("STOP LOCAL TEST");
+        stopLocal.setOnClickListener(v -> stopCapture());
+        testPage.addView(stopLocal);
+        testScroll.addView(testPage);
+        testPageView = testScroll;
+        linkPageView = screen;
+        root.addView(screen, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(testScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        testPageView.setVisibility(View.GONE);
+        setContentView(root);
     }
 
 
@@ -681,6 +744,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
     private void startCapture() {
         if (captureRunning.get() || !isUsbConnected()) return;
+        localOnlyCapture = false;
+        activeTestScenario = "LIVE_IMU_USB";
         File dir = getExternalFilesDir("imu");
         if (dir == null) dir = new File(getFilesDir(), "imu");
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
@@ -783,6 +848,142 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         });
         lastError = "None";
         refreshStatus();
+    }
+
+    private void startLocalPhysicalCapture() {
+        startLocalCapture("LOCAL_PHYSICAL_IMU", false);
+    }
+
+    private void startSyntheticScenario(String scenario) {
+        startLocalCapture("SYNTHETIC_" + scenario, true);
+    }
+
+    private void startLocalCapture(String scenario, boolean synthetic) {
+        if (captureRunning.get()) return;
+        File dir = getExternalFilesDir("imu");
+        if (dir == null) dir = new File(getFilesDir(), "imu");
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        try {
+            logger = new SessionLogger(new File(dir, "bench_" + stamp + ".csv"));
+        } catch (Exception error) {
+            lastError = "Local recorder open failed: " + error;
+            refreshStatus();
+            return;
+        }
+        activeTestScenario = scenario;
+        localOnlyCapture = true;
+        syntheticGeneratorRunning.set(false);
+        sampleQueue.clear();
+        txScheduler.clear();
+        batchCollectorRunning.set(false);
+        synchronized (sampleTraceLock) { sampleTraceByKey.clear(); }
+        sensorSamples.set(0L);
+        batchAttempted.set(0L);
+        batchTokenCounter.set(0L);
+        txQueueDrops.set(0L);
+        captureRunning.set(true);
+
+        int registered = 1;
+        if (!synthetic) {
+            try {
+                registered = reader.start(Arrays.asList(
+                        new SensorRequest(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, 10_000, 0),
+                        new SensorRequest(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, 10_000, 0),
+                        new SensorRequest(Sensor.TYPE_GAME_ROTATION_VECTOR, 20_000, 0)));
+            } catch (RuntimeException error) {
+                registered = 0;
+                lastError = "Local sensor start failed: " + error;
+            }
+        }
+        if (registered == 0) {
+            captureRunning.set(false);
+            SessionLogger failed = logger;
+            logger = null;
+            if (failed != null) failed.close();
+            refreshStatus();
+            return;
+        }
+        batchCollectorRunning.set(true);
+        batchCollectorExecutor.execute(this::batchCollectorWorker);
+        stopButton.setEnabled(true);
+        startButton.setEnabled(false);
+        if (localCaptureButton != null) localCaptureButton.setEnabled(false);
+        if (synthetic) startSyntheticGenerator(scenario);
+        if (testStatusView != null) testStatusView.setText("RUNNING: " + scenario
+                + "\nLOCAL ONLY: no USB CDC TX; no STM32 response expected.");
+        SessionLogger current = logger;
+        if (current != null) current.logText("RUN_START;scenario=" + scenario
+                + ";source=" + (synthetic ? "SYNTHETIC" : "ANDROID_SENSOR"));
+        lastError = "None";
+        refreshStatus();
+    }
+
+    private void startSyntheticGenerator(String scenario) {
+        syntheticGeneratorRunning.set(true);
+        syntheticExecutor.execute(() -> {
+            final long startNs = SystemClock.elapsedRealtimeNanos();
+            long tick = 0L;
+            while (captureRunning.get() && syntheticGeneratorRunning.get()) {
+                long now = SystemClock.elapsedRealtimeNanos();
+                double t = (now - startNs) / 1_000_000_000.0;
+                double phase = 2.0 * Math.PI * 0.7 * t;
+                float ax = 0f, ay = 0f, az = 9.80665f;
+                float gx = 0f, gy = 0f, gz = 0f;
+                if ("SMOOTH_TILT".equals(scenario)) {
+                    ax = (float) (4.0 * Math.sin(phase));
+                    az = (float) Math.sqrt(Math.max(0.0, 9.80665 * 9.80665 - ax * ax));
+                    gy = (float) (0.35 * Math.cos(phase));
+                } else if ("DIRECTIONAL_SWEEP".equals(scenario)) {
+                    ax = (float) (3.0 * Math.sin(phase));
+                    ay = (float) (3.0 * Math.cos(phase));
+                    gx = (float) (0.25 * Math.sin(phase));
+                    gy = (float) (0.25 * Math.cos(phase));
+                } else if ("IMPULSE".equals(scenario)) {
+                    boolean pulse = (tick % 200L) < 4L;
+                    ax = pulse ? 12f : 0f;
+                    ay = pulse ? -7f : 0f;
+                    gx = pulse ? 1.8f : 0f;
+                } else if ("MIXED".equals(scenario)) {
+                    ax = (float) (2.0 * Math.sin(phase));
+                    ay = (float) (1.5 * Math.cos(phase * 0.6));
+                    boolean pulse = (tick % 250L) < 3L;
+                    if (pulse) { ax += 8f; az -= 3f; gz = 1.2f; }
+                    gy = (float) (0.15 * Math.sin(phase * 1.3));
+                }
+                enqueueSyntheticSample(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+                        new float[] {ax, ay, az, 0f, 0f, 0f}, now);
+                enqueueSyntheticSample(Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
+                        new float[] {gx, gy, gz, 0f, 0f, 0f}, now);
+                if ((tick & 1L) == 0L) {
+                    enqueueSyntheticSample(Sensor.TYPE_GAME_ROTATION_VECTOR,
+                            new float[] {0f, 0f, (float) Math.sin(phase / 2.0),
+                                    (float) Math.cos(phase / 2.0)}, now);
+                }
+                tick++;
+                try { Thread.sleep(10L); }
+                catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            SessionLogger current = logger;
+            if (current != null) current.logText("SYNTHETIC_GENERATOR_STOP;scenario="
+                    + scenario + ";ticks=" + tick);
+        });
+    }
+
+    private void enqueueSyntheticSample(int sensorType, float[] values, long timestampNs) {
+        ImuSample sample = new ImuSample(sensorType, "synthetic", "bench-generator",
+                3, timestampNs, timestampNs, values);
+        sensorSamples.incrementAndGet();
+        if (!sampleQueue.offer(new QueuedImuSample(sample, timestampNs))) {
+            txQueueDrops.incrementAndGet();
+        }
+    }
+
+    private void showBenchPage(boolean tests) {
+        if (linkPageView != null) linkPageView.setVisibility(tests ? View.GONE : View.VISIBLE);
+        if (testPageView != null) testPageView.setVisibility(tests ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onSample(ImuSample sample,
@@ -936,6 +1137,19 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         + ";loop_elapsed_ns=" + (batchCollectEndNs - loopStartNs)
                         + ";oldest_sample_ready_age_ns="
                         + Math.max(0L, batchCollectEndNs - oldestReadyNs));
+                if (localOnlyCapture) {
+                    SessionLogger local = logger;
+                    if (local != null) local.logText("LOCAL_BATCH_READY;scenario="
+                            + activeTestScenario + ";batch_token=" + work.batchToken
+                            + ";records=" + work.records.size()
+                            + ";queue_before=" + queueSizeBefore
+                            + ";queue_after=" + queueSizeAfter
+                            + ";collect_duration_ns="
+                            + (batchCollectEndNs - batchCollectStartNs));
+                    refreshStatus();
+                    continue;
+                }
+
                 // Scheduler enqueue is non-blocking. The active TX batch is outside
                 // this bounded queue; one newer telemetry batch may wait behind it.
                 // The entry owns its enqueue timestamp, so trace ordering cannot
@@ -1683,6 +1897,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
     private void stopCapture() {
         if (!captureRunning.getAndSet(false)) return;
+        syntheticGeneratorRunning.set(false);
+        localOnlyCapture = false;
         cancelHeartbeatProducer();
         reader.stop();
         txExecutor.execute(() -> {
@@ -1704,6 +1920,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 startButton.setEnabled(isUsbConnected());
                 stopButton.setEnabled(false);
                 setTuningControlsEnabled(false);
+                if (localCaptureButton != null) localCaptureButton.setEnabled(true);
+                if (testStatusView != null) testStatusView.setText("STOPPED: " + activeTestScenario);
             });
             refreshStatus();
         });
@@ -2010,18 +2228,24 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     }
 
     private final class SessionLogger {
-        private final File file;
-        private final BufferedWriter writer;
+        private static final long SEGMENT_LIMIT_BYTES = 16L * 1024L * 1024L;
+        private static final int MAX_SEGMENTS = 8;
+        private static final int RAM_ROW_CAPACITY = 8192;
+        private final File baseFile;
+        private File file;
+        private BufferedWriter writer;
+        private final ArrayDeque<String> recentRows = new ArrayDeque<>();
+        private int segmentIndex;
+        private long bytesWritten;
 
         SessionLogger(File file) throws Exception {
-            this.file = file;
+            this.baseFile = file;
             File parent = file.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs()) {
                 throw new IllegalStateException("mkdir failed");
             }
-            this.writer = new BufferedWriter(new OutputStreamWriter(
-                    new FileOutputStream(file, false), StandardCharsets.UTF_8));
-            writer.write("kind,callback_ns,event_timestamp_ns,sensor_type,sample_sequence,raw_values,"
+            openSegment(1);
+            String header = "kind,callback_ns,event_timestamp_ns,sensor_type,sample_sequence,raw_values,"
                     + "app_message_id,czar_sequence,czar_status,payload_len,rtt_ns,stm32_processing_us,"
                     + "event_type,event_id,trigger_sensor_id,trigger_sample_sequence,"
                     + "trigger_event_timestamp_ns,analysis_duration_us,records_received,records_used,"
@@ -2029,8 +2253,29 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     + "queue_size_before,queue_size_after,batch_record_count,oldest_event_age_ms,"
                     + "batch_collect_duration_ns,batch_send_start_ns,batch_send_end_ns,"
                     + "batch_attempted_total,czar_tx_completed_total,czar_rx_matched_total,"
-                    + "motion_result_decoded_total,imu_records_sent_total,queue_drops_total");
-            writer.newLine();
+                    + "motion_result_decoded_total,imu_records_sent_total,queue_drops_total";
+            writeHeader(header);
+        }
+
+        private void openSegment(int index) throws Exception {
+            if (writer != null) { writer.flush(); writer.close(); }
+            segmentIndex = index;
+            String name = baseFile.getName();
+            String stem = name.endsWith(".csv") ? name.substring(0, name.length() - 4) : name;
+            file = new File(baseFile.getParentFile(), stem + "_" + String.format(Locale.US, "%02d", index) + ".csv");
+            writer = new BufferedWriter(new OutputStreamWriter(
+                    new FileOutputStream(file, false), StandardCharsets.UTF_8));
+            bytesWritten = 0L;
+        }
+
+        private void writeHeader(String header) {
+            try {
+                writer.write(header);
+                writer.newLine();
+                bytesWritten = (header + "\n").getBytes(StandardCharsets.UTF_8).length;
+            } catch (Exception error) {
+                lastError = "CSV header: " + error;
+            }
         }
 
         synchronized void logImu(ImuSample sample, int sampleSequence) {
@@ -2130,14 +2375,38 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
         private void write(String line) {
             try {
-                if (!line.startsWith("BATCH_DIAG,")) {
-                    line += ",,,,,,,,,,,,,";
+                if (!line.startsWith("BATCH_DIAG,")) line += ",,,,,,,,,,,,,";
+                recentRows.addLast(line);
+                while (recentRows.size() > RAM_ROW_CAPACITY) recentRows.removeFirst();
+                byte[] encoded = (line + "\n").getBytes(StandardCharsets.UTF_8);
+                if (bytesWritten + encoded.length > SEGMENT_LIMIT_BYTES) {
+                    int next = segmentIndex >= MAX_SEGMENTS ? 1 : segmentIndex + 1;
+                    openSegment(next);
+                    String header = "kind,callback_ns,event_timestamp_ns,sensor_type,sample_sequence,raw_values,"
+                            + "app_message_id,czar_sequence,czar_status,payload_len,rtt_ns,stm32_processing_us,"
+                            + "event_type,event_id,trigger_sensor_id,trigger_sample_sequence,"
+                            + "trigger_event_timestamp_ns,analysis_duration_us,records_received,records_used,"
+                            + "records_rejected,led_action,result_flags,detail,"
+                            + "queue_size_before,queue_size_after,batch_record_count,oldest_event_age_ms,"
+                            + "batch_collect_duration_ns,batch_send_start_ns,batch_send_end_ns,"
+                            + "batch_attempted_total,czar_tx_completed_total,czar_rx_matched_total,"
+                            + "motion_result_decoded_total,imu_records_sent_total,queue_drops_total";
+                    writeHeader(header);
+                }
+                if (bytesWritten + encoded.length > SEGMENT_LIMIT_BYTES) {
+                    lastError = "CSV row exceeds segment size; row retained in RAM only";
+                    return;
                 }
                 writer.write(line);
                 writer.newLine();
+                bytesWritten += encoded.length;
             } catch (Exception error) {
                 lastError = "CSV write: " + error;
             }
+        }
+
+        synchronized List<String> snapshotRecentRows() {
+            return new ArrayList<>(recentRows);
         }
 
         synchronized void close() {
@@ -2162,6 +2431,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         abortPendingTransaction();
         reader.close();
         cancelHeartbeatProducer();
+        syntheticGeneratorRunning.set(false);
+        syntheticExecutor.shutdownNow();
         heartbeatExecutor.shutdownNow();
         batchCollectorExecutor.shutdownNow();
         txExecutor.shutdownNow();

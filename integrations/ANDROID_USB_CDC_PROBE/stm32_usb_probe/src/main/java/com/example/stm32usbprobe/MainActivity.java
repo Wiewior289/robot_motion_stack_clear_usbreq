@@ -222,6 +222,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private final ExecutorService syntheticExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean localOnlyCapture;
     private volatile String activeTestScenario = "LIVE_IMU";
+    private volatile String pendingSyntheticUsbProfile;
     private Button localCaptureButton;
     private TextView testStatusView;
     private View linkPageView;
@@ -431,14 +432,34 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         String[] profiles = {"STATIONARY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED"};
         for (String profile : profiles) {
             Button run = new Button(this);
-            run.setText("RUN SYNTHETIC: " + profile);
+            run.setText("RUN LOCAL SYNTHETIC: " + profile);
             run.setOnClickListener(v -> startSyntheticScenario(profile));
             testPage.addView(run);
+            Button runUsb = new Button(this);
+            runUsb.setText("RUN USB END-TO-END: " + profile);
+            runUsb.setOnClickListener(v -> startSyntheticUsbScenario(profile));
+            testPage.addView(runUsb);
         }
         Button stopLocal = new Button(this);
-        stopLocal.setText("STOP LOCAL TEST");
+        stopLocal.setText("STOP CAPTURE / TEST");
         stopLocal.setOnClickListener(v -> stopCapture());
         testPage.addView(stopLocal);
+        Button commandStop = new Button(this);
+        commandStop.setText("QUEUE STM32 MOTION STOP");
+        commandStop.setOnClickListener(v -> {
+            boolean queued = requestMotionStop();
+            if (testStatusView != null) testStatusView.setText("MOTION STOP queued=" + queued
+                    + "; this tests command transport, not physical stop completion.");
+        });
+        testPage.addView(commandStop);
+        Button commandZero = new Button(this);
+        commandZero.setText("QUEUE ZERO-VELOCITY SET_MOTION");
+        commandZero.setOnClickListener(v -> {
+            boolean queued = requestSetMotion(0, 0, 500, 0);
+            if (testStatusView != null) testStatusView.setText("ZERO SET_MOTION queued=" + queued
+                    + "; firmware may reject while controller is not ready.");
+        });
+        testPage.addView(commandZero);
         Button ramView = new Button(this);
         ramView.setText("VIEW LAST RAM BUFFER");
         ramView.setOnClickListener(v -> showRecentRamRows());
@@ -761,7 +782,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void startCapture() {
         if (captureRunning.get() || !isUsbConnected()) return;
         localOnlyCapture = false;
-        activeTestScenario = "LIVE_IMU_USB";
+        String syntheticUsbProfile = pendingSyntheticUsbProfile;
+        pendingSyntheticUsbProfile = null;
+        activeTestScenario = syntheticUsbProfile == null
+                ? "LIVE_IMU_USB" : "SYNTHETIC_USB_" + syntheticUsbProfile;
         File dir = getExternalFilesDir("imu");
         if (dir == null) dir = new File(getFilesDir(), "imu");
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
@@ -820,15 +844,17 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         activeConfigId = 0;
         adaptiveV2Active = false;
 
-        int registered;
-        try {
-            registered = reader.start(Arrays.asList(
-                    new SensorRequest(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, 10_000, 0),
-                    new SensorRequest(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, 10_000, 0),
-                    new SensorRequest(Sensor.TYPE_GAME_ROTATION_VECTOR, 20_000, 0)));
-        } catch (RuntimeException error) {
-            registered = 0;
-            lastError = "Sensor start failed: " + error;
+        int registered = 1;
+        if (syntheticUsbProfile == null) {
+            try {
+                registered = reader.start(Arrays.asList(
+                        new SensorRequest(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, 10_000, 0),
+                        new SensorRequest(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, 10_000, 0),
+                        new SensorRequest(Sensor.TYPE_GAME_ROTATION_VECTOR, 20_000, 0)));
+            } catch (RuntimeException error) {
+                registered = 0;
+                lastError = "Sensor start failed: " + error;
+            }
         }
         if (registered == 0) {
             captureRunning.set(false);
@@ -846,6 +872,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 startHeartbeatProducer();
                 batchCollectorRunning.set(true);
                 batchCollectorExecutor.execute(this::batchCollectorWorker);
+                if (syntheticUsbProfile != null) startSyntheticGenerator(syntheticUsbProfile);
                 batchWorker();
             } else {
                 captureRunning.set(false);
@@ -872,6 +899,16 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
     private void startSyntheticScenario(String scenario) {
         startLocalCapture("SYNTHETIC_" + scenario, true);
+    }
+
+    private void startSyntheticUsbScenario(String scenario) {
+        if (captureRunning.get() || !isUsbConnected()) {
+            lastError = "Synthetic USB scenario requires an idle app and connected STM32";
+            refreshStatus();
+            return;
+        }
+        pendingSyntheticUsbProfile = scenario;
+        startCapture();
     }
 
     private void startLocalCapture(String scenario, boolean synthetic) {

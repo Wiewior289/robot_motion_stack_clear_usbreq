@@ -1,6 +1,6 @@
 # Android IMU acquisition pipeline
 
-Status: first diagnostic implementation. Sensor behavior and timing must still be measured on the target phone.
+Status: reusable Android IMU acquisition module and standalone Motion Probe diagnostic profile. The USB CDC application consumes this module through its own IMU batching/transport path; sensor behavior and timing remain workload/device dependent and must be measured on the target phone.
 
 ## Data path
 
@@ -92,7 +92,9 @@ adb pull /sdcard/Android/data/io.github.wiewior289.robotmotion.motionprobe/files
 - Calibration and bias compensation.
 - Pressure-to-altitude conversion.
 - Resampling and synchronization between sensors with different rates.
-- ROBOT MOTION application payload V1 is now specified separately in protocol/; its Java
-  codec and USB transport integration are still pending.
-- USB streaming integration. CZAR V1 framing remains unchanged.
+- This standalone Motion Probe application remains a sensor capture/CSV tool and does not
+  own the USB CDC control path. ROBOT MOTION payload V1 Java/C codecs and the separate
+  ANDROID_USB_CDC_PROBE -> STM32 CZAR/IMU diagnostic integration are implemented.
+- This module deliberately has no CZAR or USB transport dependency; see
+  `docs/architecture/ROBOT_MOTION_DATA_PATH.md` for the integrated path.
 - JNI/NDK. Current acquisition and initial filtering are Java-only.

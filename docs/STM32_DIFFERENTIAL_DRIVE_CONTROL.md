@@ -1,6 +1,6 @@
 # Differential-drive kinematics and integer PI primitive
 
-Status: portable math/control primitive implemented. It is not connected to the active STM32 motion-control path and is not commissioned.
+Status: portable kinematics/PI primitive implemented and consumed by the vacuum-platform adapter source. The adapter is not initialized in firmware, so this is not an active runtime control loop and is not commissioned.
 
 ## Kinematics
 
@@ -28,4 +28,4 @@ The gains and maximum update interval must be commissioned for the real motor, s
 
 This module does not perform reversal sequencing. The L298N driver now refuses direct nonzero sign reversal: it first coasts and returns `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`. A higher-level adapter must wait for encoder quiet/deadtime before submitting the opposite sign.
 
-No code in this change starts PWM or commands GPIO during boot.
+This math module does not start PWM or command GPIO. The adapter source calls these calculations, but the firmware does not initialize the adapter or attach/start the L298N/PWM outputs.

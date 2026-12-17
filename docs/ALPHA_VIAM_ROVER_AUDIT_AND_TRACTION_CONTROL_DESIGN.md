@@ -111,8 +111,10 @@ option is not a substitute for our COAST contract or for a physically qualified 
 ## Verification boundary
 
 The source implementation and host-test fixtures are committed. The current workflow run
-must be checked before declaring HOST_TESTED. No claim is made here about a passing STM32
-target build, actual TIM5 capture behavior under load, motor dynamics, physical stop,
-electrical noise, thermal/current limits or hardware commissioning. The adapter service
-is not connected to the firmware motion runtime; readiness, interlocks, ARM, physical
-stopped-state and motor enable remain fail-closed.
+must be checked before declaring HOST_TESTED. The adapter source now contains the per-wheel traction service and is bound to the firmware
+controller through `RobotMotionPlatformOps`; however, `RobotStm32VacuumPlatformAdapter_Init()`
+is not called by firmware. The controller Step runs cooperatively from
+`RobotFirmwareApp_Service()`, but adapter readiness, interlocks, ARM, physical stopped-state
+and motor enable remain fail-closed. No claim is made here about target-qualified TIM5 capture
+under load, motor dynamics, physical stop, electrical noise, thermal/current limits or hardware
+commissioning.

@@ -1,6 +1,6 @@
 # Wheel startup acquisition contract
 
-Status: DECIDED contract; portable helper and adapter-owned traction service IMPLEMENTED in source. Host-test execution, target build, runtime integration and hardware commissioning are tracked separately.
+Status: DECIDED contract; portable helper and adapter-owned traction service IMPLEMENTED in source and host-test scope. Firmware Motion Controller is bound to the adapter callbacks, but adapter Init is not called; active traction runtime and hardware commissioning remain disabled.
 Scope: first differential-drive vacuum test platform, two single-channel optical wheel encoders, STM32F405 and L298N traction bridge.
 
 ## Single ownership
@@ -189,8 +189,9 @@ integral bound.
 The code and new host test sources are committed, but passing host/CI execution must be
 confirmed from the corresponding workflow run. Startup duty, first-edge/period timeouts,
 reversal deadtime, speed limits and PI gains remain caller-supplied and uncommissioned.
-Firmware runtime motion is not connected; readiness, interlocks, ARM, physical stopped-state
-and motor enable remain fail-closed.
+The controller-to-dispatcher runtime binding and cooperative Step call exist, but the platform
+adapter is not initialized; PC13 has no application debounce/ARM path; readiness, interlocks,
+physical stopped-state and motor enable remain fail-closed.
 
 
 ## Reversal quiet-time lower bound

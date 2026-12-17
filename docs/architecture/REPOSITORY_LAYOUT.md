@@ -53,10 +53,13 @@ This lets the Android projects share plugin/dependency configuration while keepi
 
 ## Not done yet
 
-- Robot Motion application payload V1 is frozen. The pure-Java codec and payload tests
-  exist; the independent C codec, cross-language golden-vector parity and end-to-end
-  transport integration are still pending.
-- HEARTBEAT, MOTION_COMMAND, VISION_EVENT and production motor-control semantics remain
-  reserved / not implemented.
+- Robot Motion application payload V1 is frozen. Independent Java and C codecs and literal
+  cross-language payload golden vectors exist. The Android USB Probe -> CZAR V1 -> STM32
+  IMU_BATCH/MOTION_RESULT diagnostic path is integrated; the separate motion-execution path
+  reaches a firmware-owned controller binding but remains fail-closed.
+- HEARTBEAT and MOTION_COMMAND codecs, Android producers, STM32 dispatcher routing and
+  controller-boundary integration exist. Physical motion execution is not commissioned:
+  adapter Init, local ARM, interlocks, fixed-rate scheduler integration and actuator outputs
+  remain disabled. VISION_EVENT remains reserved without a complete body contract/runtime.
 - STM32 protocol source extraction into a portable module is deferred until CubeIDE linkage is verified.
 - No NDK/JNI module is created before there is native code to compile.

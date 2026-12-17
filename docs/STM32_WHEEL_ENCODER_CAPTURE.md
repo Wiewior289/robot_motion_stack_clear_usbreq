@@ -1,6 +1,6 @@
 # STM32 wheel encoder input-capture layer
 
-Status: TIM5 input capture is started from the application and pulse snapshots/math are available. No closed-loop motor speed controller is enabled by this change.
+Status: TIM5 input capture is started by firmware; pulse snapshot, age-qualified estimator, direction epoch and adapter-side PI/output integration exist in source. The adapter is not initialized by firmware, so no closed-loop traction control is active on target.
 
 ## Hardware mapping
 
@@ -73,9 +73,10 @@ or an uncertain transition, pass zero and treat the signed estimate as unavailab
 estimator does not independently measure wheel direction.
 
 Host test: see `docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c` and
-`tests/README.md`. This module is implemented and host-tested; it is not yet called by the
-firmware runtime or connected to PI/L298N. No hardware pulse validation or stopping threshold
-commissioning is claimed.
+`tests/README.md`. The estimator and direction projection are consumed by the
+vacuum-platform adapter source, which also feeds differential targets/PI. They are not active
+in the target runtime because the firmware does not call adapter Init. No target pulse
+validation, calibrated speed result or stopping-threshold commissioning is claimed.
 
 
 ## H-bridge direction epoch qualification
@@ -95,8 +96,8 @@ counter origins do not need to be synchronized.
 The adapter must update the tracker only after a corresponding L298N output operation succeeds.
 When `RobotL298nDrive_SetWheel()` reports `ROBOT_L298N_DIRECTION_CHANGE_REQUIRED`, the
 adapter records coast/zero direction, waits for its non-blocking quiet/deadtime conditions, then
-applies the new sign in a separate call and records it. The helper is host-tested but is not yet
-connected to the platform adapter or runtime.
+applies the new sign in a separate call and records it. The helper is host-tested and is used by the adapter source. It is not active in target
+runtime while adapter Init is withheld.
 
 ## Vacuum-platform adapter encoder-feedback slice
 
@@ -131,11 +132,13 @@ only when both wheel estimates are valid and a nonzero elapsed interval is withi
 
 The first valid feedback sample establishes the PI time origin; it does not generate a duty
 request. Invalid/stale/direction-ambiguous feedback resets both integrators and clears both duty
-requests. A wheel target sign change resets that wheel's integrator. The adapter exposes signed
-duty requests and a `control_valid` qualifier, but does not apply them to L298N/PWM. The startup policy is now defined by docs/STM32_WHEEL_STARTUP_ACQUISITION.md; the portable
-per-wheel helper exists, but adapter integration and bumpless PI handoff remain pending. All
-differential geometry, speed, PI gain, startup duty/timeouts and update-interval values remain
-caller-supplied; tests use fixture values only.
+requests. A wheel target sign change resets that wheel's integrator. The adapter computes signed
+duty requests and a `control_valid` qualifier in source; it also passes valid output requests to
+the L298N sequencers. This source path is not running on target because adapter Init is withheld.
+The startup policy and portable per-wheel helper are integrated into the adapter-owned source
+service, including the bumpless PI handoff. Differential geometry, speed, PI gain, startup
+duty/timeouts, deadtime and update-interval values remain caller-supplied; tests use fixture
+values only.
 
 ## Non-blocking wheel-output reversal sequencer
 
@@ -170,9 +173,10 @@ the deadtime again. Other driver errors latch the adapter output fault and reque
 
 The adapter samples TIM2 after each successful output operation for the direction epoch
 timestamp. It never waits in a delay loop; repeated calls advance the per-wheel sequencers.
-This is source-level integration only. The adapter is still not instantiated in
-`RobotFirmwareApp_Service()`, the startup helper is not yet integrated into the adapter, and no production deadtime, startup
-duty/timeouts or PI parameters are selected.
+This is source-level integration. Firmware owns a static adapter object and binds its PlatformOps
+callbacks to the controller, but does not call adapter Init; therefore the adapter service is not
+active in `RobotFirmwareApp_Service()`. No production deadtime, startup duty/timeouts or PI
+parameters are selected.
 The deadtime does not prove physical zero speed.
 
 ## Control-output freshness and invalid-feedback coast

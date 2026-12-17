@@ -124,7 +124,7 @@ No motor output is enabled merely because CubeMX generated peripheral initializa
 
 The current CubeMX allocation uses PC1 as ESTOP_RELAY_EN. LOW is the safe default; HIGH requests relay energization only after local ARM and safety interlocks are valid. PC1 connects directly to relay-module S; onboard NPN Q1 drives the coil. Module + receives USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND. MOSFET-module CH4 is not used.
 
-The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of the STM32. The relay's normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered from Android USB. Verify the exact contact insertion point against the N-MOSFET module topology, DC motor inrush/stall current and contact DC rating. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
+The physical E-STOP button must be a normally-closed contact in series with the relay coil supply, independent of STM32 firmware. The relay's normally-open power contact interrupts the battery feed to MAINBOARD. For the inspected WeAct STM32F4 CoreBoard V1.1, board VCC is separate from USB-C connector VBUS: SB3 is unpopulated, reverse-current protection is present, and the intended logic supply is external pack/regulator VCC while USB CDC remains connected to Android. The GPIO state is not relay-contact feedback. No automatic re-arm is permitted after STOP, E-STOP, reset or watchdog.
 
 The existing hardware contract records the INA226 strap/address variants on I2C2 PB10/PB11:
 - A1=GND, A0=VS (A0 jumper): 7-bit address `0x41`.

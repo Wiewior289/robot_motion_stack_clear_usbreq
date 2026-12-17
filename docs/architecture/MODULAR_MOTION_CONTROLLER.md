@@ -81,10 +81,20 @@ The platform adapter must define and validate:
 - current sensing, fault mapping and interlock semantics;
 - bounded callback execution time.
 
-The first implementation deliberately does not connect the controller to
-`main.c`, does not set dispatcher readiness in production, and does not enable
-any motor output. Hardware integration follows only after a concrete vacuum
-robot adapter and its stop behavior are measured.
+The current firmware integration initializes the controller in
+`robot_firmware_app.c`, binds it to the `RobotMotionBench` dispatcher and the
+vacuum-platform `RobotMotionPlatformOps` callbacks, and calls
+`RobotMotionController_Step()` from `RobotFirmwareApp_Service()`. This is a
+fail-closed cooperative runtime binding, not active motion execution:
+- the adapter is not initialized;
+- the controller configuration is zero and dispatcher readiness remains false;
+- no runtime caller of `RobotMotionController_Arm()` or PC13 debounce path exists;
+- the fixed-phase scheduler primitive is not integrated into the service loop;
+- L298N/PWM outputs are not attached or started.
+
+Host tests of the portable controller do not commission feedback or stop behavior on the
+physical chassis. Runtime readiness and output activation remain blocked until the adapter,
+local ARM, interlocks, measured STOP state and scheduler overrun response are qualified.
 
 ## Host tests
 

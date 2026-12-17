@@ -1,8 +1,8 @@
 # Robot control, Android link and safety architecture
 
-Status: architecture baseline with partial control-link implementation; physical motion and safety integration remain incomplete.
+Status: system ownership and safety architecture; control-link runtime has partial integration. The firmware-owned Motion Controller is bound to the dispatcher and stepped cooperatively, but the platform adapter is not initialized and physical motion/safety remain fail-closed and uncommissioned.
 
-This document records system-level ownership and safety requirements. The current application message contract is `protocol/ROBOT_CONTROL_LINK_V1.md`; this document does not claim that the motion controller, platform adapter, event procedures or physical safety chain are integrated/commissioned.
+This document records system-level ownership and safety requirements. The normative message contract is `protocol/ROBOT_CONTROL_LINK_V1.md`. Runtime source integration must not be confused with configured/qualified physical behavior.
 
 ## 1. Responsibility split
 
@@ -209,22 +209,42 @@ The present stop-and-wait diagnostic transport is not yet evidence that the targ
 
 Implemented in the repository today:
 
-- Android IMU acquisition, raw per-sensor rings and bounded asynchronous CSV logger;
-- narrowed Motion Probe capture profile: uncalibrated acceleration, uncalibrated gyroscope and game rotation vector;
+- Android IMU acquisition, per-sensor history and bounded asynchronous CSV capture;
+- current Android USB Probe IMU batch producer, HEARTBEAT producer and STOP/SET_MOTION request producers;
+- Android USB Host / CDC transport with one TX owner and one USB completion dispatcher;
 - frozen CZAR V1 framing, CRC, incremental parser and diagnostic stop-and-wait response;
-- STM32 USB CDC byte ring and parser integration.
+- core Robot Motion and ROBOT CONTROL LINK Java/C codecs, router, dispatcher command slots,
+  heartbeat freshness, replay protection, lease/watchdog and host tests;
+- STM32 IMU_BATCH detector and MOTION_RESULT V1/V2 diagnostic response paths;
+- firmware-owned RobotMotionController initialization, dispatcher binding and cooperative
+  `RobotMotionController_Step()` call from `RobotFirmwareApp_Service()`;
+- vacuum-platform adapter source: encoder snapshot projection, age-qualified wheel estimator,
+  differential targets, PI, startup acquisition, L298N driver/sequencer and PlatformOps callbacks;
+- HAL-independent fixed-phase control scheduler primitive with host tests;
+- passive service timing probe plus SERVICE_TIMING V1 C codec, vectors, bench route and Linux
+  one-shot capture utility.
 
-Not implemented yet:
+Current runtime/commissioning boundary:
 
-- STM32 motor PWM/control loop, single-channel optical encoder processing and assigned INA226 current supervision in this integration;
-- motion-state machine and event/action table;
-- wheel-slip recovery and collision logic;
-- IMU/vision application payload schema;
-- command lease, heartbeat watchdog and safe standby state machine;
-- STM32 motion/event sample ring;
-- measured command/IMU/vision scheduling and safety timing.
+- RobotMotionController config is zero and dispatcher readiness is false.
+- The platform adapter is not initialized; no runtime ARM caller exists and PC13 has no
+  application debounce/edge qualification path.
+- The scheduler primitive is not integrated into the firmware service path; current controller
+  Step cadence is the cooperative main-loop cadence, not a verified fixed-rate tick.
+- L298N/PWM outputs are not attached or started. The relay-permit request API is not called.
+- The default peripheral backend reports physical MOSFET channels unavailable.
+- No INA226 acquisition driver is present in the active firmware tree; assigned current monitor
+  addresses do not mean current measurement is implemented.
+- No event-to-actuator procedure engine or production collision/slip recovery runtime exists.
+- PLATFORM_TELEMETRY 0x15/0x16 has a wire contract and literal vectors, but codecs/runtime/UI
+  are not implemented. SERVICE_TIMING 0x17/0x18 is a separate implemented diagnostic path;
+  the Android app currently does not decode its response.
+- Android manual motion-control UI is not implemented. ADB Wi-Fi/scrcpy are debug/UI channels,
+  not part of the CZAR USB control path.
 
-The current STM32 project is therefore a protocol/USB integration, not yet a robot motion controller. The target architecture must be implemented and bench-tested before the mower is allowed to move or run its blade under Android control.
+The repository therefore contains a substantial, host-testable control stack and a fail-closed
+firmware runtime binding. It is not yet a commissioned robot motion controller. Keep Android as
+request/perception/HMI and STM32 as the sole physical execution/safety authority.
 
 ## 11. Commissioning values still required
 
@@ -251,7 +271,7 @@ For the current differential-drive vacuum-robot test platform, Android is a requ
 
 Accepted output map: PC0 -> MOSFET CH2 (side-brush pair); PC1 `ESTOP_RELAY_EN` -> relay-module S input directly; onboard Q1 drives the coil; PC2 -> MOSFET CH1 (main brush); PC6/TIM8_CH1 -> MOSFET CH3 (vacuum). MOSFET-module CH4 is not used for E-STOP. INA226 `0x41` measures main-brush current; `0x44` measures vacuum-motor current. Traction and side-brush current measurement are not assigned.
 
-Accepted E-STOP topology: USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; relay NO power contact in series with battery feed to MAINBOARD; STM32 remains powered from Android USB while MAINBOARD is disconnected. A physical NC E-STOP contact interrupts relay energization independently of MCU. No automatic re-arm. INA226 post-relay VBUS provides bus-voltage observation, not mechanical contact feedback. Physical wiring and relay load suitability remain commissioning items.
+Accepted E-STOP topology: Android-host/USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; relay NO power contact in series with battery feed to MAINBOARD. STM32 logic remains on its independent always-on VCC supply while MAINBOARD is disconnected; the inspected WeAct board has unpopulated SB3, separated connector USB VBUS/VCC and reverse-current protection. A physical NC E-STOP contact interrupts relay energization independently of MCU. No automatic re-arm. INA226 post-relay VBUS provides bus-voltage observation, not mechanical contact feedback. INA226 sense wiring and relay load suitability remain commissioning items.
 ## 16. Updated event-confirmation and vision boundary (2026-12-15)
 
 The accepted event-processing rule is temporal: candidate observations must persist across multiple frames/samples before confirmation where the event source is frame-based. If a visual tracking reference is lost, acquire a new reference and require consistent observations against that new reference before confirming a motion anomaly. The exact frame count, N-of-M rule, time window, confidence threshold and reacquisition criteria are not frozen.

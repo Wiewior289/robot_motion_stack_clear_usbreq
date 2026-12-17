@@ -70,16 +70,16 @@ Legend:
 | Layer | Repository evidence | Status | Missing work |
 |---|---|---|---|
 | Android USB/CZAR transport | Existing Android USB CDC Probe, CZAR V1 codec/transport | Implemented as diagnostic transport | Manual motion console UI is not present yet; add it as a separate tab in the existing USB Probe, reusing its service and single TX Owner |
-| DRIVE_PRESET | C codec, dispatcher mapping, Java codec/golden vector | Implemented at protocol/dispatch level | End-to-end accepted command to active motion execution is not connected |
+| DRIVE_PRESET | C/Java codec, dispatcher mapping, bounded P1 slot, controller command translation | Routed to the firmware-owned controller boundary | Controller readiness is false (zero config, uninitialized adapter); no active motor execution |
 | PERIPHERAL_COMMAND / STATUS | C codec, Java-side protocol definitions/tests, bench routing and response | Implemented at protocol/manager level | Confirm complete Android codec coverage and add the operator UI; physical channels remain unavailable in default bench backend |
-| Robot Control Dispatcher | Bounded STOP/P1 motion slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Implemented for motion commands | Must be connected to the active RobotMotionController instance and real readiness/feedback; peripheral routing currently sits in RobotMotionBench rather than this dispatcher |
-| RobotMotionController | State machine, explicit Arm/Disarm, Step, stop/fault logic, host tests | Implemented as a portable module; not integrated in firmware service path | Instantiate in firmware, supply real platform ops/config, call Step periodically, publish state and handle local arm permission |
-| Platform adapter interface | `RobotMotionPlatformOps` contract plus adapter callbacks for read/apply/stop; adapter projects encoder feedback, computes differential targets, gates PI and binds L298N sequencing | Callback bridge and output path implemented; adapter partial | Not wired into firmware runtime; readiness/interlocks/stopped remain fail-closed; startup helper exists but is not adapter-integrated; physical stop commissioning remains |
-| L298N low-level driver | Signed duty, PWM binding, coast/brake, reversal refusal; adapter binds per-wheel sequencers to coast + encoder-derived quiet qualification + deadtime + apply | Low-level driver and adapter output path implemented | Not instantiated in firmware runtime; quiet threshold/deadtime need commissioning; encoder quiet is not proof of mathematical zero or certified stop |
+| Robot Control Dispatcher | Bounded STOP/P1 motion slots, heartbeat, command ID freshness, lease/watchdog logic, tests | Connected to the firmware-owned RobotMotionController through RobotMotionBench | Physical readiness remains false; peripheral routing remains in RobotMotionBench / RobotPeripheralController |
+| RobotMotionController | State machine, explicit Arm/Disarm, Step, stop/fault logic, host tests | Initialized in firmware and stepped from RobotFirmwareApp_Service() | Cooperative main-loop cadence only; zero config; no runtime ARM caller; no fixed-rate scheduler integration |
+| Platform adapter interface | `RobotMotionPlatformOps` contract plus source-level callbacks, encoder projection, estimator, differential targets, startup acquisition, PI and L298N sequencing | Callback bridge bound to controller in firmware | Adapter Init is not called; no configured geometry/limits; feedback/interlocks/stopped state not target-qualified; PWM/L298N output not attached or started |
+| L298N low-level driver | Signed duty, PWM binding, coast/brake, reversal refusal; adapter source binds per-wheel sequencers to coast + encoder-derived quiet qualification + deadtime + apply | Source-level driver/adapter path implemented and host-testable | Not initialized, attached or started by firmware; quiet threshold/deadtime need target commissioning; encoder quiet is not proof of physical zero or certified stop |
 | PWM primitive | STM32 PWM output primitive and tests | Implemented | Final timer/channel/frequency/duty configuration must be verified against actual hardware |
-| Encoder capture | TIM5 CH1/CH2 input capture module; firmware init calls `RobotWheelEncoder_Init()` | Capture implementation exists and is started by firmware init | Convert pulse period/count into age-qualified wheel speed; integrate snapshot into adapter; verify electrical levels and real pulse waveform |
-| Differential kinematics + wheel PI | Adapter generates left/right targets, runs separate PI states on valid dual-wheel feedback and applies signed duty through L298N sequencers | Partially integrated in adapter logic | startup helper exists; coordinated adapter startup-to-PI handoff, PI/geometry tuning and runtime integration remain incomplete |
-| Physical motion feedback | No complete adapter feedback implementation | Not implemented | Validity/age, wheel speeds, body velocity, interlocks, faults and measured stopped state |
+| Encoder capture and estimate | TIM5 CH1/CH2 input capture; age-qualified estimator; direction epoch; adapter-side snapshot projection | Capture is started by firmware Init; estimator/projection are implemented in adapter source | Adapter remains uninitialized, so estimator is not active in runtime feedback; verify electrical levels, pulse waveform and calibrated scaling on target |
+| Differential kinematics + wheel PI | Adapter source generates left/right targets, runs per-wheel PI on valid feedback and applies signed duty through L298N sequencers | Implemented in source/host-test scope | Adapter Init/runtime execution is withheld; production geometry, feed-forward/PI parameters and start/stop behavior remain uncommissioned |
+| Physical motion feedback | Adapter feedback callback and estimator/odometry source exist | Software projection is implemented but not active/commissioned on target | Validate wheel speed/body velocity, age/validity, interlocks, faults and measured stopped state; no INA226 acquisition driver in active firmware |
 | Peripheral controller | Per-channel leases, replay handling, interlocks, readback, service step | Implemented as generic manager | Replace unavailable bench callbacks with a commissioned hardware backend; preserve truthful output readback |
 | Side-brush pair | Hardware contract confirms both side-brush motors in parallel on MOSFET CH2, controlled by PC0 (SIDE_BRUSHES_EN) | <strong>GPIO allocation confirmed</strong>; one logical actuator | Keep one shared command/state for the pair |
 | Event detection | Existing IMU detector V1/V2 and diagnostic event/latch traces | Partial: detection only | Detection candidate must be correlated with motion/encoder/current/platform context and validated |
@@ -91,16 +91,18 @@ Legend:
 
 ### Motion path is not yet closed
 
-The firmware application initializes the motion bench and wheel encoder, then binds a firmware-owned `RobotMotionController` to the bench dispatcher and the vacuum adapter `RobotMotionPlatformOps`. `RobotMotionController_Step()` is called from `RobotFirmwareApp_Service()`. This is a deliberately fail-closed binding only: the adapter is not initialized, controller limits are zero, no local ARM path exists, and dispatcher readiness remains disabled. The current service call follows the cooperative main-loop cadence, not a measured fixed-rate control schedule.
+The firmware application initializes the motion bench and wheel encoder, binds a firmware-owned `RobotMotionController` to the bench dispatcher and the vacuum adapter `RobotMotionPlatformOps`, and calls `RobotMotionController_Step()` from `RobotFirmwareApp_Service()`. This is a deliberately fail-closed runtime binding: the adapter is not initialized, controller limits are zero, no runtime ARM caller exists, and dispatcher readiness remains disabled. The service call follows cooperative main-loop cadence, not a measured fixed-rate control schedule. The HAL-independent scheduler primitive exists but is not called by this service path.
 A protocol response or dispatcher ACCEPTED result must not be interpreted as physical execution.
 
-### Encoder capture is newer than some older notes
+### Encoder capture and adapter feedback implementation
 
 The current firmware `RobotFirmwareApp_Init()` calls `RobotWheelEncoder_Init(&wheel_encoder, &htim5)`,
-which starts TIM5 CH1/CH2 input-capture interrupts. This is a capture primitive only. The inspected
-application does not yet turn its pulse period/count into a validated speed estimate or feed it to
-the differential-drive PI and platform feedback path. Documentation that says capture is not started
-should be updated to distinguish capture startup from estimator/controller integration.
+which starts TIM5 CH1/CH2 input-capture interrupts. The platform adapter source now contains the
+pulse-age estimator, direction-epoch projection and consumption path into differential-drive PI.
+However, `RobotStm32VacuumPlatformAdapter_Init()` is not called by the firmware, so that estimator
+and PI path is not active in the runtime feedback loop. Documentation must distinguish started
+hardware capture from adapter source implementation and from target-verified feedback.
+
 
 ### Side-brush pair is one actuator
 
@@ -149,37 +151,43 @@ motion loop second, then expose it to Android, and only then automate events.
 
 **Exit criteria:** GPIO/channel allocation is already confirmed by the hardware contract. Record only remaining commissioning values (active polarity, PWM behavior, current limits and measured electrical behavior); represent the side-brush pair as one actuator.
 
-### Stage 1 — Complete the STM32 platform adapter
+### Stage 1 — Complete and commission the STM32 platform adapter
 
-1. Implement a concrete adapter behind `RobotMotionPlatformOps`; keep HAL/pin details out of
-   RobotMotionController.
-2. Read encoder snapshots atomically and calculate pulse age, pulse frequency and wheel speed.
-3. Define stale/no-pulse handling and startup/standstill validity. A missing edge is not automatically
-   proof of zero speed.
-4. Convert body velocity to left/right wheel targets using the existing differential kinematics.
-5. Feed measured wheel speeds into the existing PI primitive.
-6. Apply signed duty through the L298N driver.
-7. Implement non-blocking coast/deadtime/quiet-feedback sequencing before direction reversal.
-8. Return coherent platform feedback: valid, ready, interlocks, fault flags, measured body velocity
-   and physically validated stopped state.
+Source-level building blocks now exist: TIM5 input capture, atomic per-wheel snapshot,
+age-qualified wheel-speed estimator, direction epoch tracking, differential target generation,
+per-wheel PI, startup acquisition, non-blocking coast/quiet/deadtime sequencing, signed-duty
+L298N driver and a `RobotMotionPlatformOps` callback bridge.
 
-**Exit criteria:** host tests for adapter state transitions plus bench tests with motor power isolated;
-then wheel-lifted single-wheel commissioning with current-limited power and accessible hard cutoff.
+Remaining work is not to recreate these modules. It is to:
+1. Review every source module and its host-test/CI evidence as one adapter chain.
+2. Initialize the adapter only after its complete configuration is supplied from measured
+   geometry, encoder scale, current/thermal limits, direction polarity and stop behavior.
+3. Verify target encoder levels, edge polarity, pulse capture and speed estimates.
+4. Qualify per-wheel startup acquisition, bumpless PI handoff and reversal sequencing on a
+   motor-power-isolated bench and then with lifted wheels/current-limited power.
+5. Implement/qualify coherent physical feedback, interlocks, fault flags and measured stopped state.
+6. Keep PWM/L298N output startup disabled until the safety and commissioning gates are closed.
 
-### Stage 2 — Integrate RobotMotionController into firmware
+**Exit criteria:** host/target evidence for adapter state transitions and sensor validity, followed
+by controlled low-energy commissioning with an independent reachable power cutoff.
 
-1. Instantiate controller and adapter in firmware-owned static storage.
-2. Initialize the adapter in a safe, non-energized state.
-3. Supply bounded, measured configuration values; leave uncommissioned parameters disabled.
-4. Implement the explicit local ARM/DISARM permission path.
-5. Call `RobotMotionController_Step()` from the deterministic firmware service schedule at a measured
-   cadence.
-6. Connect dispatcher readiness/status to controller state.
+
+### Stage 2 — Complete the firmware control runtime
+
+The firmware-owned controller is already initialized, connected to the dispatcher/adapter
+callbacks and stepped cooperatively from `RobotFirmwareApp_Service()`. The remaining work is:
+1. Select the control period and start-lateness tolerance from physical target measurements.
+2. Define what a latched scheduler overrun does to controller state and output permission.
+3. Integrate the scheduler without allowing catch-up bursts or skipping local safety/STOP work.
+4. Implement PC13 release-at-boot qualification, debounce and local ARM/DISARM policy.
+5. Provide only measured, bounded controller and adapter configuration.
+6. Connect dispatcher readiness to qualified adapter feedback and interlocks.
 7. Verify STOP priority, command lease, heartbeat watchdog, disarm, fault and stop-timeout behavior.
-8. Keep outputs disabled if feedback, interlocks or adapter readiness are invalid.
+8. Keep outputs disabled when feedback, interlocks, schedule health or adapter readiness is invalid.
 
-**Exit criteria:** command-to-controller-to-adapter path works with wheels lifted; STOP and watchdog
-produce measured local stop; no implicit arming/restart.
+**Exit criteria:** the full request-to-controller path executes only under qualified local
+permission, bounded configuration, fresh feedback and a measured deterministic service schedule.
+
 
 ### Stage 3 — Commission peripheral hardware backend
 
@@ -236,7 +244,7 @@ conflates requested state with measured/applied state.
 
 ## 5. Immediate next implementation slice
 
-The concrete STM32F405 adapter and its source-level `RobotMotionPlatformOps` bridge now exist, and the firmware-owned Motion Controller is bound to them in a fail-closed runtime shell. The next code slice is not motor enable: first establish a deterministic control period/overrun policy, commission the adapter configuration from measurements, implement physical interlock/E-STOP feedback and local PC13 ARM qualification, then test controller stop/lease/watchdog/fault behavior with a simulated platform. Do not initialize or attach the L298N driver, start PWM, or enable dispatcher readiness before those prerequisites. Do not change CubeMX pin assignments as part of this slice.
+The controller-to-dispatcher binding and cooperative Step call are already present, and a passive physical service-time baseline is now available (2026-12-17). It does not establish a fixed-rate control period or loaded worst-case timing. The next integration slice is therefore: measure service behavior under defined Android/USB/IMU/LCD loads; select a period and lateness tolerance; define the overrun-to-safe-state response; complete physical feedback/interlock/E-STOP qualification and PC13 ARM logic; then verify STOP/lease/watchdog/fault behavior with simulated and physical platform. Do not initialize/attach L298N, start PWM or enable dispatcher readiness before those prerequisites. Do not change CubeMX pin assignments as part of this slice.
 
 ## 6. Scope protection
 

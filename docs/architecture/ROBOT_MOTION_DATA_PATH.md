@@ -1,79 +1,111 @@
 # Robot Motion data path and module boundaries
 
-Status: application payload contract V1 frozen; Java and transport-independent C codecs
-implemented; end-to-end transport/application integration pending.
+Status: CZAR V1 transport and core Robot Motion payload V1 are integrated in the Android USB Probe / STM32 diagnostic path. The ROBOT CONTROL LINK dispatcher-to-controller boundary is also bound in firmware, but motion execution remains fail-closed. PLATFORM TELEMETRY runtime is not implemented.
 
 ## Module ownership
 
-```
+- `modules/android_imu_probe`: Android SensorManager acquisition, immutable sample copies, original event timestamps, callback timestamps, per-sensor history and optional filtering.
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: current integrated Android USB Host application. It captures IMU samples, batches them, applies bounded TX priority scheduling, owns the USB service and single TX writer, encodes CZAR V1 requests and validates responses.
+- `integrations/ANDROID_MOTION_PROBE/app`: separate standalone sensor-capture/CSV application. It is not the USB CDC control application.
+- `modules/robot_motion_payload`: transport-independent Java application payload codecs for core IMU/MOTION_RESULT and ROBOT CONTROL LINK messages.
+- `integrations/STM32_firmware/STM32F405_USB_CDC`: CZAR V1 device transport, C application codecs, router, bench diagnostic processing, dispatcher, controller binding and target-specific hardware adapter.
+- `protocol/`: normative transport and application contracts plus literal vectors.
+
+## Implemented diagnostic path
+
+```text
 Android SensorManager
-    |
-    v
-modules/android_imu_probe
-    |  immutable raw ImuSample + event/callback timestamps
-    v
-ANDROID_MOTION_PROBE application
-    |  bounded sample queue / batch builder
-    v
-ROBOT MOTION payload V1 codec
-    |  complete app-message bytes
-    v
-Transport adapter (currently CZAR V1 over USB CDC-ACM)
-    |
-    v
-STM32 transport adapter
-    |  complete opaque application payload
-    v
-ROBOT MOTION payload V1 codec (C)
-    |
-    v
-STM32 bench analyzer / result producer
-    |  MOTION_RESULT application message
-    v
-Transport adapter -> Android payload codec -> result log/UI
+  -> modules/android_imu_probe
+  -> ANDROID_USB_CDC_PROBE MainActivity
+  -> IMU sample queues / batch builder
+  -> Robot Motion payload V1 Java codec
+  -> Android priority scheduler / single USB TX owner
+  -> UsbRequest bulk OUT
+  -> STM32 USB CDC RX ring
+  -> CZAR V1 parser (opaque application payload)
+  -> RobotApplicationRouter / RobotMotionBench
+  -> IMU_BATCH decoder / detector
+  -> MOTION_RESULT or MOTION_RESULT_V2
+  -> existing CZAR response owner / USB CDC IN
+  -> Android response dispatcher / diagnostic log and CSV
 ```
 
-## Boundaries
+This path is exercised on the physical STM32F405 board. It is diagnostic/perception processing only: an IMU detector result does not directly set a motor target or write PWM/GPIO.
 
-- android_imu_probe owns SensorManager registration, immutable raw sample copies,
-  timestamped per-sensor history and optional diagnostic filtering. It does not own USB,
-  CZAR or robot motion policy.
-- ANDROID_MOTION_PROBE owns capture lifecycle, CSV diagnostics, batch timing and bounded
-  queues. It converts ImuSample objects to application records but must preserve raw values.
-- ROBOT MOTION payload V1 defines application message bytes, field units, sensor IDs,
-  sequence semantics and request/result meaning. The pure-Java codec now lives in
-  modules/robot_motion_payload; the independent C codec is implemented at
-  integrations/STM32_firmware/STM32F405_USB_CDC/Core/{Inc,Src}. Neither codec has USB or
-  CZAR dependencies.
-  Neither codec has USB or CZAR dependencies.
-- CZAR V1 owns only transport framing, CRC, SESSION_ID, frame SEQUENCE and local transport
-  timestamps. Its PAYLOAD is opaque.
-- STM32 application logic decodes the application payload, measures detector execution,
-  produces MOTION_RESULT and schedules the non-blocking bench LED action.
+## Control request path and current runtime boundary
+
+```text
+Android HEARTBEAT / MOTION_COMMAND / DRIVE_PRESET
+  -> USB TX scheduler / single TX owner
+  -> CZAR V1 / USB CDC
+  -> STM32 CZAR parser / RobotMotionBench
+  -> RobotApplicationRouter
+  -> RobotControlDispatcher
+       - heartbeat/session freshness
+       - P0 STOP slot
+       - P1 SET_MOTION slot
+       - command replay/freshness and lease
+  -> firmware-owned RobotMotionController
+  -> RobotMotionPlatformOps callbacks
+  -> vacuum-platform adapter [BOUND, NOT INITIALIZED]
+  -> encoder estimator / differential targets / PI / L298N sequencers
+     [SOURCE IMPLEMENTED; OUTPUT DRIVER NOT STARTED]
+```
+
+The controller is initialized with zero configuration and stepped from
+`RobotFirmwareApp_Service()` at cooperative main-loop cadence. The platform adapter is not
+initialized, dispatcher readiness remains false, no production caller of
+`RobotMotionController_Arm()` exists, and PC13 is not sampled/debounced by application code.
+The deterministic scheduler primitive exists with host tests but is not integrated into the
+firmware service. Therefore the command path reaches the controller boundary but cannot
+execute physical movement.
+
+The Android USB Probe has HEARTBEAT and STOP/SET_MOTION request producers and response
+correlation. It does not yet provide the manual movement-control tab/UI. Android does not
+own PWM, wheel PI, physical stop or final safety decisions.
+
+## Service timing diagnostics
+
+The passive TIM2 service timing probe is active around the full
+`RobotFirmwareApp_Service()`. SERVICE_TIMING V1 request/response (0x17/0x18), C codec,
+literal vectors, bench routing and the Linux one-shot client
+`tools/robot_service_timing.py` are implemented. The current Android app does not yet decode
+SERVICE_TIMING_RESPONSE; timing capture is performed with the Linux client.
+
+The 2026-12-17 physical baseline measured 712,558 service calls, last/max execution of
+79/121 µs, last/max entry interval of 81/123 µs and zero invalid calls. The snapshot is
+aggregate-only and was captured without an active Android IMU workload or intentionally
+saturated USB traffic. It is not a fixed-rate control timing qualification and must not be
+used to infer CPU utilization from ratios of independently observed maxima.
+
+## Planned traction telemetry path
+
+Android USB Probe manual-control tab -> P2 PLATFORM_TELEMETRY_REQUEST (0x15) -> CZAR V1 ->
+STM32 telemetry snapshot -> PLATFORM_TELEMETRY (0x16) -> CZAR V1 -> Android telemetry view.
+The wire contract and literal vectors exist; C/Java codecs, snapshot producer, runtime routing
+and UI remain unimplemented. Polling must share the existing single TX owner and cannot
+bypass P0/P1 scheduling.
 
 ## Timing domains
 
 Android SensorEvent timestamps, Android callback timestamps and Android send timestamps use
 the Android elapsed-realtime time base. STM32 TIM2 is an independent 1 MHz local clock.
-Retain both domains. Never subtract Android timestamps from STM32 timer readings.
+Retain both domains. Never subtract Android timestamps from STM32 timer readings without an
+explicit synchronization/offset model.
 
-## Existing verified diagnostic integration profile
+## Protocol references
 
-- Three Android streams: uncalibrated accelerometer, uncalibrated gyroscope and game rotation
-  vector.
-- Initial batch window target: 20 ms; the current Android USB probe implementation uses 25 ms (`BATCH_WINDOW_NS`). This is a runtime tuning parameter, not a payload field. See [ANDROID_USB_CDC_QUEUE_LATENCY.md](ANDROID_USB_CDC_QUEUE_LATENCY.md).
-- One outstanding CZAR request at a time for the first USB bench.
-- STM32 synthetic detector: IMPACT -> one LED pulse; LIFT_Z -> two LED pulses; NONE -> no LED.
-- This diagnostic path does not execute motor outputs, physical safety functions, vision or YOLO. A separate, unfinished control path uses ROBOT CONTROL LINK messages.\n\n## Planned traction telemetry path\n\nAndroid USB Probe manual-control tab -> P2 PLATFORM_TELEMETRY_REQUEST (0x15) -> CZAR V1 -> STM32 telemetry snapshot -> PLATFORM_TELEMETRY (0x16) -> CZAR V1 -> Android telemetry view. The wire contract exists in `protocol/PLATFORM_TELEMETRY_V1.md`; codecs, snapshot producer, runtime routing and UI remain unimplemented. The poll shares the existing single TX Owner and cannot bypass P0/P1 scheduling.
-
-## Contract references
-
-- Transport: protocol/CZAR_V1.md
-- Common header and core application bytes: protocol/ROBOT_MOTION_PAYLOAD_V1.md\n- Control plane: protocol/ROBOT_CONTROL_LINK_V1.md\n- Platform telemetry: protocol/PLATFORM_TELEMETRY_V1.md
-- Application fixtures: protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md
-- STM32 implementation brief: docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md
+- Transport: `protocol/CZAR_V1.md`
+- Common header and core application bytes: `protocol/ROBOT_MOTION_PAYLOAD_V1.md`
+- Control plane: `protocol/ROBOT_CONTROL_LINK_V1.md`
+- Platform telemetry: `protocol/PLATFORM_TELEMETRY_V1.md`
+- Service timing diagnostics: `protocol/ROBOT_SERVICE_TIMING_V1.md`
+- Application vectors: `protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md`,
+  `protocol/ROBOT_CONTROL_LINK_V1_GOLDEN_VECTORS.md` and
+  `protocol/ROBOT_SERVICE_TIMING_V1_GOLDEN_VECTORS.md`
 
 ## Related implementation notes
 
 - [Android USB CDC queueing and latency](ANDROID_USB_CDC_QUEUE_LATENCY.md)
-- [IMU axis convention and eight-direction XY classification](IMU_AXIS_CONVENTION_AND_8_DIRECTION_CLASSIFICATION.md)
+- [Android IMU pipeline](ANDROID_IMU_PIPELINE.md)
+- [STM32 control stack architecture and integration order](STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md)

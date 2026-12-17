@@ -4,7 +4,7 @@ A modular Android + STM32 motion-control workspace. The repository keeps indepen
 
 ## Current state
 
-Before continuing implementation, read [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md). It records the reconciled contract registry, implementation boundaries, hardware commissioning limits and staged dependency order. Update it at every implementation handoff; do not treat an unverified proposal as implemented behavior.
+Before continuing implementation, read [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md) and the [2026-12-17 repository audit](docs/REPOSITORY_AUDIT_2026-12-17.md). The handoff records implementation chronology; the audit digest is the current cross-layer status summary. Keep both synchronized with source, contracts, test results and hardware evidence.
 
 - `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: existing Android USB Host / CZAR V1 diagnostic application; the future manual motion console is a separate tab in this app and reuses its USB service/TX owner.
 - `integrations/STM32_firmware/STM32F405_USB_CDC`: STM32F405 USB CDC firmware and frozen CZAR V1 implementation.

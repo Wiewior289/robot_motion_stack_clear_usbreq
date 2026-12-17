@@ -13,9 +13,9 @@
 ## Current reconciled snapshot (2026-12-17)
 
 - Audited branch: `work/repository-contract-audit-2026-12-15`.
-- Audited HEAD before this documentation correction: `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`.
-- Android workflow on that exact HEAD: PASS, run `49909382916`.
-- Latest STM32F405 build: PASS, run `49908570463` on `7f2124210efe6bb8df419658318b56fb8f616a9d`. The commits from that STM32-tested revision to the audited HEAD contain documentation-only changes; firmware sources are unchanged.
+- Audited source/runtime HEAD: `7e5bfa065a9b57efc01a34d809f99a7a1d88b171`. Documentation reconciliation commits have since advanced the branch to `b715bc7ccf624260a5b321019ad32e2b9388ac6c`; no firmware or Android source was changed in those documentation commits.
+- Android workflow at source/runtime audit HEAD: PASS, run `49909382916`. The Android workflow for the latest documentation HEAD was running as run `50178193420` at the last status check.
+- Latest STM32F405 build: PASS, run `49908570463` on `7f2124210efe6bb8df419658318b56fb8f616a9d`. The commits from that STM32-tested revision through the current documentation HEAD contain documentation-only changes; firmware sources are unchanged.
 - The controller is instantiated, bound to the bench dispatcher and platform-ops callbacks, and stepped from `RobotFirmwareApp_Service()`. This is a fail-closed cooperative runtime binding, not an enabled motion path.
 - The scheduler primitive is implemented and host-tested but is not called by the firmware runtime. It does not yet pace `RobotMotionController_Step()`.
 - The vacuum adapter source implements encoder projection, estimator, differential targets, PI and L298N output sequencing, but the firmware leaves the adapter uninitialized. Controller configuration is zero; dispatcher readiness is false; no runtime ARM caller, active PC13 debounce path, relay-permit request path or initialized PWM/L298N output exists.
@@ -138,7 +138,7 @@ The hardware contract assigns the four-channel module as follows:
 | CH1 | Main brush | Actuator ID 1 |
 | CH2 | Both side-brush motors connected in parallel | One logical actuator, ID 2 |
 | CH3 | Vacuum | Actuator ID 3 |
-| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay module is powered from USB-side +5 V and PC1 drives S directly |
+| CH4 | Not used for E-STOP | Actuator MOSFET module is powered directly from 4S1P; relay module is powered from Android-host USB VBUS +5 V and PC1 drives S directly |
 
 There are three logical peripheral actuators, not four independently controllable motors. The side-brush pair has one command/state and switches together. Do not create left/right software controls for this physical CH2 arrangement.
 
@@ -190,7 +190,7 @@ The following conflicts were reconciled in the current work branch:
 | Transport ownership | Control-link docs now describe the active UsbRequest implementation, one TX Owner and one completion dispatcher. The old bulkTransfer latency note is explicitly historical. |
 | Android console | The manual-control UI is an additional tab in the existing USB Probe app, not a separate APK or a second USB writer. |
 | ARM | No Android ARM command. First-stage re-arm is a deliberate local operator reset/re-arm action; physical control is allocated to the WeAct onboard USER KEY on PC13 (`LOCAL_ARM_BTN`, active HIGH, input with pull-down); firmware integration remains pending. Reset/re-arm never resumes motion automatically. |
-| E-STOP | PC1 connects directly to the Songle relay module S input; the onboard Q1 drives the coil. Module + is fed from USB-side +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. The external-transistor-stage proposal is superseded. |
+| E-STOP | PC1 connects directly to the Songle relay module S input; the onboard Q1 drives the coil. Module + is fed from Android-host USB VBUS +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. The external-transistor-stage proposal is superseded. |
 | Feedback terminology | The first platform uses single-channel optical pulse sensors, not quadrature/Hall feedback. Direction is inferred from H-bridge command. INA226 assignments cover main-brush and vacuum current only; no traction-current channel is assigned. |
 
 Remaining documentation review items:
@@ -217,7 +217,7 @@ Remaining documentation review items:
 4. The current firmware app does not instantiate the L298N driver or start motor PWM for movement.
 5. The current peripheral backend rejects all actuator channels as unavailable.
 6. No INA226 acquisition/threshold path was found in the active firmware.
-7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 logic remains powered from independent board VCC while USB CDC remains connected to Android. The physical NC E-STOP contact interrupts relay energization independently of MCU.
+7. SUPERSEDED: MOSFET CH4 relay-coil switching. Current path is Android-host USB VBUS +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The relay NO power contact disconnects the battery feed to MAINBOARD; STM32 logic remains powered from independent board VCC while USB CDC remains connected to Android. The physical NC E-STOP contact interrupts relay energization independently of MCU.
 8. YOLO must not be treated as a safety dependency or as a source of physical STOP until a versioned vision message, freshness semantics, transport path and STM32-local action policy are specified and tested.
 9. Do not enable outputs by setting dispatcher readiness true. Readiness must follow a commissioned adapter with valid, age-qualified feedback and interlocks.
 
@@ -365,7 +365,7 @@ Do not write a planned change as completed. Do not leave an agreed decision in a
 
 The 2026-12-15 hardware allocation is the accepted production logical pin/channel map for the current test platform. PC1 is allocated as `ESTOP_RELAY_EN`. Current firmware uses PC1 as the relay permit output. The `.ioc` now additionally assigns PC13 as `LOCAL_ARM_BTN`, using the WeAct onboard USER KEY. The pin is configured as an input with pull-down; the application does not yet sample/debounce it or connect it to `RobotMotionController_Arm()`. No runtime path currently uses the button to request relay energization.
 
-Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the battery feed to MAINBOARD. STM32 remains powered independently from Android USB. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
+Physical E-STOP architecture: a normally-closed E-STOP contact must interrupt the relay coil circuit independently of the MCU. Relay de-energized is the default power-off state. A normally-open power contact interrupts the battery feed to MAINBOARD. STM32 board logic remains powered from independent board VCC; USB CDC remains connected to Android as the data path. The contact topology, DC rating, motor inrush/stall capability, coil driver, flyback suppression, external PC1 pull-down and actual N-MOSFET output topology must be reviewed before connecting power. PC1 is a permit request, not physical contact feedback and not a certified safety function.
 
 ### INA226 address records
 
@@ -416,12 +416,13 @@ The detailed policy table, service priority model and implementation stages are 
 | INA226 `0x41` (A1=GND, A0=VS) | Main-brush current |
 | INA226 `0x44` (A1=VS, A0=GND) | Vacuum-motor current |
 | Relay power contact | NO contact in series with battery feed to MAINBOARD |
-| STM32 power | Android USB, independent of MAINBOARD battery feed |
+| STM32 power | Independent board VCC from the robot-pack logic regulator; USB-C connector VBUS is isolated; USB CDC remains connected to Android for data |
+| Relay-module supply | Android-host USB VBUS +5 V through the physical NC E-STOP contact |
 | Physical E-STOP | NC contact in series with relay-coil supply, independent of MCU |
 
 SUPERSEDED inventory assumption: the earlier unidentified Omron relay was replaced by the photographed Songle SRD-05VDC-SL-C relay module. Its printed DC ratings and inductive-load suitability require separate verification.
 
-The relay path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. The `.ioc` now assigns PC13 as the local ARM input, but active firmware still lacks button sampling/debounce and the ARM source integration, complete FB/interlock predicate, runtime relay-permit integration, STOP/fault/watchdog wiring and post-relay VBUS acquisition. No physical E-STOP test or firmware build is claimed by this documentation update.
+The relay path is Android-host USB VBUS +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. This host-side +5 V powers the relay module only. The STM32 logic rail is the separate board VCC input described in the 2026-12-17 USB-C correction. The `.ioc` assigns PC13 as the local ARM input, but active firmware still lacks button sampling/debounce and the ARM source integration, complete FB/interlock predicate, runtime relay-permit integration, STOP/fault/watchdog wiring and post-relay INA226 VBUS acquisition. No physical E-STOP test is claimed by this historical documentation update.
 
 Android supplies bounded requests and timestamped observations only. STM32 makes all decisions to accept/reject actuator commands using local feedback, interlocks, freshness/lease and fault state. Android cannot directly command GPIO/PWM/MOSFET outputs or decide the final actuator permission. The physical NC E-STOP loop remains independent of Android and firmware.
 
@@ -434,7 +435,7 @@ The selected production logical GPIO allocation is accepted: PA0/TIM5_CH1 left e
 
 Accepted INA226 assignment is `0x41` (A1=GND, A0=VS) main brush and `0x44` (A1=VS, A0=GND) vacuum. These logical assignments are accepted; physical strap confirmation and I2C scan remain commissioning checks.
 
-SUPERSEDED: E-STOP topology is no longer PC1 -> MOSFET CH4 -> bare relay coil. Current prototype path is USB-side +5 V through physical NC E-STOP to module +, module - to common GND, and PC1 directly to S. The onboard Q1 drives the relay coil. The relay NO contact remains in series with the battery feed to MAINBOARD; STM32 remains USB-powered; physical NC E-STOP interrupts relay energization independently.
+SUPERSEDED: E-STOP topology is no longer PC1 -> MOSFET CH4 -> bare relay coil. Current prototype path is Android-host USB VBUS +5 V through physical NC E-STOP to module +, module - to common GND, and PC1 directly to S. The onboard Q1 drives the relay coil. The relay NO contact remains in series with the battery feed to MAINBOARD; STM32 board logic remains powered from independent board VCC; USB CDC remains connected as the data path; physical NC E-STOP interrupts relay energization independently.
 
 Android only sends bounded requests and timestamped observations. STM32 owns command acceptance/rejection and execution decisions based on local FB, interlocks, ARM state, leases, watchdogs and fault state. No Android-originated command can directly energize a GPIO/PWM/MOSFET output or bypass STM32-local validation.
 
@@ -447,13 +448,13 @@ The intended topology is:
 
 - INA226 #1 (0x41) and INA226 #2 (0x44) retain their accepted logical current-monitor assignments: main brush and vacuum respectively.
 - Both INA226 VBUS inputs are intended to observe the common MAINBOARD supply rail downstream of the relay's normally-open power contact.
-- Both INA226 VCC supplies and their I2C logic remain on the always-on STM32/USB-side supply, independent of the switched MAINBOARD battery rail.
+- Both INA226 VCC supplies and their I2C logic remain on the always-on STM32 board VCC supply (independent of USB-C connector VBUS), independent of the switched MAINBOARD battery rail.
 - This adds post-relay bus-voltage feedback. It does not provide mechanical auxiliary-contact feedback and cannot, by itself, prove that relay contacts physically opened. A persistent downstream voltage with relay permission OFF is an isolation anomaly, subject to validated discharge time, thresholds, backfeed analysis and sensor validity.
 - The VBUS wiring, common-node topology, VCC supply domain, capacitor discharge and possible alternate/backfeed paths have not yet been physically verified. No thresholds, delays or fault timing are frozen.
 
 ### Relay module identification
 
-A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected prototype topology is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. MOSFET CH4 is not used. The module's onboard Q1 (J3Y) is the NPN coil driver, R1 marking 151 is 150 ohm, LED1 is in the input/base path and D1 is the flyback diode. The module interface decision is closed; bench commissioning remains. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
+A photographed single-channel relay module carries a Songle SRD-05VDC-SL-C relay. Its case markings include 10 A at 30 VDC and 10 A at 28 VDC, in addition to 10 A AC ratings. This supersedes the earlier assumption that the only available relay was an unidentified Omron part. The complete board is a relay-driver module, not a bare relay: the 3-pin control header, trigger polarity, supply requirements and terminal order must be verified from board markings/continuity before wiring. The selected prototype topology is Android-host USB VBUS +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly. MOSFET CH4 is not used. The module's onboard Q1 (J3Y) is the NPN coil driver, R1 marking 151 is 150 ohm, LED1 is in the input/base path and D1 is the flyback diode. The module interface decision is closed; bench commissioning remains. The printed DC rating is not sufficient by itself to approve motor-load interruption; verify inductive-load rating, actual battery voltage, inrush/stall current, suppression and module thermal limits.
 
 ### Lift, impact and vision anomaly policy
 
@@ -472,7 +473,7 @@ These are accepted design decisions and hardware observations, not implemented f
 ### Decisions recorded
 
 - Use the complete photographed single-channel Songle SRD-05VDC-SL-C relay module as the selected relay hardware; do not extract the relay from the Omron assembly. The board's input pinout, active level, supply and contact terminal mapping still require electrical verification.
-- Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the relay contact. Both INA226 VCC/I2C supplies remain on the always-on STM32/USB-side supply. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback.
+- Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the relay contact. Both INA226 VCC/I2C supplies remain on the always-on STM32 board VCC supply (independent of USB-C connector VBUS). This is post-relay bus-voltage feedback, not mechanical relay-contact feedback.
 - Lift/tip is a latched event requiring explicit local re-arm. Strong impact remains a separate event and requires a signed XYZ/gyro time window and physical sign validation.
 - Vision-derived anomalies require persistence across multiple frames. After loss of visual reference, reacquire a reference and require consistent observations before confirmation. Numeric frame counts, thresholds and time windows remain open.
 - YOLO object detection is distinct from visual odometry. Visual odometry is deferred until the Exynos 9810 PCB/camera have final mounting geometry; base hardware and local feedback take priority. STM32 remains the final stop/latch authority.
@@ -495,7 +496,7 @@ No firmware source, CubeMX configuration, protocol bytes, codec, golden vector o
 - Re-read the current README, handoff, hardware, local autonomy, control-link, console/event and STM32 baseline documents before editing.
 - Re-read the updated files after each documentation batch. The latest correction replaces the earlier external-transistor-stage proposal with direct PC1-to-S wiring based on the supplied module schematic and close-up board marking.
 - No local build, host tests, Android build, firmware flash, I2C scan, relay electrical test, VBUS continuity test or physical commissioning was performed.
-- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted prototype wiring is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. No external transistor is required; the module has onboard NPN Q1 (J3Y), R1=150 ohm, LED1 and flyback diode D1.
+- SUPERSEDED wiring question: PC1-direct-to-IN versus CH4 relay path. The accepted prototype wiring is Android-host USB VBUS +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; CH4 is not used. No external transistor is required; the module has onboard NPN Q1 (J3Y), R1=150 ohm, LED1 and flyback diode D1.
 
 The commit at the end of the preceding documentation batch was b0c55e1c9494155276515b575810669990490c35; this handoff update is a subsequent documentation commit on the same work branch.
 ## 17. Corrected E-STOP relay-control topology (2026-12-15)
@@ -505,11 +506,11 @@ The user confirmed the actuator MOSFET module is powered directly from the 4S1P 
 Accepted block-level topology:
 
 1. 4S1P powers the actuator MOSFET module and actuator power domain.
-2. STM32 USB-side +5 V supplies the relay-control domain independently of the 4S1P-powered actuator module.
+2. Android-host USB VBUS +5 V supplies the relay-control domain independently of the 4S1P-powered actuator module.
 3. STM32 PC1 (ESTOP_RELAY_EN, 3.3 V) connects directly to the relay module S input.
 4. The relay module's onboard NPN Q1 (J3Y) drives the coil; R1 marking 151 is 150 ohm in the LED/base path and D1 is the flyback diode.
 5. A physical NC E-STOP contact interrupts relay energization independently of firmware.
-6. The relay NO power contact disconnects the battery feed to MAINBOARD. STM32 remains USB-powered and can continue observing post-relay INA226 VBUS.
+6. The relay NO power contact disconnects the battery feed to MAINBOARD. STM32 board logic remains powered from independent board VCC; USB CDC remains connected as the data path and can continue observing post-relay INA226 VBUS.
 
 This supersedes the previous PC1 -> MOSFET CH4 -> bare Omron coil path and all descriptions assigning CH4 to E-STOP. PC1 remains named ESTOP_RELAY_EN; the firmware default-LOW behavior remains appropriate at the logical level. No firmware, GPIO allocation or CubeMX file was changed in this documentation update.
 
@@ -521,7 +522,7 @@ Documentation files updated for this correction: README.md, docs/architecture/ST
 
 The relay module wiring decision is closed for the prototype. The supplied schematic and close-up board markings establish the onboard driver; no external transistor stage is added.
 
-- Module +: STM32 USB-side +5 V, with the physical NC E-STOP contact in series with this supply feed.
+- Module +: Android-host USB VBUS +5 V, with the physical NC E-STOP contact in series with this supply feed.
 - Module -: common logic GND shared with STM32.
 - Module S: direct connection to STM32 PC1 ESTOP_RELAY_EN (3.3 V logic).
 - Onboard Q1 marked J3Y: NPN low-side relay-coil driver.
@@ -529,7 +530,7 @@ The relay module wiring decision is closed for the prototype. The supplied schem
 - LED1: input indicator; D1: coil flyback diode.
 - Relay NO contact: series interruption of the 4S1P battery feed to MAINBOARD.
 - MOSFET actuator module CH4: not used for E-STOP.
-- INA226 VBUS: intended post-relay MAINBOARD bus observation; INA226 VCC/I2C remain on the always-on STM32/USB-side supply.
+- INA226 VBUS: intended post-relay MAINBOARD bus observation; INA226 VCC/I2C remain on the always-on STM32 board VCC supply (independent of USB-C connector VBUS).
 
 This supersedes the earlier external-transistor-stage proposal. The prototype interface design is closed; only bench commissioning remains: verify the board's + / - / S and COM/NO/NC markings by inspection/continuity, test S activation from 3.3 V, test physical NC interruption, verify post-relay VBUS decay/backfeed behavior, and confirm the relay's DC/inductive-load capability for the actual MAINBOARD current. No electrical or load test is claimed by this documentation change.
 
@@ -543,7 +544,7 @@ The user approved the following implementation decisions:
 3. Add detailed traction telemetry as an additive application message family. Because the current CZAR adapter is stop-and-wait, telemetry is polled: PLATFORM_TELEMETRY_REQUEST (0x15, Android -> STM32) and PLATFORM_TELEMETRY (0x16, STM32 -> Android). P2 polling shares the existing TX Owner. The 72-byte telemetry body reports command/state, requested and estimated velocities, pulse counts, wheel velocities, feedback ages, validity, interlocks and aggregate fault flags.
 4. Keep the existing CZAR V1 frame and core IMU_BATCH/MOTION_RESULT bytes unchanged. The shared registry now includes control/peripheral types 0x03 and 0x10–0x14, polled telemetry 0x15/0x16, configuration 0x30/0x31 and result V2 0x32/0x33. VISION_EVENT 0x20 remains a proposal. See `protocol/README.md` for the canonical index.
 5. The shared FAULT_FLAGS bit registry is defined in `protocol/ROBOT_FAULT_FLAGS_V1.md`; controller-owned bits are mapped and platform-specific lower 24 bits remain reserved for the future adapter.
-6. The selected E-STOP prototype wiring is direct PC1 -> relay-module S; the module's onboard Q1 drives the coil. Module + is fed from USB-side +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. No external transistor stage is required.
+6. The selected E-STOP prototype wiring is direct PC1 -> relay-module S; the module's onboard Q1 drives the coil. Module + is fed from Android-host USB VBUS +5 V through the physical NC E-STOP, module - is common GND, and MOSFET CH4 is unused. No external transistor stage is required.
 7. The current wheel sensors are single-channel optical pulse sensors. Direction is inferred from the applied H-bridge direction; it is not measured quadrature direction.
 
 This pass changed documentation/contracts only. No C/Java codec, firmware runtime, Android UI, CubeMX file, GPIO allocation or hardware wiring was changed. No local build, host test, Android build, firmware flash or physical commissioning was performed. The new telemetry wire contract and vectors are defined but not yet implemented.
@@ -1087,7 +1088,9 @@ Architecture and implementation order: `docs/architecture/STM32_CONTROL_STACK_AR
 
 ### Audited implementation facts and gaps
 
-At branch HEAD `c0bb4166e4a52d3e47257a6061a08390031b284d`, the repository has these
+**Historical only.** The following findings and required sequence describe the repository before the later adapter-service, per-wheel-mode, startup handoff, L298N driver and firmware Motion Controller binding commits. They are not the current implementation status. Use the current reconciled snapshot at the start of this handoff and the dated sections below for present state.
+
+At branch HEAD `c0bb4166e4a52d3e47257a6061a08390031b284d`, the repository had these
 implemented primitives: atomic TIM5 encoder pair snapshot, per-wheel speed estimator,
 direction epoch tracker, differential target calculation, PI controller, output
 sequencers, stop/quiet qualifier, L298N driver, adapter feedback projection and
@@ -1557,27 +1560,6 @@ uncertainty for this board revision:
 This correction concerns the STM32 board's USB-C power pins. It does not qualify the
 separate INA226 VBUS measurement wiring or prove relay contact position/load suitability.
 
-
-### USB-C connector data and board power-domain correction (2026-12-17)
-
-The WeAct STM32F4 64-pin CoreBoard V1.1 schematic maps Type-C DP1/DP2 to PA12 / USB_DP and
-DN1/DN2 to PA11 / USB_DN. CC1 and CC2 have 5.1 kOhm pull-downs. CubeMX configures PA11/PA12
-as USB_OTG_FS Device_Only and `usb_device.c` registers USB CDC.
-
-Physical board inspection reported by the project owner closes the previous SB3/VBUS
-uncertainty for this board revision:
-- SB3 is not populated; only the unpopulated solder pads are present.
-- Board VCC and USB-C connector VBUS are separated.
-- The PCB includes reverse-current protection; external VCC does not feed the Android
-  host's USB VBUS.
-- The intended operating arrangement is STM32 board VCC from the robot pack through its
-  logic regulator, with USB CDC data connected to the Android Exynos host.
-- This is specific to the inspected WeAct board. Do not generalize it to other carrier
-  boards or revisions.
-
-This correction concerns the STM32 board's USB-C power pins. It does not qualify separate
-INA226 VBUS measurement wiring, relay contact position/load suitability or relay feedback.
- 
 
 ## 2026-12-17 physical service-timing evidence
 

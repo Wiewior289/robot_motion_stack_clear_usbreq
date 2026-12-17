@@ -1,6 +1,6 @@
 # Robot Test Console and Event Contract
 
-Status: application and event-system contract for the next development stages. This document does not claim that the Android console, peripheral commands, telemetry stream or production event engine are implemented.
+Status: application and event-system contract for the next development stages. The Android manual-control console UI, PLATFORM TELEMETRY runtime and production event engine are not implemented. PERIPHERAL_COMMAND/PERIPHERAL_STATUS codecs, bench routing and generic manager do exist; the physical peripheral output backend remains unavailable/uncommissioned.
 
 ## 1. Purpose and stage boundaries
 
@@ -108,7 +108,7 @@ Display the physical actuators separately:
 - side-brush pair L+P as one shared actuator (MOSFET CH2, STM32 PC0);
 - vacuum (MOSFET CH3, STM32 PC6/TIM8_CH1).
 
-MOSFET-module CH4 is not used for E-STOP and is not an operator actuator. STM32 PC1 `ESTOP_RELAY_EN` connects directly to the Songle relay-module S input; the module contains its own NPN coil driver. The relay module + receives USB-side +5 V through the physical NC E-STOP contact, module - connects to common logic GND, and PC1 drives S directly. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts relay energization independently of MCU. PC1 is a command, not contact feedback.
+MOSFET-module CH4 is not used for E-STOP and is not an operator actuator. STM32 PC1 `ESTOP_RELAY_EN` connects directly to the Songle relay-module S input; the module contains its own NPN coil driver. The relay module + receives USB-side +5 V through the physical NC E-STOP contact, module - connects to common logic GND, and PC1 drives S directly. The relay NO power contact disconnects battery feed to MAINBOARD; STM32 logic remains powered from its independent always-on VCC supply. The physical NC E-STOP contact interrupts relay energization independently of MCU. PC1 is a command, not contact feedback.
 
 Represent both side-brush motors as one actuator only. PC0 (SIDE_BRUSHES_EN) drives the shared CH2 output; both motors are connected in parallel and always switch together. There are no separate left/right command IDs, states or controls. CH4 is not assigned to E-STOP and is not exposed as an ordinary actuator control. Show current measurement validity/value only where a sensor exists: INA226 `0x41` (A1=GND, A0=VS) measures main-brush current and INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. Do not synthesize per-motor current values for the side-brush pair.
 
@@ -172,7 +172,7 @@ The outer CZAR envelope remains unchanged. Application message IDs, command IDs 
 
 The current Android transport design has one TX owner and one completion dispatcher. Existing USB request buffer ownership and completion rules remain in force. The console must use the existing transport owner; UI callbacks and actuator producers must not perform USB operations directly.
 
-The current CZAR diagnostic/bench integration and current single-outstanding-request behavior are not proof that the final combined control and telemetry traffic budget is sufficient. Measure scheduling and response latency before increasing concurrency or changing transport ownership.
+The current CZAR diagnostic/bench integration and single-outstanding-request behavior are not proof that the final combined control and telemetry traffic budget is sufficient. The Android USB Probe already has HEARTBEAT and STOP/SET_MOTION producers, but no manual motion-control tab. Measure scheduling and response latency before increasing concurrency or changing transport ownership.
 
 ## 5. Manual control command semantics
 
@@ -201,7 +201,7 @@ Use the existing P0 MOTION_COMMAND / STOP:
 
 STOP acceptance is not physical stop completion. Android must continue displaying STOPPING until STM32 reports the commissioned stopped condition or a fault. A transport ACK is not a motion acknowledgement, and a MOTION_STATUS ACCEPTED result is not proof that the wheels have stopped.
 
-Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted block-level power path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; relay NO contact disconnects battery feed to MAINBOARD while STM32 remains powered from Android USB. A physical NC E-STOP contact interrupts relay energization independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
+Android does not directly operate the E-STOP relay. STM32 owns the local STOP/fault/lease decision and relay permit based on local FB and interlocks. The accepted block-level power path is USB-side +5 V -> physical NC E-STOP -> relay-module +; common GND -> module -; PC1 -> module S directly; relay NO contact disconnects battery feed to MAINBOARD while STM32 logic remains powered from its independent always-on VCC supply. A physical NC E-STOP contact interrupts relay energization independently of MCU. A missing STOP confirmation must be reported as unconfirmed by Android; it does not authorize Android to bypass STM32 and toggle actuator outputs.
 
 ### 5.3 HEARTBEAT and command lease
 
@@ -355,7 +355,7 @@ New application message types or incompatible field changes require their own pr
 
 The production logical output map is PC0 -> MOSFET CH2 shared side-brush pair; PC1 `ESTOP_RELAY_EN` -> relay-module S directly (onboard Q1 drives the coil); PC2 -> MOSFET CH1 main brush; PC6/TIM8_CH1 -> MOSFET CH3 vacuum. MOSFET-module CH4 is not used for E-STOP or exposed as an actuator. INA226 `0x41` is assigned to main-brush current and `0x44` to vacuum-motor current.
 
-STM32 makes every final actuator acceptance decision using local FB, interlocks, local ARM, command/session freshness, lease and fault state. Android submits bounded requests and timestamped observations only. The relay's NO contact disconnects the battery feed to MAINBOARD; STM32 remains powered from Android USB. The physical NC E-STOP contact interrupts coil power independently of MCU. The selected relay hardware is the Songle SRD-05VDC-SL-C module. Its onboard driver is controlled directly by PC1 on S; its DC/inductive-load suitability for the actual MAINBOARD feed remains a commissioning check.
+STM32 makes every final actuator acceptance decision using local FB, interlocks, local ARM, command/session freshness, lease and fault state. Android submits bounded requests and timestamped observations only. The relay's NO contact disconnects the battery feed to MAINBOARD; STM32 logic remains powered from its independent always-on VCC supply. The physical NC E-STOP contact interrupts coil power independently of MCU. The selected relay hardware is the Songle SRD-05VDC-SL-C module. Its onboard driver is controlled directly by PC1 on S; its DC/inductive-load suitability for the actual MAINBOARD feed remains a commissioning check.
 ## 9. Event confirmation and post-relay voltage feedback update (2026-12-15)
 
 Frame-derived events must use temporal confirmation rather than a single detection. The agreed visual-anomaly principle is persistence across multiple frames. If the visual tracking reference is lost, acquire a new reference and require consistent observations against it before confirming the anomaly. The exact frame count, N-of-M rule, time window, confidence threshold and reacquisition criteria are not frozen.

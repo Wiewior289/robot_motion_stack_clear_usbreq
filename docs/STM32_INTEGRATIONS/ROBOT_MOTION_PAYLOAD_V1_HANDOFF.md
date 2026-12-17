@@ -1,8 +1,11 @@
 # STM32 implementation handoff: ROBOT MOTION payload V1
 
-This document is the implementation brief for the STM32 firmware contributor / LLM.
-The normative byte contract is protocol/ROBOT_MOTION_PAYLOAD_V1.md. The literal payload
-fixtures are protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md.
+Historical implementation brief: the codec and diagnostic bench integration described
+here have been delivered. Do not use the step-by-step instructions below as a statement of
+remaining work. Current source/runtime status is recorded in
+`docs/PROJECT_STATE_AND_HANDOFF.md`. The normative byte contract remains
+`protocol/ROBOT_MOTION_PAYLOAD_V1.md`; the literal payload fixtures remain
+`protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md`.
 
 ## 1. Keep the boundaries intact
 

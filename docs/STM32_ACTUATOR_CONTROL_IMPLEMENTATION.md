@@ -5,7 +5,7 @@ Status: **historical implementation snapshot**. The PWM primitive remains isolat
 Target: STM32F405RGT6, CubeMX project `integrations/STM32_firmware/STM32F405_USB_CDC`.
 Working branch: `feature/stm32-test-platform-adapter-v1`.
 
-This document separates current source behavior from the planned actuator implementation. A successful firmware build and the first USB/IMU bench log do not commission motor outputs.
+This document is a historical pre-adapter/pre-controller-binding snapshot. Its statements in §§2–3 and §6 that the firmware does not instantiate or call RobotMotionController are SUPERSEDED by the current runtime binding recorded in `docs/PROJECT_STATE_AND_HANDOFF.md`. Retain this file for implementation history only. A successful build or USB/IMU bench log does not commission motor outputs.
 
 ## 1. Rollback point and verified firmware baseline
 

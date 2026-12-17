@@ -1,6 +1,6 @@
 # STM32 USB Probe
 
-Generic Android USB Host diagnostic and CZAR V1 protocol benchmark for the STM32 robot-controller link. This module is intentionally independent of `:usb_ecm`, `:usb_probe` and the production Bridge.
+Historical generic Android USB Host diagnostic / CZAR V1 benchmark note. For the current integrated Android USB CDC application, use `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/README.md`; this older document predates the IMU batching, USB service ownership, HEARTBEAT and STOP/SET_MOTION producers. It is retained for the original descriptor/benchmark scope and is not the current app handoff.
 
 ## Scope
 
@@ -57,5 +57,8 @@ The module uses the repository's JUnit 4.13.2 dependency and has no additional r
 
 USB transfer boundaries are not application-frame boundaries. The response decoder handles fragmented and concatenated byte streams and does not treat MAGIC inside a valid payload as a new frame.
 
-No robot commands, motor control, watchdog or safety functions are implemented in this
-diagnostic app. Application message definitions do not make those functions implemented.
+This document predates the current USB Probe control-message producers. The current app
+contains HEARTBEAT and STOP/SET_MOTION request producers and response correlation, but it
+does not contain the manual motion-control tab/UI, motor-control execution, STM32-local
+watchdog/interlock implementation or physical safety functions. Application message
+definitions and request producers do not imply physical motion is enabled.

@@ -122,4 +122,21 @@ public class RobotControlPrioritySchedulerTest {
         assertEquals("in-flight", inFlight.payload);
         assertEquals("stop", scheduler.pollNext().payload);
     }
+
+    @Test
+    public void diagnosticIsCoalescedAndRunsAfterControlBeforeTelemetry() {
+        RobotControlPriorityScheduler<String> scheduler =
+                new RobotControlPriorityScheduler<>(4, 2);
+        scheduler.offerTelemetry(RobotControlPriorityScheduler.Kind.IMU_BATCH, "imu", 1L);
+        assertNull(scheduler.offerDiagnostic("snapshot-1", 2L));
+        assertNotNull(scheduler.offerDiagnostic("snapshot-2", 3L));
+        scheduler.offerControl(RobotControlPriorityScheduler.Kind.HEARTBEAT, "hb", 4L);
+
+        assertEquals("hb", scheduler.pollNext().payload);
+        RobotControlPriorityScheduler.Entry<String> diagnostic = scheduler.pollNext();
+        assertEquals(RobotControlPriorityScheduler.Kind.SERVICE_TIMING, diagnostic.kind);
+        assertEquals("snapshot-2", diagnostic.payload);
+        assertEquals("imu", scheduler.pollNext().payload);
+        assertTrue(scheduler.isEmpty());
+    }
 }

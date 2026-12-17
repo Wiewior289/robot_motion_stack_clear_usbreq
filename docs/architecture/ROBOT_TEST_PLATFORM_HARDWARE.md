@@ -46,7 +46,7 @@ The following components have been identified for the test platform:
 | Display | LCD2004 with PCF8574, I2C address 0x27 | Existing working integration |
 | USB transport | Existing STM32 USB FS CDC device integration | CDC device enumerated and used with Android USB Host; current board connector mapping is PA11/PA12 |
 
-The four-channel MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum. CH4 is not used for E-STOP. The two side brushes are one logical actuator and cannot be controlled independently. The E-STOP relay module uses STM32 USB-side +5 V and its onboard driver; PC1 connects directly to S. See §9. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
+The four-channel MOSFET module is allocated as follows: CH1 main brush, CH2 both side brushes connected in parallel, CH3 vacuum. CH4 is not used for E-STOP. The two side brushes are one logical actuator and cannot be controlled independently. The E-STOP relay module uses Android-host USB VBUS +5 V and its onboard driver; PC1 connects directly to S. See §9. The module is not an H-bridge and does not provide direction reversal. The L298N is reserved for the two traction motors.
 
 Do not infer the module's exact low-/high-side topology, terminal polarity or current capability from the FM3050K marking alone. Confirm the board schematic, copper, diode orientation and thermal behavior before applying motor power. Confirm that CH2 and its wiring tolerate the combined startup current of both side-brush motors.
 
@@ -89,7 +89,7 @@ The traction motor current path is not yet assigned to INA226 in this hardware c
 
 The final schematic must explicitly show:
 - battery/source input and relay NO power contact in series with the battery feed to MAINBOARD;
-- Songle relay module powered from USB-side +5 V; PC1 drives S directly; physical NC E-STOP contact interrupts the module +5 V feed;
+- Songle relay module powered from Android-host USB VBUS +5 V; PC1 drives S directly; physical NC E-STOP contact interrupts the module +5 V feed;
 - always-on STM32/INA226 logic VCC supply, independent from the relay-switched MAINBOARD battery feed;
 - logic supply for STM32 and Android board;
 - motor supply rail and its return path;
@@ -163,7 +163,7 @@ The four-channel MOSFET module has this selected logical allocation:
 - CH1: main brush;
 - CH2: left and right side-brush motors connected in parallel, one shared actuator;
 - CH3: vacuum motor, with a software PWM duty ramp at startup;
-- CH4: unused; E-STOP uses the separate Songle relay module powered from USB-side +5 V, with PC1 connected directly to S.
+- CH4: unused; E-STOP uses the separate Songle relay module powered from Android-host USB VBUS +5 V, with PC1 connected directly to S.
 
 CH4 is unused and does not switch the relay coil. The separate Songle relay module's NO contact is the battery disconnect. INA226 `0x41` supervises main-brush current and INA226 `0x44` supervises vacuum-motor current. Side-brush L/P have no independent software state or current telemetry. The exact module terminal polarity, PWM limits, startup ramp and overload thresholds remain commissioning values.
 
@@ -221,7 +221,7 @@ The INA226 address strap variants are 7-bit addresses 0x41 and 0x44. Planned log
 
 ## 11. Accepted E-STOP power topology and current-monitor allocation (2026-12-15)
 
-Superseded path: `STM32 PC1 -> MOSFET module CH4 -> relay coil`, and the intermediate proposal for a separate external transistor stage. Current accepted prototype wiring: relay-module + receives USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; STM32 PC1 (3.3 V) connects directly to module S. The module's onboard Q1 drives the coil. MOSFET-module CH4 is unused. The relay NO contact remains in series with the battery feed to MAINBOARD. A physical NC E-STOP contact interrupts relay energization independently of firmware.
+Superseded path: `STM32 PC1 -> MOSFET module CH4 -> relay coil`, and the intermediate proposal for a separate external transistor stage. Current accepted prototype wiring: relay-module + receives Android-host USB VBUS +5 V through the physical NC E-STOP contact; module - connects to common logic GND; STM32 PC1 (3.3 V) connects directly to module S. The module's onboard Q1 drives the coil. MOSFET-module CH4 is unused. The relay NO contact remains in series with the battery feed to MAINBOARD. A physical NC E-STOP contact interrupts relay energization independently of firmware.
 
 SUPERSEDED inventory assumption: earlier notes described an unidentified Omron relay with a 5 V AC/DC coil. The photographed candidate is now a complete single-channel Songle SRD-05VDC-SL-C relay module; see §8. Do not treat the former PC1 -> MOSFET CH4 -> bare relay-coil wiring as the current module wiring. The de-energize-to-isolate requirement and independent physical NC E-STOP requirement remain, but the module control topology must be confirmed before wiring.
 
@@ -233,7 +233,7 @@ Accepted INA226 logical assignments: `0x41` (A1=GND, A0=VS) = main-brush current
 The intended wiring update is:
 
 - Both INA226 VBUS inputs observe the common MAINBOARD supply rail downstream of the relay NO power contact.
-- Both INA226 VCC pins and their I2C logic are powered from the always-on STM32/USB-side domain, not from the switched MAINBOARD battery rail.
+- Both INA226 VCC pins and their I2C logic are powered from the always-on STM32 board VCC logic domain (independent of USB-C connector VBUS), not from the switched MAINBOARD battery rail.
 - INA226 0x41 remains the main-brush current monitor; 0x44 remains the vacuum-current monitor. Their VBUS readings may also be used as post-relay bus-voltage feedback if the common downstream connection is physically confirmed.
 
 This is electrical bus-voltage feedback, not mechanical relay auxiliary-contact feedback. It can detect that voltage remains on the monitored rail after a relay-OFF request, but cannot by itself prove the relay armature/contact position. MAINBOARD capacitance, discharge time, alternate supplies, backfeed paths, VBUS connection point, sensor validity/age and VCC independence must be measured before thresholds or a welded-contact diagnosis are implemented. If VCC is absent, the measurement is unavailable rather than a valid zero.
@@ -242,14 +242,14 @@ This is electrical bus-voltage feedback, not mechanical relay auxiliary-contact 
 
 The photographed board is a single-channel relay-driver module fitted with a Songle SRD-05VDC-SL-C relay. Visible case markings include 10 A at 30 VDC and 10 A at 28 VDC as well as AC ratings. It is a complete module with a 3-pin control header and screw-terminal contact block, not a bare relay. The supplied module schematic identifies Q1 as an onboard NPN low-side coil driver (marking J3Y), D1 as the coil flyback diode, LED1 as the input indicator and R1 marked 151 (150 ohm) in the LED/base path.
 
-Prototype wiring: module + = STM32 USB-side +5 V routed through the physical NC E-STOP contact; module - = common logic GND; module S = direct STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 drives the relay coil; no external transistor stage is required. Respect the + / - / S silkscreen rather than inferring pin order from connector orientation. Verify COM/NO/NC screw-terminal mapping by silkscreen and continuity before connecting the battery isolation path.
+Prototype wiring: module + = Android-host USB VBUS +5 V routed through the physical NC E-STOP contact; module - = common logic GND; module S = direct STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 drives the relay coil; no external transistor stage is required. Respect the + / - / S silkscreen rather than inferring pin order from connector orientation. Verify COM/NO/NC screw-terminal mapping by silkscreen and continuity before connecting the battery isolation path.
 
 The visible relay marking provides DC resistive ratings at 28/30 VDC, but it does not by itself establish the module's safe interruption capability for this robot's inductive battery/motor load. Confirm the manufacturer's load category/rating, battery voltage, measured inrush and stall current, suppression, contact life and board thermal limits. Keep the physical NC E-STOP in the relay energization path independently of MCU software. No physical relay test or commissioning is claimed.
 ## 9. E-STOP relay-control power domain (2026-12-15)
 
 The four-channel MOSFET actuator board is powered directly from the 4S1P battery pack. CH4 is not used for E-STOP. The selected Songle SRD-05VDC-SL-C relay module has its own NPN low-side coil driver Q1 (J3Y), input LED, R1 marked 151 (150 ohm) and flyback diode D1.
 
-Prototype wiring: module + receives Android-host/USB-side +5 V through the physical NC E-STOP contact; module - connects to common logic GND; module S connects directly to STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 switches the coil. The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. The STM32/INA226 logic domain remains on its always-on VCC supply so post-relay INA226 VBUS can still be observed. USB-C connector VBUS remains isolated from board VCC on the inspected WeAct board; do not read "USB-side" as a claim that the MCU VCC rail is tied to connector VBUS.
+Prototype wiring: module + receives Android-host/Android-host USB VBUS +5 V through the physical NC E-STOP contact; module - connects to common logic GND; module S connects directly to STM32 PC1 `ESTOP_RELAY_EN` (3.3 V). The onboard Q1 switches the coil. The relay NO power contact remains in series with the 4S1P battery feed to MAINBOARD. The STM32/INA226 logic domain remains on its always-on VCC supply so post-relay INA226 VBUS can still be observed. USB-C connector VBUS remains isolated from board VCC on the inspected WeAct board; do not read "USB-side" as a claim that the MCU VCC rail is tied to connector VBUS.
 
 No external transistor stage is used. The module interface decision is closed for the prototype. At bench hookup, verify the marked + / - / S header and COM/NO/NC screw terminals, then test 3.3 V activation, NC interruption and the post-relay VBUS behavior. Load suitability remains a separate commissioning check.
 

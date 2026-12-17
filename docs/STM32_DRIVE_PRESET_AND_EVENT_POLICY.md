@@ -128,6 +128,6 @@ The bench uses provisional software limits of 5 seconds maximum ON lease and 1.5
 
 ## Hardware allocation update (2026-12-15)
 
-The accepted production logical map assigns MOSFET CH1 main brush (PC2), CH2 side-brush pair (PC0), and CH3 vacuum PWM (PC6/TIM8_CH1). MOSFET CH4 is unused. The Songle relay module is powered from USB-side +5 V through the physical NC E-STOP contact; its - input connects to common logic GND and its S input is driven directly by PC1 `ESTOP_RELAY_EN` (3.3 V). The module's onboard Q1 drives the coil. The relay NO contact disconnects battery feed to MAINBOARD while STM32 logic remains powered from its independent always-on VCC supply.
+The accepted production logical map assigns MOSFET CH1 main brush (PC2), CH2 side-brush pair (PC0), and CH3 vacuum PWM (PC6/TIM8_CH1). MOSFET CH4 is unused. The Songle relay module receives Android-host USB VBUS +5 V through the physical NC E-STOP contact; its - input connects to common logic GND and its S input is driven directly by PC1 `ESTOP_RELAY_EN` (3.3 V). The module's onboard Q1 drives the coil. The relay NO contact disconnects battery feed to MAINBOARD while STM32 logic remains powered from its independent always-on VCC supply.
 
 INA226 `0x41` (A1=GND, A0=VS) measures main-brush current. INA226 `0x44` (A1=VS, A0=GND) measures vacuum-motor current. These are accepted logical assignments; physical strap/I2C scan and acquisition-driver integration remain open.

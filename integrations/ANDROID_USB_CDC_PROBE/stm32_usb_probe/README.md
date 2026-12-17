@@ -21,6 +21,32 @@ Android USB Host diagnostic and IMU streaming application for the STM32 robot-co
 - Keeps diagnostic payload echo verification outside generic CZAR response validation.
 - Provides a stop-and-wait payload-size sweep for 1, 16, 32, 63, 64, 65, 128, 256, 512, 1024 and 2048-byte payloads.
 
+## Integrated bench tabs and recording
+
+The Activity now has two top-level tabs:
+
+- `LINK`: the existing physical IMU -> CZAR V1 -> STM32 capture/configuration/diagnostic path.
+- `TESTS / LOCAL`: local capture and deterministic synthetic IMU profiles.
+
+The local controls are deliberately independent of USB:
+
+- `CAPTURE REAL IMU / LOCAL CSV` records Android SensorManager events without requiring or opening a CDC transaction.
+- `RUN LOCAL SYNTHETIC` profiles (`STATIONARY`, `SMOOTH_TILT`, `DIRECTIONAL_SWEEP`, `IMPULSE`, `MIXED`) inject deterministic, explicitly synthetic samples into the same bounded sample queue and batch collector used by SensorManager.
+- Local-only batches are recorded as `LOCAL_BATCH_READY`; they are not submitted to the USB TX scheduler.
+
+The `RUN USB END-TO-END` variants inject the same synthetic profiles into the existing live capture pipeline. They use the existing bounded batch queue, one TX owner, CZAR stop-and-wait transaction and STM32 response decoder. The normal HEARTBEAT producer remains active. The test tab also exposes the existing P0 MOTION STOP request and a zero-velocity SET_MOTION request (0 mm/s, 0 mrad/s, 500 ms lease). These validate command scheduling/transport/correlation only. The current firmware dispatcher is fail-closed and may return `REJECTED_BAD_STATE`; neither control is evidence of physical motion or a qualified stop.
+
+SERVICE TIMING V1 (`0x17/0x18`) now has an Android codec checked against the literal protocol vectors. SNAPSHOT and RESET are offered as one coalesced P2 diagnostic slot in the existing scheduler, below P0/P1 control and above IMU telemetry. The TX owner performs the CZAR request and response ACK. RESET returns the pre-reset snapshot and `RESET_SCHEDULED`; request SNAPSHOT again after its response ACK to verify the reset.
+
+Session logging is bounded:
+
+- RAM keeps the newest 8,192 CSV rows and exposes them through `VIEW LAST RAM BUFFER`.
+- CSV rotates through eight segments of at most 16 MiB each (maximum approximately 128 MiB per session); segment names end in `_01.csv` through `_08.csv`.
+- On wrap, the oldest segment is overwritten. This intentionally bounds disk use instead of allowing an accidental multi-gigabyte capture.
+- CSV and RAM rows include the scenario/source markers. Synthetic samples are not labelled as physical sensor measurements.
+
+The traction-service DRY_RUN (synthetic encoder feedback + mock output sink) is not part of this Android change. The firmware does not yet call the traction service in its runtime path, and no PWM/L298N output is enabled. The app does not claim that traction dry-run or a production event/action table has been executed.
+
 ## CZAR V1
 
 The wire format is frozen. All multi-byte fields are little-endian. CRC is CRC-32/ISO-HDLC over VERSION through the end of PAYLOAD, excluding MAGIC and the CRC field.

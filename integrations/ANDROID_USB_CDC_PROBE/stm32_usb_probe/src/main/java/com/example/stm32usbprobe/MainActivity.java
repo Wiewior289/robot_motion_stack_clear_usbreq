@@ -226,6 +226,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private TextView testStatusView;
     private View linkPageView;
     private View testPageView;
+    private volatile List<String> lastRunRamRows = Collections.emptyList();
     private final AtomicBoolean transactionRunning = new AtomicBoolean(false);
     private final AtomicLong txQueueDrops = new AtomicLong();
     private final AtomicLong schedulerBatchDrops = new AtomicLong();
@@ -438,6 +439,21 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         stopLocal.setText("STOP LOCAL TEST");
         stopLocal.setOnClickListener(v -> stopCapture());
         testPage.addView(stopLocal);
+        Button ramView = new Button(this);
+        ramView.setText("VIEW LAST RAM BUFFER");
+        ramView.setOnClickListener(v -> showRecentRamRows());
+        testPage.addView(ramView);
+        Button timingSnapshot = new Button(this);
+        timingSnapshot.setText("STM32 SERVICE TIMING / SNAPSHOT");
+        timingSnapshot.setOnClickListener(v -> queueServiceTiming(ServiceTimingV1.OP_SNAPSHOT));
+        testPage.addView(timingSnapshot);
+        Button timingReset = new Button(this);
+        timingReset.setText("STM32 SERVICE TIMING / RESET");
+        timingReset.setOnClickListener(v -> queueServiceTiming(ServiceTimingV1.OP_RESET));
+        testPage.addView(timingReset);
+        TextView timingInfo = new TextView(this);
+        timingInfo.setText("STM32 timing requests are P2 diagnostics sent by the existing TX owner. Reset returns the pre-reset snapshot; after its ACK, request SNAPSHOT again to verify reset.");
+        testPage.addView(timingInfo);
         testScroll.addView(testPage);
         testPageView = testScroll;
         linkPageView = screen;
@@ -981,6 +997,40 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         }
     }
 
+    private void queueServiceTiming(int operation) {
+        if (!captureRunning.get() || localOnlyCapture || !isUsbConnected()) {
+            lastError = "STM32 timing requires an active USB capture session";
+            if (testStatusView != null) testStatusView.setText(lastError);
+            refreshStatus();
+            return;
+        }
+        long now = SystemClock.elapsedRealtimeNanos();
+        RobotControlPriorityScheduler.Entry<ScheduledTxMessage> replaced =
+                txScheduler.offerDiagnostic(ScheduledTxMessage.forServiceTiming(operation), now);
+        SessionLogger current = logger;
+        if (current != null) current.logText("SERVICE_TIMING_QUEUED;operation="
+                + operation + ";enqueued_ns=" + now + ";replaced_pending="
+                + (replaced != null));
+        if (testStatusView != null) testStatusView.setText("STM32 SERVICE TIMING queued: "
+                + (operation == ServiceTimingV1.OP_SNAPSHOT ? "SNAPSHOT" : "RESET")
+                + "\nP2 diagnostic; transmitted by the existing TX owner.");
+        refreshStatus();
+    }
+
+    private void showRecentRamRows() {
+        SessionLogger current = logger;
+        List<String> rows = current != null ? current.snapshotRecentRows() : lastRunRamRows;
+        StringBuilder text = new StringBuilder();
+        int start = Math.max(0, rows.size() - 80);
+        for (int i = start; i < rows.size(); i++) text.append(rows.get(i)).append('\n');
+        if (rows.isEmpty()) text.append("No rows captured yet.");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("RAM BUFFER / last " + Math.min(80, rows.size()) + " rows")
+                .setMessage(text.toString())
+                .setPositiveButton("CLOSE", null)
+                .show();
+    }
+
     private void showBenchPage(boolean tests) {
         if (linkPageView != null) linkPageView.setVisibility(tests ? View.GONE : View.VISIBLE);
         if (testPageView != null) testPageView.setVisibility(tests ? View.VISIBLE : View.GONE);
@@ -1244,7 +1294,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
         long firstEventNs = records.get(0).eventTimestampNs;
         long lastEventNs = records.get(records.size() - 1).eventTimestampNs;
-        int overwriteTotal = (int) (reader.getOverwrittenCount(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED)
+        int overwriteTotal = activeTestScenario.startsWith("SYNTHETIC_") ? 0
+                : (int) (reader.getOverwrittenCount(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED)
                 + reader.getOverwrittenCount(Sensor.TYPE_GYROSCOPE_UNCALIBRATED)
                 + reader.getOverwrittenCount(Sensor.TYPE_GAME_ROTATION_VECTOR));
         return new ImuBatchWork(batchToken, records,
@@ -1307,6 +1358,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         || entry.kind == RobotControlPriorityScheduler.Kind.SET_MOTION)
                         && entry.payload.motionCommand != null) {
                     sendMotionCommand(entry.kind, entry.payload.motionCommand,
+                            entry.enqueuedAtNs, dequeuedAtNs);
+                } else if (entry.kind == RobotControlPriorityScheduler.Kind.SERVICE_TIMING
+                        && entry.payload.serviceTimingOperation != 0) {
+                    sendServiceTiming(entry.payload.serviceTimingOperation,
                             entry.enqueuedAtNs, dequeuedAtNs);
                 } else {
                     trace("TX_SCHEDULER_UNHANDLED_KIND", "kind=" + entry.kind);
@@ -1628,6 +1683,44 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         refreshStatus();
     }
 
+    private void sendServiceTiming(int operation, long enqueuedAtNs, long dequeuedAtNs) {
+        int messageId = nextApplicationMessageId();
+        byte[] payload = ServiceTimingV1.encodeRequest(
+                Integer.toUnsignedLong(messageId), operation);
+        trace("SERVICE_TIMING_SEND_BEGIN", "operation=" + operation
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";queue_wait_ns=" + Math.max(0L, dequeuedAtNs - enqueuedAtNs));
+        RawTransaction raw = executeCzarRaw(payload);
+        if (!raw.ok || raw.response == null) {
+            lastError = "SERVICE_TIMING transaction failed: " + raw.error;
+            appendLog(lastError);
+            refreshStatus();
+            return;
+        }
+        try {
+            ServiceTimingV1.Snapshot snapshot = ServiceTimingV1.decodeResponse(
+                    raw.response.payload, Integer.toUnsignedLong(messageId), operation);
+            String detail = snapshot.toCsv() + ";czar_rtt_ns=" + raw.rttNs
+                    + ";stm32_transport_processing_us=" + raw.stm32ProcessingUs;
+            appendLog("SERVICE_TIMING_RESULT;" + detail);
+            if (testStatusView != null) {
+                String shown = "SERVICE TIMING " + (operation == ServiceTimingV1.OP_RESET
+                        ? "RESET_SCHEDULED" : "SNAPSHOT") + "\n"
+                        + "samples=" + snapshot.sampleCount
+                        + " | last/max execution=" + snapshot.lastExecutionUs + "/"
+                        + snapshot.maxExecutionUs + " us\n"
+                        + "last/max entry interval=" + snapshot.lastEntryIntervalUs + "/"
+                        + snapshot.maxEntryIntervalUs + " us\n"
+                        + "invalid calls=" + snapshot.invalidCallCount;
+                runOnUiThread(() -> testStatusView.setText(shown));
+            }
+        } catch (IllegalArgumentException error) {
+            lastError = "SERVICE_TIMING decode: " + error.getMessage();
+            appendLog(lastError);
+        }
+        refreshStatus();
+    }
+
     private RawTransaction executeCzarRaw(byte[] appPayload) {
         if (!transactionRunning.compareAndSet(false, true)) {
             return RawTransaction.failure("Concurrent CZAR transaction rejected");
@@ -1911,6 +2004,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 Thread.currentThread().interrupt();
             }
             SessionLogger current = logger;
+            if (current != null) lastRunRamRows = current.snapshotRecentRows();
             logger = null;
             if (current != null) {
                 current.close();
@@ -2055,26 +2149,35 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         final ImuBatchWork imuBatch;
         final boolean heartbeat;
         final MotionCommandRequest motionCommand;
+        final int serviceTimingOperation;
 
         private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
-                                   MotionCommandRequest motionCommand) {
+                                   MotionCommandRequest motionCommand, int serviceTimingOperation) {
             this.imuBatch = imuBatch;
             this.heartbeat = heartbeat;
             this.motionCommand = motionCommand;
+            this.serviceTimingOperation = serviceTimingOperation;
         }
 
         static ScheduledTxMessage forImuBatch(ImuBatchWork work) {
             if (work == null) throw new IllegalArgumentException("work == null");
-            return new ScheduledTxMessage(work, false, null);
+            return new ScheduledTxMessage(work, false, null, 0);
         }
 
         static ScheduledTxMessage forHeartbeat() {
-            return new ScheduledTxMessage(null, true, null);
+            return new ScheduledTxMessage(null, true, null, 0);
         }
 
         static ScheduledTxMessage forMotionCommand(MotionCommandRequest request) {
             if (request == null) throw new IllegalArgumentException("request == null");
-            return new ScheduledTxMessage(null, false, request);
+            return new ScheduledTxMessage(null, false, request, 0);
+        }
+
+        static ScheduledTxMessage forServiceTiming(int operation) {
+            if (operation != ServiceTimingV1.OP_SNAPSHOT && operation != ServiceTimingV1.OP_RESET) {
+                throw new IllegalArgumentException("invalid service timing operation");
+            }
+            return new ScheduledTxMessage(null, false, null, operation);
         }
     }
 

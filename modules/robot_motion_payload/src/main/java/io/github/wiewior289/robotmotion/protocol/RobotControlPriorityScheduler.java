@@ -15,7 +15,8 @@ public final class RobotControlPriorityScheduler<T> {
         SET_MOTION,
         HEARTBEAT,
         IMU_BATCH,
-        VISION_EVENT
+        VISION_EVENT,
+        SERVICE_TIMING
     }
 
     public enum ControlOfferStatus {
@@ -41,6 +42,7 @@ public final class RobotControlPriorityScheduler<T> {
     private final int telemetryCapacity;
     private final ArrayDeque<Entry<T>> controlQueue = new ArrayDeque<>();
     private final ArrayDeque<Entry<T>> telemetryQueue = new ArrayDeque<>();
+    private Entry<T> diagnosticRequest;
     private Entry<T> pendingStop;
     private long telemetryDropCount;
 
@@ -116,6 +118,15 @@ public final class RobotControlPriorityScheduler<T> {
         return controlQueue.pollFirst();
     }
 
+    /** Offers one coalesced P2 diagnostic request, below control and above IMU telemetry. */
+    public synchronized Entry<T> offerDiagnostic(T payload, long enqueuedAtNs) {
+        if (payload == null) throw new IllegalArgumentException("payload == null");
+        Entry<T> replaced = diagnosticRequest;
+        diagnosticRequest = new Entry<>(Kind.SERVICE_TIMING, payload, enqueuedAtNs);
+        notifyAll();
+        return replaced;
+    }
+
     /** Returns the next item immediately, or null when all queues are empty. */
     public synchronized Entry<T> pollNext() {
         if (pendingStop != null) {
@@ -124,7 +135,13 @@ public final class RobotControlPriorityScheduler<T> {
             return result;
         }
         Entry<T> control = controlQueue.pollFirst();
-        return control != null ? control : telemetryQueue.pollFirst();
+        if (control != null) return control;
+        if (diagnosticRequest != null) {
+            Entry<T> result = diagnosticRequest;
+            diagnosticRequest = null;
+            return result;
+        }
+        return telemetryQueue.pollFirst();
     }
 
     /**
@@ -162,6 +179,7 @@ public final class RobotControlPriorityScheduler<T> {
 
     public synchronized void clear() {
         pendingStop = null;
+        diagnosticRequest = null;
         controlQueue.clear();
         telemetryQueue.clear();
         notifyAll();
@@ -172,7 +190,8 @@ public final class RobotControlPriorityScheduler<T> {
     }
 
     private boolean isEmptyLocked() {
-        return pendingStop == null && controlQueue.isEmpty() && telemetryQueue.isEmpty();
+        return pendingStop == null && controlQueue.isEmpty()
+                && diagnosticRequest == null && telemetryQueue.isEmpty();
     }
 
     private boolean removeQueuedKind(Kind kind) {

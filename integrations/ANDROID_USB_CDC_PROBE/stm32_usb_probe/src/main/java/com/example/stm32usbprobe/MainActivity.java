@@ -219,6 +219,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile int ackRetrySequence;
     private final AtomicBoolean captureRunning = new AtomicBoolean(false);
     private final AtomicBoolean syntheticGeneratorRunning = new AtomicBoolean(false);
+    private final AtomicBoolean syntheticGeneratorActive = new AtomicBoolean(false);
     private final ExecutorService syntheticExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean localOnlyCapture;
     private volatile String activeTestScenario = "LIVE_IMU";
@@ -974,6 +975,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
     private void startSyntheticGenerator(String scenario) {
         syntheticGeneratorRunning.set(true);
+        syntheticGeneratorActive.set(true);
         syntheticExecutor.execute(() -> {
             final long startNs = SystemClock.elapsedRealtimeNanos();
             long tick = 0L;
@@ -1023,6 +1025,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             SessionLogger current = logger;
             if (current != null) current.logText("SYNTHETIC_GENERATOR_STOP;scenario="
                     + scenario + ";ticks=" + tick);
+            syntheticGeneratorActive.set(false);
         });
     }
 
@@ -1182,7 +1185,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void batchCollectorWorker() {
         trace("BATCH_COLLECTOR_START", "thread=" + Thread.currentThread().getName());
         try {
-            while (captureRunning.get() || !sampleQueue.isEmpty()) {
+            while (captureRunning.get() || !sampleQueue.isEmpty()
+                    || syntheticGeneratorActive.get()) {
                 long loopStartNs = SystemClock.elapsedRealtimeNanos();
                 int queueSizeBefore = sampleQueue.size();
                 long samplePollStartNs = SystemClock.elapsedRealtimeNanos();

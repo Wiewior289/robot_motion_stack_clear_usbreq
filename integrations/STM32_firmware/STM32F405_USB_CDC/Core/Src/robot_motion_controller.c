@@ -96,38 +96,51 @@ uint8_t RobotMotionController_Init(
     return 1U;
 }
 
-uint8_t RobotMotionController_Arm(
-    RobotMotionController *controller, uint32_t now_us)
+uint8_t RobotMotionController_ArmWithReason(
+    RobotMotionController *controller, uint32_t now_us,
+    RobotMotionArmReason *out_reason)
 {
-    if ((controller == NULL) || (controller->initialized == 0U) ||
-        (controller->state == ROBOT_MOTION_CONTROLLER_FAULT) ||
-        (controller->stop_request_active != 0U))
-        return 0U;
+    RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
 
-    if ((controller->config.link_watchdog_timeout_us == 0U) ||
-        (controller->config.stop_timeout_us == 0U) ||
-        (controller->config.max_command_valid_for_ms == 0U) ||
-        (controller->config.max_abs_linear_velocity_mm_s <= 0) ||
-        (controller->config.max_abs_angular_velocity_mrad_s <= 0) ||
-        (controller->config.preset_forward_velocity_mm_s <= 0) ||
-        (controller->config.preset_reverse_velocity_mm_s <= 0) ||
-        (controller->config.preset_turn_rate_mrad_s <= 0) ||
-        (controller->config.preset_forward_velocity_mm_s >
-             controller->config.max_abs_linear_velocity_mm_s) ||
-        (controller->config.preset_reverse_velocity_mm_s >
-             controller->config.max_abs_linear_velocity_mm_s) ||
-        (controller->config.preset_turn_rate_mrad_s >
-             controller->config.max_abs_angular_velocity_mrad_s))
-        return 0U;
+    if ((controller == NULL) || (controller->initialized == 0U))
+        reason = ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+    else if (controller->state == ROBOT_MOTION_CONTROLLER_FAULT)
+        reason = ROBOT_MOTION_ARM_REASON_FAULT_LATCHED;
+    else if (controller->stop_request_active != 0U)
+        reason = ROBOT_MOTION_ARM_REASON_STOP_IN_PROGRESS;
+    else if ((controller->config.link_watchdog_timeout_us == 0U) ||
+             (controller->config.stop_timeout_us == 0U) ||
+             (controller->config.max_command_valid_for_ms == 0U) ||
+             (controller->config.max_abs_linear_velocity_mm_s <= 0) ||
+             (controller->config.max_abs_angular_velocity_mrad_s <= 0) ||
+             (controller->config.preset_forward_velocity_mm_s <= 0) ||
+             (controller->config.preset_reverse_velocity_mm_s <= 0) ||
+             (controller->config.preset_turn_rate_mrad_s <= 0) ||
+             (controller->config.preset_forward_velocity_mm_s >
+                  controller->config.max_abs_linear_velocity_mm_s) ||
+             (controller->config.preset_reverse_velocity_mm_s >
+                  controller->config.max_abs_linear_velocity_mm_s) ||
+             (controller->config.preset_turn_rate_mrad_s >
+                  controller->config.max_abs_angular_velocity_mrad_s))
+        reason = ROBOT_MOTION_ARM_REASON_BAD_CONFIGURATION;
+    else if (platform_read(controller) == 0U)
+        reason = ROBOT_MOTION_ARM_REASON_FEEDBACK_INVALID;
+    else if (controller->feedback.platform_ready == 0U)
+        reason = ROBOT_MOTION_ARM_REASON_PLATFORM_NOT_READY;
+    else if (controller->feedback.interlocks_ok == 0U)
+        reason = ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN;
+    else if (controller->feedback.fault_flags != 0U)
+        reason = ROBOT_MOTION_ARM_REASON_PLATFORM_FAULT;
+    else if (controller->feedback.stopped == 0U)
+        reason = ROBOT_MOTION_ARM_REASON_NOT_STOPPED;
+    else if (RobotControlDispatcher_IsLinkWatchdogExpired(
+                 controller->dispatcher, now_us,
+                 controller->config.link_watchdog_timeout_us) != 0U)
+        reason = ROBOT_MOTION_ARM_REASON_LINK_WATCHDOG;
 
-    if (platform_read(controller) == 0U ||
-        controller->feedback.platform_ready == 0U ||
-        controller->feedback.interlocks_ok == 0U ||
-        controller->feedback.fault_flags != 0U ||
-        controller->feedback.stopped == 0U ||
-        RobotControlDispatcher_IsLinkWatchdogExpired(
-            controller->dispatcher, now_us,
-            controller->config.link_watchdog_timeout_us) != 0U)
+    if (out_reason != NULL)
+        *out_reason = reason;
+    if (reason != ROBOT_MOTION_ARM_REASON_NONE)
         return 0U;
 
     controller->fault_flags = 0U;
@@ -140,6 +153,12 @@ uint8_t RobotMotionController_Arm(
         controller->dispatcher, (uint8_t)controller->state,
         controller->active_command_id, controller->fault_flags);
     return 1U;
+}
+
+uint8_t RobotMotionController_Arm(
+    RobotMotionController *controller, uint32_t now_us)
+{
+    return RobotMotionController_ArmWithReason(controller, now_us, NULL);
 }
 
 void RobotMotionController_Disarm(

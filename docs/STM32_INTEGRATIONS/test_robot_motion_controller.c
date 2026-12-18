@@ -202,6 +202,38 @@ static void test_stop_preempts_active_motion(void)
     assert(dispatcher.set_motion_slot.valid == 0U);
 }
 
+static void test_stop_feedback_loss_times_out_to_fault(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.apply_count == 1U);
+
+    length = make_command(payload, 3U, 2U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x1234U, 2100U, payload, length);
+    RobotMotionController_Step(&controller, 2100U);
+    assert(fake.stop_count == 1U);
+
+    /* A missing feedback snapshot cannot be treated as STOPPED. */
+    fake.feedback.feedback_valid = 0U;
+    RobotMotionController_Step(&controller, 502100U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert((RobotMotionController_GetFaultFlags(&controller) &
+            0x08000000UL) != 0U);
+    assert(fake.stop_count == 2U);
+}
+
 static void test_set_motion_and_command_lease(void)
 {
     RobotMotionController controller;
@@ -389,6 +421,7 @@ int main(void)
 {
     test_stop_is_processed_while_disarmed();
     test_stop_preempts_active_motion();
+    test_stop_feedback_loss_times_out_to_fault();
     test_set_motion_and_command_lease();
     test_link_watchdog_enters_safe_standby();
     test_fault_latches_and_blocks_rearm();

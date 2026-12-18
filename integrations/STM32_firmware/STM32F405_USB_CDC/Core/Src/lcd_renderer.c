@@ -222,8 +222,23 @@ static void render_snapshot(const LcdDiagnosticSnapshot *snapshot)
 {
     set_line(0U, "ROBOT MOTION SYSTEM");
 
-    /* No Motion Controller is implemented in this firmware build. */
-    set_line(1U, "MOTION CTRL: N/A");
+    if ((snapshot->valid_flags & LCD_DIAG_VALID_MOTION_STATE) == 0U)
+    {
+        set_line(1U, "MOTION: UNKNOWN");
+    }
+    else
+    {
+        switch (snapshot->motion_state)
+        {
+            case 0U: set_line(1U, "MOTION: STANDBY"); break;
+            case 1U: set_line(1U, "MOTION: READY"); break;
+            case 2U: set_line(1U, "MOTION: MOVING"); break;
+            case 3U: set_line(1U, "MOTION: STOPPING"); break;
+            case 4U: set_line(1U, "MOTION: STOPPED"); break;
+            case 5U: set_line(1U, "MOTION: FAULT"); break;
+            default: set_line(1U, "MOTION: INVALID"); break;
+        }
+    }
 
     if ((snapshot->valid_flags & LCD_DIAG_VALID_DETECTOR_STATE) == 0U)
     {
@@ -254,7 +269,14 @@ static void render_snapshot(const LcdDiagnosticSnapshot *snapshot)
         set_line(2U, "DET: WAIT DATA");
     }
 
-    if ((snapshot->valid_flags & LCD_DIAG_VALID_LINK_STATE) == 0U)
+    if ((snapshot->valid_flags & LCD_DIAG_VALID_ACTIVE_FAULTS) != 0U)
+    {
+        char fault_text[LCD2004_COLS + 1U];
+        (void)snprintf(fault_text, sizeof(fault_text), "FAULTS:0x%08lX",
+                       (unsigned long)snapshot->active_fault_flags);
+        set_line(3U, fault_text);
+    }
+    else if ((snapshot->valid_flags & LCD_DIAG_VALID_LINK_STATE) == 0U)
         set_line(3U, "USB: UNKNOWN");
     else
         set_line(3U, snapshot->link_state ? "USB: CONNECTED" :

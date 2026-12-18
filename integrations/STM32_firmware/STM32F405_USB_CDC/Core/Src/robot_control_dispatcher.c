@@ -320,33 +320,39 @@ RobotMotionStatus RobotControlDispatcher_Process(
             }
         }
 
-        if (dispatcher->motion_controller_ready != 0U)
+        /*
+         * STOP is a local safety request, not a motion-enable request.
+         * Accept and queue it even while the controller is DISARMED/not ready.
+         * The controller must consume P0 independently of feedback readiness;
+         * SET_MOTION remains gated by the readiness predicate.
+         */
+        if (command.command_code == ROBOT_CONTROL_COMMAND_STOP)
         {
-            if (command.command_code == ROBOT_CONTROL_COMMAND_STOP)
+            dispatcher->stop_slot.command = command;
+            dispatcher->stop_slot.session_id = session_id;
+            dispatcher->stop_slot.accepted_at_us = now_us;
+            dispatcher->stop_slot.valid = 1U;
+            (void)memset(&dispatcher->set_motion_slot, 0,
+                         sizeof(dispatcher->set_motion_slot));
+            dispatcher->command_lease_active = 0U;
+            dispatcher->command_lease_duration_us = 0U;
+            command_result = ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED;
+        }
+        else if ((dispatcher->motion_controller_ready != 0U) &&
+                 ((command.command_code == ROBOT_CONTROL_COMMAND_SET_MOTION) ||
+                  (command_is_motion_preset(command.command_code) != 0U)))
+        {
+            if (dispatcher->stop_slot.valid == 0U)
             {
-                dispatcher->stop_slot.command = command;
-                dispatcher->stop_slot.session_id = session_id;
-                dispatcher->stop_slot.accepted_at_us = now_us;
-                dispatcher->stop_slot.valid = 1U;
-                (void)memset(&dispatcher->set_motion_slot, 0,
-                             sizeof(dispatcher->set_motion_slot));
+                dispatcher->set_motion_slot.command = command;
+                dispatcher->set_motion_slot.session_id = session_id;
+                dispatcher->set_motion_slot.accepted_at_us = now_us;
+                dispatcher->set_motion_slot.valid = 1U;
+                dispatcher->command_lease_start_us = now_us;
+                dispatcher->command_lease_duration_us =
+                    (uint32_t)command.valid_for_ms * 1000U;
+                dispatcher->command_lease_active = 1U;
                 command_result = ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED;
-            }
-            else if ((command.command_code == ROBOT_CONTROL_COMMAND_SET_MOTION) ||
-                     (command_is_motion_preset(command.command_code) != 0U))
-            {
-                if (dispatcher->stop_slot.valid == 0U)
-                {
-                    dispatcher->set_motion_slot.command = command;
-                    dispatcher->set_motion_slot.session_id = session_id;
-                    dispatcher->set_motion_slot.accepted_at_us = now_us;
-                    dispatcher->set_motion_slot.valid = 1U;
-                    dispatcher->command_lease_start_us = now_us;
-                    dispatcher->command_lease_duration_us =
-                        (uint32_t)command.valid_for_ms * 1000U;
-                    dispatcher->command_lease_active = 1U;
-                    command_result = ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED;
-                }
             }
         }
 

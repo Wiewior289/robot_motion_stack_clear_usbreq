@@ -82,6 +82,26 @@ Consequently ARM is expected to be rejected with BAD_CONFIGURATION or another pr
 readiness reason. This rejection is correct behavior, not a transport failure. Dispatcher
 readiness must never be set by the Android client.
 
+## Literal payload vectors
+
+All bytes below are application payload bytes, including the 12-byte common header.
+
+ARM request: MESSAGE_ID `0x11223344`, REQUEST_ID `0x55667788`.
+
+```text
+01 19 00 00 0C 00 00 00 44 33 22 11
+88 77 66 55 01 00 00 00
+```
+
+Rejected ARM response: MESSAGE_ID `9`, IN_REPLY_TO_MESSAGE_ID `0x11223344`,
+REQUEST_ID `0x55667788`, SAFE_STANDBY, BAD_CONFIGURATION, not armed, no fault flags.
+
+```text
+01 1A 00 00 14 00 00 00 09 00 00 00
+44 33 22 11 88 77 66 55 01 00 00 04
+00 00 00 00 00 00 00 80
+```
+
 ## Safety and execution rules
 
 - This extension is separate from ROBOT CONTROL LINK V1. Do not add ARM fields to
@@ -107,5 +127,4 @@ readiness must never be set by the Android client.
 STM32 implements the router, bench callback, ARM/DISARM dispatch and response body.
 The controller exposes precise ARM rejection reasons. Host tests cover response
 correlation fields, accepted ARM/DISARM callback results, reserved-byte rejection and
-REARM rejection. Java codec, Android UI and cross-language literal golden vectors remain
-pending. Physical motor motion is not enabled or claimed by this extension.
+REARM rejection. Java codec and manual Android ARM/DISARM/direction UI are implemented. The C bench route has host tests and Java codec has unit tests; cross-language vector assertions and final integrated CI remain pending. Physical motor motion is not enabled or claimed by this extension.

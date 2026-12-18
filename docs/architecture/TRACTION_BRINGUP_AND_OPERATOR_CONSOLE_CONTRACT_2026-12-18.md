@@ -41,7 +41,7 @@ The target covered by this contract is specifically the existing **differential-
 - Mower drivetrain, blade logic, mower-specific interlocks and production-machine requirements.
 - Production certification or final safety qualification. This contract covers supervised development testing of the vacuum-robot platform only.
 - New APKs, new USB connections, second TX writer, replacement protocol or a new diagnostic subsystem.
-- Making the control scheduler integration a prerequisite unless inspection or measurement identifies a concrete runtime timing defect.
+- Introducing another scheduler/framework or changing the existing scheduler API. The existing STM32 fixed-phase scheduler is retained and integrated as specified in Section 11.
 
 ## 2. System responsibility and execution chain
 
@@ -300,7 +300,7 @@ Use the existing implementations and close the missing runtime chain:
 
 Do not set `platform_ready=1`, `interlocks_ok=1` or `stopped=1` as placeholder values. Readiness must reflect actual adapter/configuration/bench predicates. Do not mark physical feedback as commissioned before measuring it.
 
-Do not force a new fixed control frequency by guess. The existing cooperative service path and measured service baseline are the starting point. Integrate the scheduler only if required by a concrete control requirement or measured timing behavior.
+The fixed-phase scheduler is integrated using the initial bench profile in Section 11. Do not treat its initial period/lateness values as qualified under concurrent Android USB/IMU load; measure that load and tune the profile before enabling physical traction.
 
 ## 11. First mechanical bring-up sequence
 

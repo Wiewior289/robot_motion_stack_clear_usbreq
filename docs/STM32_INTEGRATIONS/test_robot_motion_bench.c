@@ -613,7 +613,7 @@ static void test_bench_control_arm_disarm_response(void)
     const CzarRequest *response_request;
     const uint8_t *response;
     uint16_t response_len;
-    uint8_t payload[24] = {0};
+    uint8_t payload[20] = {0};
     uint8_t calls = 0U;
     TestContext context = {{1U, 2U}, 0U, 0U, 0U};
 
@@ -621,7 +621,7 @@ static void test_bench_control_arm_disarm_response(void)
     RobotMotionBench_SetControlHandler(&bench, fake_bench_control, &calls);
     payload[0] = ROBOT_MOTION_SCHEMA_VERSION;
     payload[1] = ROBOT_APPLICATION_TYPE_BENCH_CONTROL_COMMAND;
-    payload[4] = 12U;
+    payload[4] = 8U;
     put_u32(payload + 8U, 0x11223344U);
     put_u32(payload + 12U, 0x55667788U);
     payload[16U] = 1U; /* ARM */

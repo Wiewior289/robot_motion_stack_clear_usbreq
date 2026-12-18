@@ -16,7 +16,8 @@ public final class RobotControlPriorityScheduler<T> {
         HEARTBEAT,
         IMU_BATCH,
         VISION_EVENT,
-        SERVICE_TIMING
+        SERVICE_TIMING,
+        BENCH_CONTROL
     }
 
     public enum ControlOfferStatus {
@@ -68,6 +69,13 @@ public final class RobotControlPriorityScheduler<T> {
             notifyAll();
             return replaced ? ControlOfferStatus.REPLACED_PENDING
                     : ControlOfferStatus.ACCEPTED;
+        }
+        if (kind == Kind.BENCH_CONTROL) {
+            if (pendingStop != null) return ControlOfferStatus.BLOCKED_BY_PENDING_STOP;
+            if (controlQueue.size() >= controlCapacity) return ControlOfferStatus.CONTROL_QUEUE_FULL;
+            controlQueue.addLast(new Entry<>(kind, payload, enqueuedAtNs));
+            notifyAll();
+            return ControlOfferStatus.ACCEPTED;
         }
         if (kind != Kind.SET_MOTION && kind != Kind.HEARTBEAT) {
             throw new IllegalArgumentException("Not a control message kind: " + kind);

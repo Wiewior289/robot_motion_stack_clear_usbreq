@@ -205,6 +205,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private final ExecutorService txExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean txOwnerActive = new AtomicBoolean(false);
     private volatile boolean captureInitPending;
+    private volatile String captureSyntheticProfile;
     private volatile boolean manualControlSessionActive;
     private final AtomicInteger benchRequestId = new AtomicInteger();
     private volatile int manualVelocityMmS = 120;
@@ -1082,34 +1083,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         stopButton.setEnabled(true);
         startButton.setEnabled(false);
         setTuningControlsEnabled(false);
-        txOwnerActive.set(true);
-        txExecutor.execute(() -> {
-            if (initializeConfigSession()) {
-                startHeartbeatProducer();
-                batchCollectorRunning.set(true);
-                batchCollectorExecutor.execute(this::batchCollectorWorker);
-                if (syntheticUsbProfile != null) startSyntheticGenerator(syntheticUsbProfile);
-                Runnable ready = afterCaptureReady;
-                afterCaptureReady = null;
-                if (ready != null) runOnUiThread(ready);
-                batchWorker();
-            } else {
-                captureRunning.set(false);
-                reader.stop();
-                sampleQueue.clear();
-                afterCaptureReady = null;
-                SessionLogger failed = logger;
-                logger = null;
-                if (failed != null) failed.close();
-                runOnUiThread(() -> {
-                    startButton.setEnabled(isUsbConnected());
-                    stopButton.setEnabled(false);
-                    setTuningControlsEnabled(false);
-                });
-                refreshStatus();
-                txOwnerActive.set(false);
-            }
-        });
+        captureSyntheticProfile = syntheticUsbProfile;
+        captureInitPending = true;
+        ensureTxOwnerRunning();
         lastError = "None";
         refreshStatus();
     }
@@ -1754,6 +1730,33 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         trace("BATCH_TX_WORKER_START", "thread=" + Thread.currentThread().getName());
         while (captureRunning.get() || batchCollectorRunning.get() || !txScheduler.isEmpty()) {
             try {
+                if (captureInitPending) {
+                    captureInitPending = false;
+                    if (initializeConfigSession()) {
+                        startHeartbeatProducer();
+                        batchCollectorRunning.set(true);
+                        batchCollectorExecutor.execute(this::batchCollectorWorker);
+                        if (captureSyntheticProfile != null)
+                            startSyntheticGenerator(captureSyntheticProfile);
+                        Runnable ready = afterCaptureReady;
+                        afterCaptureReady = null;
+                        if (ready != null) runOnUiThread(ready);
+                    } else {
+                        captureRunning.set(false);
+                        reader.stop();
+                        sampleQueue.clear();
+                        afterCaptureReady = null;
+                        SessionLogger failed = logger;
+                        logger = null;
+                        if (failed != null) failed.close();
+                        runOnUiThread(() -> {
+                            startButton.setEnabled(isUsbConnected());
+                            stopButton.setEnabled(false);
+                            setTuningControlsEnabled(false);
+                        });
+                        refreshStatus();
+                    }
+                }
                 // ACK/re-ACK remains serialized on this owner. Check P0/P1 first,
                 // then preserve the existing config-before-telemetry behavior.
                 // A control entry already queued cannot be bypassed by CONFIG.

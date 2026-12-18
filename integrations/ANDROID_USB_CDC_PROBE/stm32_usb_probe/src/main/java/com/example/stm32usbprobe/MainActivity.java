@@ -229,6 +229,14 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private View linkPageView;
     private View testPageView;
     private volatile List<String> lastRunRamRows = Collections.emptyList();
+    private final List<String> autoRunProfiles = Arrays.asList(
+            "STATIONARY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED");
+    private volatile boolean autoRunActive;
+    private boolean autoRunUsb;
+    private int autoRunIndex;
+    private String autoRunId = "";
+    private Runnable afterCaptureStopped;
+    private volatile long currentSessionStartNs;
     private final AtomicBoolean transactionRunning = new AtomicBoolean(false);
     private final AtomicLong txQueueDrops = new AtomicLong();
     private final AtomicLong schedulerBatchDrops = new AtomicLong();
@@ -461,6 +469,18 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     + "; firmware may reject while controller is not ready.");
         });
         testPage.addView(commandZero);
+        Button runLocalSuite = new Button(this);
+        runLocalSuite.setText("RUN FULL LOCAL SUITE (5 x 8 s)");
+        runLocalSuite.setOnClickListener(v -> startAutomaticSuite(false));
+        testPage.addView(runLocalSuite);
+        Button runUsbSuite = new Button(this);
+        runUsbSuite.setText("RUN FULL USB SUITE (5 x 8 s)");
+        runUsbSuite.setOnClickListener(v -> startAutomaticSuite(true));
+        testPage.addView(runUsbSuite);
+        Button cancelSuite = new Button(this);
+        cancelSuite.setText("CANCEL AUTOMATIC SUITE");
+        cancelSuite.setOnClickListener(v -> cancelAutomaticSuite());
+        testPage.addView(cancelSuite);
         Button ramView = new Button(this);
         ramView.setText("VIEW LAST RAM BUFFER");
         ramView.setOnClickListener(v -> showRecentRamRows());
@@ -787,6 +807,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         pendingSyntheticUsbProfile = null;
         activeTestScenario = syntheticUsbProfile == null
                 ? "LIVE_IMU_USB" : "SYNTHETIC_USB_" + syntheticUsbProfile;
+        currentSessionStartNs = SystemClock.elapsedRealtimeNanos();
         File dir = getExternalFilesDir("imu");
         if (dir == null) dir = new File(getFilesDir(), "imu");
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
@@ -925,6 +946,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             return;
         }
         activeTestScenario = scenario;
+        currentSessionStartNs = SystemClock.elapsedRealtimeNanos();
         localOnlyCapture = true;
         syntheticGeneratorRunning.set(false);
         sampleQueue.clear();
@@ -1036,6 +1058,100 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         if (!sampleQueue.offer(new QueuedImuSample(sample, timestampNs))) {
             txQueueDrops.incrementAndGet();
         }
+    }
+
+    private void startAutomaticSuite(boolean usb) {
+        if (autoRunActive || captureRunning.get()) {
+            lastError = "Automatic suite requires an idle capture session";
+            refreshStatus();
+            return;
+        }
+        if (usb && !isUsbConnected()) {
+            lastError = "USB suite requires connected STM32";
+            if (testStatusView != null) testStatusView.setText(lastError);
+            refreshStatus();
+            return;
+        }
+        autoRunUsb = usb;
+        autoRunIndex = 0;
+        autoRunId = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date())
+                + (usb ? "_USB" : "_LOCAL");
+        autoRunActive = true;
+        if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE " + autoRunId
+                + "\nPreparing profile 1/" + autoRunProfiles.size());
+        runNextAutomaticProfile();
+    }
+
+    private void runNextAutomaticProfile() {
+        if (!autoRunActive) return;
+        if (autoRunIndex >= autoRunProfiles.size()) {
+            autoRunActive = false;
+            if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE COMPLETE: "
+                    + autoRunId + "\nProfiles completed: " + autoRunProfiles.size()
+                    + "\nEach profile has its own bounded CSV session.");
+            appendLog("AUTO_SUITE_COMPLETE;run_id=" + autoRunId
+                    + ";profiles=" + autoRunProfiles.size() + ";usb=" + autoRunUsb);
+            return;
+        }
+        final String profile = autoRunProfiles.get(autoRunIndex);
+        final int ordinal = autoRunIndex + 1;
+        if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE " + autoRunId
+                + "\nProfile " + ordinal + "/" + autoRunProfiles.size() + ": " + profile
+                + "\nMode: " + (autoRunUsb ? "USB END-TO-END" : "LOCAL ONLY")
+                + "\nWindow: 8 seconds");
+        if (autoRunUsb) startSyntheticUsbScenario(profile);
+        else startLocalCapture("AUTO_" + autoRunId + "_" + profile, true);
+
+        uiHandler.postDelayed(() -> {
+            if (!autoRunActive) return;
+            if (!captureRunning.get()) {
+                autoRunActive = false;
+                lastError = "Automatic suite aborted: profile failed to start: " + profile;
+                if (testStatusView != null) testStatusView.setText(lastError);
+                refreshStatus();
+                return;
+            }
+            SessionLogger current = logger;
+            if (current != null) current.logText("AUTO_SUITE_PHASE;run_id=" + autoRunId
+                    + ";profile=" + profile + ";ordinal=" + ordinal
+                    + ";mode=" + (autoRunUsb ? "USB" : "LOCAL")
+                    + ";window_start_ns=" + currentSessionStartNs);
+            if (autoRunUsb) {
+                queueServiceTiming(ServiceTimingV1.OP_SNAPSHOT);
+                uiHandler.postDelayed(this::stopAutomaticProfile, 3500L);
+            } else {
+                stopAutomaticProfile();
+            }
+        }, 8000L);
+    }
+
+    private void stopAutomaticProfile() {
+        if (!autoRunActive) return;
+        final String profile = autoRunProfiles.get(autoRunIndex);
+        SessionLogger current = logger;
+        if (current != null) current.logText("AUTO_SUITE_PHASE_END;run_id=" + autoRunId
+                + ";profile=" + profile + ";samples=" + sensorSamples.get()
+                + ";batches=" + batchAttempted.get()
+                + ";imu_records_sent=" + imuRecordsSent.get()
+                + ";tx_frames=" + czarTxFrames.get()
+                + ";rx_matched=" + czarRxMatched.get()
+                + ";queue_drops=" + txQueueDrops.get()
+                + ";scheduler_drops=" + schedulerBatchDrops.get()
+                + ";timeouts=" + timeouts.get());
+        afterCaptureStopped = () -> {
+            if (!autoRunActive) return;
+            autoRunIndex++;
+            uiHandler.postDelayed(this::runNextAutomaticProfile, 500L);
+        };
+        stopCapture();
+    }
+
+    private void cancelAutomaticSuite() {
+        if (!autoRunActive) return;
+        autoRunActive = false;
+        afterCaptureStopped = null;
+        if (captureRunning.get()) stopCapture();
+        if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE CANCELLED: " + autoRunId);
     }
 
     private void queueServiceTiming(int operation) {
@@ -2046,7 +2162,12 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             }
             localOnlyCapture = false;
             SessionLogger current = logger;
-            if (current != null) lastRunRamRows = current.snapshotRecentRows();
+            if (current != null) {
+                current.logText("RUN_STOP;scenario=" + activeTestScenario
+                        + ";duration_ns=" + Math.max(0L,
+                        SystemClock.elapsedRealtimeNanos() - currentSessionStartNs));
+                lastRunRamRows = current.snapshotRecentRows();
+            }
             logger = null;
             String savedCsvPath = "";
             if (current != null) {
@@ -2062,6 +2183,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 if (testStatusView != null) testStatusView.setText("STOPPED: " + activeTestScenario
                         + "\nRAM rows retained: " + lastRunRamRows.size()
                         + "\nCSV segment: " + resultPath);
+                Runnable callback = afterCaptureStopped;
+                afterCaptureStopped = null;
+                if (callback != null) callback.run();
             });
             refreshStatus();
         });

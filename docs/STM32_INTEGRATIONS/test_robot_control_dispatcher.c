@@ -279,31 +279,45 @@ static void test_stop_idempotency_and_controller_gate(void)
 
     RobotControlDispatcher_Init(&dispatcher);
 
-    /* No Motion Controller means no command can be accepted. */
+    /*
+     * P0 STOP is accepted even while motion readiness is false. This is the
+     * critical distinction: stopping must not depend on permission to move.
+     */
     length = encode_command(payload, 30U, 1U,
                             ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
     status = dispatch(&dispatcher, 0xB1U, 100U, payload, length, 31U);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    assert(dispatcher.stop_slot.valid == 1U);
+    assert(dispatcher.set_motion_slot.valid == 0U);
+    assert(RobotControlDispatcher_TakeNextCommand(
+        &dispatcher, &queued) == 1U);
+    assert(queued.command.command_id == 1U);
+    assert(queued.command.command_code == ROBOT_CONTROL_COMMAND_STOP);
+
+    /* SET_MOTION remains rejected until the controller is ready. */
+    length = encode_command(payload, 32U, 2U,
+                            ROBOT_CONTROL_COMMAND_SET_MOTION, 100, 0, 100U);
+    status = dispatch(&dispatcher, 0xB1U, 150U, payload, length, 33U);
     assert(status.command_result ==
            ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE);
-    assert(dispatcher.stop_slot.valid == 0U);
 
     RobotControlDispatcher_SetMotionControllerReady(&dispatcher, 1U);
-    length = encode_command(payload, 32U, 2U,
+    length = encode_command(payload, 34U, 3U,
                             ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
-    status = dispatch(&dispatcher, 0xB1U, 200U, payload, length, 33U);
+    status = dispatch(&dispatcher, 0xB1U, 200U, payload, length, 35U);
     assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
 
     /* Same COMMAND_ID with a new MESSAGE_ID is an application replay. */
-    length = encode_command(payload, 34U, 2U,
+    length = encode_command(payload, 36U, 3U,
                             ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
-    status = dispatch(&dispatcher, 0xB1U, 210U, payload, length, 35U);
+    status = dispatch(&dispatcher, 0xB1U, 210U, payload, length, 37U);
     assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
-    assert(dispatcher.stop_slot.command.message_id == 32U);
+    assert(dispatcher.stop_slot.command.message_id == 34U);
 
     /* Same ID with different command data is not allowed to mutate the slot. */
-    length = encode_command(payload, 36U, 2U,
+    length = encode_command(payload, 38U, 3U,
                             ROBOT_CONTROL_COMMAND_SET_MOTION, 100, 0, 100U);
-    status = dispatch(&dispatcher, 0xB1U, 220U, payload, length, 37U);
+    status = dispatch(&dispatcher, 0xB1U, 220U, payload, length, 39U);
     assert(status.command_result ==
            ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE);
     assert(dispatcher.stop_slot.command.command_code ==
@@ -311,7 +325,7 @@ static void test_stop_idempotency_and_controller_gate(void)
 
     assert(RobotControlDispatcher_TakeNextCommand(
         &dispatcher, &queued) == 1U);
-    assert(queued.command.command_id == 2U);
+    assert(queued.command.command_id == 3U);
 
     /* Disabling the controller clears queued work and the command lease. */
     length = encode_command(payload, 38U, 3U,

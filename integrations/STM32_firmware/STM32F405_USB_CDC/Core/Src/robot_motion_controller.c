@@ -285,6 +285,28 @@ void RobotMotionController_Step(
         (controller->state == ROBOT_MOTION_CONTROLLER_FAULT))
         return;
 
+    /*
+     * P0 STOP must be serviced before readiness/feedback checks. A DISARMED
+     * controller can still have an actuator target to cancel, and a failed
+     * feedback read must never prevent the local stop request from being issued.
+     */
+    if (controller->dispatcher->stop_slot.valid != 0U)
+    {
+        RobotControlQueuedCommand queued_stop;
+
+        if ((RobotControlDispatcher_TakeNextCommand(
+                 controller->dispatcher, &queued_stop) != 0U) &&
+            (queued_stop.command.command_code == ROBOT_CONTROL_COMMAND_STOP))
+        {
+            controller->active_command_id = queued_stop.command.command_id;
+            controller->armed = 0U;
+            RobotControlDispatcher_SetMotionControllerReady(
+                controller->dispatcher, 0U);
+            (void)begin_stop(controller, now_us, ROBOT_MOTION_STOP_COMMAND,
+                             ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+        }
+    }
+
     if (platform_read(controller) == 0U)
     {
         if (controller->armed != 0U)

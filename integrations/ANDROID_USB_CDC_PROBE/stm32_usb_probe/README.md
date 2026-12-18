@@ -45,6 +45,15 @@ Session logging is bounded:
 - On wrap, the oldest segment is overwritten. This intentionally bounds disk use instead of allowing an accidental multi-gigabyte capture.
 - CSV and RAM rows include the scenario/source markers. Synthetic samples are not labelled as physical sensor measurements.
 
+The TESTS/LOCAL tab also provides automatic five-profile suites:
+
+- `RUN FULL LOCAL SUITE (5 x 8 s)` executes STATIONARY, SMOOTH_TILT, DIRECTIONAL_SWEEP, IMPULSE and MIXED as separate local-only sessions.
+- `RUN FULL USB SUITE (5 x 8 s)` executes the same synthetic profiles through the USB/CZAR/STM32 path. It requires an attached STM32, takes one SERVICE TIMING SNAPSHOT after each 8-second workload window, allows up to 3.5 seconds for that diagnostic transaction, then drains and closes the session.
+- `CANCEL AUTOMATIC SUITE` stops after the active capture is drained. Each profile is recorded as a separate bounded CSV session with a shared suite ID, phase markers, counters and measured session duration.
+- The USB suite does not request RESET automatically: snapshots are read-only and preserve the firmware timing window. A separate explicit RESET control remains available.
+
+The suite is a deterministic workload sequence, not a physical robot-motion simulation. USB mode tests Android acquisition/generation, batching, scheduler arbitration, CZAR request/response and STM32 service timing. It does not activate motor outputs or make SET_MOTION succeed.
+
 The traction-service DRY_RUN (synthetic encoder feedback + mock output sink) is not part of this Android change. The firmware does not yet call the traction service in its runtime path, and no PWM/L298N output is enabled. The app does not claim that traction dry-run or a production event/action table has been executed.
 
 ## CZAR V1

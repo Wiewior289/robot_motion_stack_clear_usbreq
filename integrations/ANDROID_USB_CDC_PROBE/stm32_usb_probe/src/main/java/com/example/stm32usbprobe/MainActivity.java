@@ -236,6 +236,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private int autoRunIndex;
     private String autoRunId = "";
     private Runnable afterCaptureStopped;
+    private Runnable afterCaptureReady;
     private volatile long currentSessionStartNs;
     private final AtomicBoolean transactionRunning = new AtomicBoolean(false);
     private final AtomicLong txQueueDrops = new AtomicLong();
@@ -895,11 +896,15 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 batchCollectorRunning.set(true);
                 batchCollectorExecutor.execute(this::batchCollectorWorker);
                 if (syntheticUsbProfile != null) startSyntheticGenerator(syntheticUsbProfile);
+                Runnable ready = afterCaptureReady;
+                afterCaptureReady = null;
+                if (ready != null) runOnUiThread(ready);
                 batchWorker();
             } else {
                 captureRunning.set(false);
                 reader.stop();
                 sampleQueue.clear();
+                afterCaptureReady = null;
                 SessionLogger failed = logger;
                 logger = null;
                 if (failed != null) failed.close();
@@ -986,6 +991,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         startButton.setEnabled(false);
         if (localCaptureButton != null) localCaptureButton.setEnabled(false);
         if (synthetic) startSyntheticGenerator(scenario);
+        Runnable ready = afterCaptureReady;
+        afterCaptureReady = null;
+        if (ready != null) ready.run();
         if (testStatusView != null) testStatusView.setText("RUNNING: " + scenario
                 + "\nLOCAL ONLY: no USB CDC TX; no STM32 response expected.");
         SessionLogger current = logger;
@@ -1099,23 +1107,26 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + "\nProfile " + ordinal + "/" + autoRunProfiles.size() + ": " + profile
                 + "\nMode: " + (autoRunUsb ? "USB END-TO-END" : "LOCAL ONLY")
                 + "\nWindow: 8 seconds");
+        afterCaptureReady = () -> beginAutomaticProfileWindow(profile, ordinal);
         if (autoRunUsb) startSyntheticUsbScenario(profile);
         else startLocalCapture("AUTO_" + autoRunId + "_" + profile, true);
+        if (!captureRunning.get() && !autoRunUsb) {
+            afterCaptureReady = null;
+            autoRunActive = false;
+            lastError = "Automatic suite aborted: local profile failed to start: " + profile;
+            if (testStatusView != null) testStatusView.setText(lastError);
+        }
+    }
 
+    private void beginAutomaticProfileWindow(String profile, int ordinal) {
+        if (!autoRunActive || !captureRunning.get()) return;
+        SessionLogger current = logger;
+        if (current != null) current.logText("AUTO_SUITE_PHASE;run_id=" + autoRunId
+                + ";profile=" + profile + ";ordinal=" + ordinal
+                + ";mode=" + (autoRunUsb ? "USB" : "LOCAL")
+                + ";window_start_ns=" + SystemClock.elapsedRealtimeNanos());
         uiHandler.postDelayed(() -> {
-            if (!autoRunActive) return;
-            if (!captureRunning.get()) {
-                autoRunActive = false;
-                lastError = "Automatic suite aborted: profile failed to start: " + profile;
-                if (testStatusView != null) testStatusView.setText(lastError);
-                refreshStatus();
-                return;
-            }
-            SessionLogger current = logger;
-            if (current != null) current.logText("AUTO_SUITE_PHASE;run_id=" + autoRunId
-                    + ";profile=" + profile + ";ordinal=" + ordinal
-                    + ";mode=" + (autoRunUsb ? "USB" : "LOCAL")
-                    + ";window_start_ns=" + currentSessionStartNs);
+            if (!autoRunActive || !captureRunning.get()) return;
             if (autoRunUsb) {
                 queueServiceTiming(ServiceTimingV1.OP_SNAPSHOT);
                 uiHandler.postDelayed(this::stopAutomaticProfile, 3500L);

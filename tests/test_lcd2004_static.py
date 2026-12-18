@@ -98,8 +98,10 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertIn("LCD_ObserveSources();", service_body)
         self.assertIn("LCDRenderer_Service(HAL_GetTick());", service_body)
         self.assertIn("LCD2004_Service();", service_body)
-        self.assertIn('"MOTION CTRL: N/A"', self.read("Core/Src/lcd_renderer.c"))
-        self.assertNotIn("LCD_DIAG_VALID_MOTION_STATE", app)
+        self.assertIn('"MOTION: STANDBY"', self.read("Core/Src/lcd_renderer.c"))
+        self.assertIn("LCD_DIAG_VALID_MOTION_STATE", app)
+        self.assertIn("LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED", app)
+        self.assertIn("LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED", self.read("Core/Src/lcd_renderer.c"))
 
         # The CubeMX entry point owns application lifecycle, not LCD internals.
         self.assertIn("RobotFirmwareApp_Init();", main)

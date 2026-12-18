@@ -49,7 +49,7 @@ The TESTS/LOCAL tab also provides automatic five-profile suites:
 
 - `RUN FULL LOCAL SUITE (5 x 8 s)` executes STATIONARY, SMOOTH_TILT, DIRECTIONAL_SWEEP, IMPULSE and MIXED as separate local-only sessions.
 - `RUN FULL USB SUITE (5 x 8 s)` executes the same synthetic profiles through the USB/CZAR/STM32 path. It requires an attached STM32, takes one SERVICE TIMING SNAPSHOT after each 8-second workload window, allows up to 3.5 seconds for that diagnostic transaction, then drains and closes the session.
-- `CANCEL AUTOMATIC SUITE` stops after the active capture is drained. Each profile is recorded as a separate bounded CSV session with a shared suite ID, phase markers, counters and measured session duration.
+- `CANCEL AUTOMATIC SUITE` stops after the active capture is drained. Each profile is recorded as a separate bounded CSV session with a shared suite ID, phase markers, counters and measured session duration. A suite-level `bench_suite_<run_id>.csv` aggregates Android counters and, for USB runs, the latest STM32 SERVICE TIMING snapshot for each profile.
 - The USB suite does not request RESET automatically: snapshots are read-only and preserve the firmware timing window. A separate explicit RESET control remains available.
 
 The suite is a deterministic workload sequence, not a physical robot-motion simulation. USB mode tests Android acquisition/generation, batching, scheduler arbitration, CZAR request/response and STM32 service timing. It does not activate motor outputs or make SET_MOTION succeed.

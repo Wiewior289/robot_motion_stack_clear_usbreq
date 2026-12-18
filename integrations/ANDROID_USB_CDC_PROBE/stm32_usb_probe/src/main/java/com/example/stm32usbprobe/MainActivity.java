@@ -933,6 +933,12 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void startSyntheticUsbScenario(String scenario) {
         if (captureRunning.get() || !isUsbConnected()) {
             lastError = "Synthetic USB scenario requires an idle app and connected STM32";
+            if (autoRunActive) {
+                autoRunActive = false;
+                afterCaptureReady = null;
+                if (testStatusView != null) testStatusView.setText(
+                        "AUTOMATIC SUITE ABORTED: " + lastError);
+            }
             refreshStatus();
             return;
         }

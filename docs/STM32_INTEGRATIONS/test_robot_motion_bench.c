@@ -590,6 +590,88 @@ static void test_service_timing_snapshot_and_deferred_reset(void)
     assert(timing_response.snapshot.max_execution_us == 0U);
 }
 
+
+static uint8_t fake_bench_control(void *context, uint8_t operation,
+                                  uint32_t now_us, uint8_t *state,
+                                  uint8_t *reason, uint8_t *armed,
+                                  uint32_t *fault_flags)
+{
+    uint8_t *calls = (uint8_t *)context;
+    (void)now_us;
+    (*calls)++;
+    *state = (operation == 1U) ? 1U : 0U;
+    *reason = 0U;
+    *armed = (operation == 1U) ? 1U : 0U;
+    *fault_flags = 0U;
+    return 1U;
+}
+
+static void test_bench_control_arm_disarm_response(void)
+{
+    RobotMotionBench bench;
+    CzarRequest request;
+    const CzarRequest *response_request;
+    const uint8_t *response;
+    uint16_t response_len;
+    uint8_t payload[24] = {0};
+    uint8_t calls = 0U;
+    TestContext context = {{1U, 2U}, 0U, 0U, 0U};
+
+    RobotMotionBench_Init(&bench);
+    RobotMotionBench_SetControlHandler(&bench, fake_bench_control, &calls);
+    payload[0] = ROBOT_MOTION_SCHEMA_VERSION;
+    payload[1] = ROBOT_APPLICATION_TYPE_BENCH_CONTROL_COMMAND;
+    payload[4] = 12U;
+    put_u32(payload + 8U, 0x11223344U);
+    put_u32(payload + 12U, 0x55667788U);
+    payload[16U] = 1U; /* ARM */
+    make_request(&request, payload, sizeof(payload));
+    assert(RobotMotionBench_Accept(&bench, &request, 1234U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_OK);
+    assert(response_len == 32U);
+    assert(response[1U] == ROBOT_APPLICATION_TYPE_BENCH_CONTROL_RESPONSE);
+    assert(response[20U] == 1U && response[21U] == 1U);
+    assert(response[22U] == 1U && response[23U] == 0U && response[24U] == 1U);
+    assert(calls == 1U);
+    RobotMotionBench_Complete(&bench);
+
+    payload[8U] = 0x45U;
+    payload[16U] = 2U; /* DISARM */
+    make_request(&request, payload, sizeof(payload));
+    assert(RobotMotionBench_Accept(&bench, &request, 2234U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response, &response_len) == 1U);
+    assert(response[20U] == 2U && response[21U] == 1U);
+    assert(response[22U] == 0U && response[24U] == 0U);
+    assert(calls == 2U);
+    RobotMotionBench_Complete(&bench);
+
+    /* REARM is not an alias for ARM and must not reach the controller callback. */
+    payload[16U] = 3U;
+    make_request(&request, payload, sizeof(payload));
+    assert(RobotMotionBench_Accept(&bench, &request, 3234U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response, &response_len) == 1U);
+    assert(response[20U] == 3U && response[21U] == 0U && response[23U] == 0xFEU);
+    assert(calls == 2U);
+    RobotMotionBench_Complete(&bench);
+
+    payload[17U] = 1U; /* Reserved byte must be zero. */
+    make_request(&request, payload, sizeof(payload));
+    assert(RobotMotionBench_Accept(&bench, &request, 4234U) == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_PAYLOAD_ERROR);
+    assert(response == NULL && response_len == 0U);
+    RobotMotionBench_Complete(&bench);
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -599,6 +681,7 @@ int main(void)
     test_control_plane_dispatch_without_motion_executor();
     test_application_router_direction_and_header_guards();
     test_service_timing_snapshot_and_deferred_reset();
+    test_bench_control_arm_disarm_response();
     puts("ROBOT MOTION bench dispatcher tests: PASS");
     return 0;
 }

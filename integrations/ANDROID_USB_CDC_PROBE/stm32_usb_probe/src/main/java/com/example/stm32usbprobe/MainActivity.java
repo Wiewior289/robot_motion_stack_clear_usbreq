@@ -1082,6 +1082,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         stopButton.setEnabled(true);
         startButton.setEnabled(false);
         setTuningControlsEnabled(false);
+        txOwnerActive.set(true);
         txExecutor.execute(() -> {
             if (initializeConfigSession()) {
                 startHeartbeatProducer();
@@ -1106,6 +1107,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     setTuningControlsEnabled(false);
                 });
                 refreshStatus();
+                txOwnerActive.set(false);
             }
         });
         lastError = "None";
@@ -1804,6 +1806,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         }
         trace("BATCH_TX_WORKER_EXIT", "control_queue=" + txScheduler.controlQueueSize()
                 + ";telemetry_queue=" + txScheduler.telemetryQueueSize());
+        txOwnerActive.set(false);
+        if (!txScheduler.isEmpty() || captureRunning.get() || batchCollectorRunning.get()) {
+            ensureTxOwnerRunning();
+        }
     }
 
     private void startHeartbeatProducer() {
@@ -2501,8 +2507,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     if (startButton != null) startButton.setEnabled(!captureRunning.get()
                             && isUsbConnected());
                     if (stopButton != null) stopButton.setEnabled(captureRunning.get());
-                    if (motionStopButton != null) motionStopButton.setEnabled(
-                            captureRunning.get() && isUsbConnected());
+                    if (motionStopButton != null) motionStopButton.setEnabled(isUsbConnected());
                     if (applyConfigButton != null) applyConfigButton.setEnabled(
                             captureRunning.get() && adaptiveV2Active);
                 } finally {

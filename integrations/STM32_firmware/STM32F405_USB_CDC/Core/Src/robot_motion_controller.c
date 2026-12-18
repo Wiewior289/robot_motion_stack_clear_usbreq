@@ -310,7 +310,17 @@ void RobotMotionController_Step(
     if (platform_read(controller) == 0U)
     {
         if (controller->armed != 0U)
+        {
             enter_fault(controller, 0x10000000UL);
+        }
+        else if ((controller->state == ROBOT_MOTION_CONTROLLER_STOPPING) &&
+                 (controller->config.stop_timeout_us != 0U) &&
+                 ((uint32_t)(now_us - controller->stop_started_us) >=
+                  controller->config.stop_timeout_us))
+        {
+            /* Missing stop feedback is not a physical STOP confirmation. */
+            enter_fault(controller, 0x08000000UL);
+        }
         return;
     }
 

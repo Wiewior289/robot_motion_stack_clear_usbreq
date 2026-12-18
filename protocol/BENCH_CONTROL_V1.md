@@ -21,13 +21,12 @@ Body length: 12 bytes; total application message: 24 bytes.
 
 | Body offset | Size | Type | Field |
 |---:|---:|---|---|
-| 0 | 4 | u32 | MESSAGE_ID is in common header; not repeated |
 | 0 | 4 | u32 | REQUEST_ID |
 | 4 | 1 | u8 | OPERATION |
 | 5 | 3 | bytes | RESERVED, all zero |
 
-The first table row is descriptive only; the wire body begins with REQUEST_ID at absolute
-application offset 12. OPERATION values:
+The body begins at absolute application offset 12. OPERATION is at absolute offset 16.
+OPERATION values:
 
 - 1 ARM: request that the STM32 Motion Controller grant motion authority.
 - 2 DISARM: revoke motion authority and start/retain the local stop sequence.

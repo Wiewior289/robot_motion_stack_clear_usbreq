@@ -377,3 +377,21 @@ Normative precedence:
 
 - 2026-12-18: Initial bring-up contract created on `work/traction-bringup-contract-2026-12-18`, copied from `work/android-bench-tabs-recorder-2026-12-18`. Records the immediate traction objective, Android console ARM request requirement, LCD automatic page rotation, bounded MOVE validity, STOP/E-STOP separation, IMU retention and configuration TXT persistence.
 - 2026-12-18: Scope correction. Contract explicitly targets the vacuum-robot test platform only, not the future mower. Android ARM/DISARM is an intentional bench-console feature via a separately versioned bench interface; frozen ROBOT CONTROL LINK V1 is not modified. E-STOP wording now describes the actual 14.4 V MAINBOARD isolation and always-powered USB/STM32 logic.
+
+## 2026-12-18 implementation correction — P0 STOP independent of readiness
+
+The firmware implementation must accept P0 STOP regardless of
+`motion_controller_ready`; readiness gates motion requests, not stopping requests.
+The controller consumes STOP before platform-feedback qualification and invokes the
+local stop callback. STOP clears pending movement and lease state. A feedback failure
+during STOPPING must not be interpreted as physical STOPPED; when a stop timeout is
+configured, expiry latches FAULT.
+
+Before adapter initialization, the vacuum adapter's stop callback is a no-output
+safe-state operation because no L298N drive can yet be attached or started. This does
+not constitute physical stop confirmation. The initialized adapter uses its existing
+local stop/output sequencing path.
+
+Host regression tests cover STOP while disarmed, STOP preemption of active motion,
+and stop-feedback loss. CI and physical target verification remain separate evidence
+gates.

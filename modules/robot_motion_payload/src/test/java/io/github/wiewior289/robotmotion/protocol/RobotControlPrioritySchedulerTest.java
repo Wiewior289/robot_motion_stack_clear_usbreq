@@ -124,6 +124,26 @@ public class RobotControlPrioritySchedulerTest {
         assertEquals("stop", scheduler.pollNext().payload);
     }
 
+
+    @Test
+    public void benchControlIsOrderedAndBlockedBehindPendingStop() {
+        RobotControlPriorityScheduler<String> scheduler =
+                new RobotControlPriorityScheduler<>(4, 1);
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED,
+                scheduler.offerControl(RobotControlPriorityScheduler.Kind.BENCH_CONTROL,
+                        "arm", 1L));
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED,
+                scheduler.offerControl(RobotControlPriorityScheduler.Kind.BENCH_CONTROL,
+                        "disarm", 2L));
+        assertEquals("arm", scheduler.pollNext().payload);
+        assertEquals("disarm", scheduler.pollNext().payload);
+        scheduler.offerControl(RobotControlPriorityScheduler.Kind.STOP, "stop", 3L);
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.BLOCKED_BY_PENDING_STOP,
+                scheduler.offerControl(RobotControlPriorityScheduler.Kind.BENCH_CONTROL,
+                        "arm-after-stop", 4L));
+        assertEquals("stop", scheduler.pollNext().payload);
+    }
+
     @Test
     public void diagnosticIsCoalescedAndRunsAfterControlBeforeTelemetry() {
         RobotControlPriorityScheduler<String> scheduler =

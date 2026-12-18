@@ -212,6 +212,12 @@ static void LCD_ObserveSources(void)
    * currently being executed. Do not mark active_command_id as valid here.
    */
   snapshot.timestamp_us = TIM2->CNT;
+  snapshot.motion_state = (uint16_t)RobotMotionController_GetState(
+      &motion_controller);
+  snapshot.valid_flags |= LCD_DIAG_VALID_MOTION_STATE;
+  snapshot.active_fault_flags =
+      RobotMotionController_GetFaultFlags(&motion_controller);
+  snapshot.valid_flags |= LCD_DIAG_VALID_ACTIVE_FAULTS;
 
   if ((lcd_previous_link_state != 0xFFU) &&
       (lcd_previous_link_state != link_state))

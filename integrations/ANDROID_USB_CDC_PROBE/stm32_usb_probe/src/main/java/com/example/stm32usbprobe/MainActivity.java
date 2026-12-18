@@ -235,6 +235,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private boolean autoRunUsb;
     private int autoRunIndex;
     private String autoRunId = "";
+    private File autoRunSummaryFile;
+    private volatile ServiceTimingV1.Snapshot lastAutoTimingSnapshot;
     private Runnable afterCaptureStopped;
     private Runnable afterCaptureReady;
     private volatile long currentSessionStartNs;
@@ -1084,6 +1086,27 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         autoRunIndex = 0;
         autoRunId = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date())
                 + (usb ? "_USB" : "_LOCAL");
+        File summaryDir = getExternalFilesDir("imu");
+        if (summaryDir == null) summaryDir = new File(getFilesDir(), "imu");
+        autoRunSummaryFile = new File(summaryDir, "bench_suite_" + autoRunId + ".csv");
+        try {
+            File parent = autoRunSummaryFile.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                throw new IllegalStateException("Cannot create suite summary directory");
+            }
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(autoRunSummaryFile, false)) {
+                out.write(("run_id,profile,mode,duration_ns,samples,batches,imu_records_sent,"
+                        + "czar_tx_frames,czar_rx_matched,motion_results_v1,motion_results_v2,"
+                        + "heartbeat_tx,heartbeat_rx,queue_drops,scheduler_drops,timeouts,"
+                        + "stm32_sample_count,stm32_max_execution_us,stm32_max_entry_interval_us,"
+                        + "stm32_invalid_calls\n").getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception error) {
+            autoRunSummaryFile = null;
+            lastError = "Cannot create suite summary CSV: " + error;
+            if (testStatusView != null) testStatusView.setText(lastError);
+            return;
+        }
         autoRunActive = true;
         if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE " + autoRunId
                 + "\nPreparing profile 1/" + autoRunProfiles.size());
@@ -1096,13 +1119,15 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             autoRunActive = false;
             if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE COMPLETE: "
                     + autoRunId + "\nProfiles completed: " + autoRunProfiles.size()
-                    + "\nEach profile has its own bounded CSV session.");
+                    + "\nProfile CSVs are bounded; suite summary: "
+                    + (autoRunSummaryFile != null ? autoRunSummaryFile.getAbsolutePath() : "unavailable"));
             appendLog("AUTO_SUITE_COMPLETE;run_id=" + autoRunId
                     + ";profiles=" + autoRunProfiles.size() + ";usb=" + autoRunUsb);
             return;
         }
         final String profile = autoRunProfiles.get(autoRunIndex);
         final int ordinal = autoRunIndex + 1;
+        lastAutoTimingSnapshot = null;
         if (testStatusView != null) testStatusView.setText("AUTOMATIC SUITE " + autoRunId
                 + "\nProfile " + ordinal + "/" + autoRunProfiles.size() + ": " + profile
                 + "\nMode: " + (autoRunUsb ? "USB END-TO-END" : "LOCAL ONLY")
@@ -1139,9 +1164,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void stopAutomaticProfile() {
         if (!autoRunActive) return;
         final String profile = autoRunProfiles.get(autoRunIndex);
+        long durationNs = Math.max(0L, SystemClock.elapsedRealtimeNanos() - currentSessionStartNs);
         SessionLogger current = logger;
         if (current != null) current.logText("AUTO_SUITE_PHASE_END;run_id=" + autoRunId
-                + ";profile=" + profile + ";samples=" + sensorSamples.get()
+                + ";profile=" + profile + ";duration_ns=" + durationNs
+                + ";samples=" + sensorSamples.get()
                 + ";batches=" + batchAttempted.get()
                 + ";imu_records_sent=" + imuRecordsSent.get()
                 + ";tx_frames=" + czarTxFrames.get()
@@ -1149,12 +1176,43 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + ";queue_drops=" + txQueueDrops.get()
                 + ";scheduler_drops=" + schedulerBatchDrops.get()
                 + ";timeouts=" + timeouts.get());
+        appendAutomaticSuiteSummary(profile, durationNs);
         afterCaptureStopped = () -> {
             if (!autoRunActive) return;
             autoRunIndex++;
             uiHandler.postDelayed(this::runNextAutomaticProfile, 500L);
         };
         stopCapture();
+    }
+
+    private void appendAutomaticSuiteSummary(String profile, long durationNs) {
+        File target = autoRunSummaryFile;
+        if (target == null) return;
+        ServiceTimingV1.Snapshot timing = lastAutoTimingSnapshot;
+        String row = autoRunId + "," + profile + "," + (autoRunUsb ? "USB" : "LOCAL")
+                + "," + durationNs
+                + "," + sensorSamples.get()
+                + "," + batchAttempted.get()
+                + "," + imuRecordsSent.get()
+                + "," + czarTxFrames.get()
+                + "," + czarRxMatched.get()
+                + "," + motionResultDecoded.get()
+                + "," + motionResultV2Decoded.get()
+                + "," + heartbeatTxCompleted.get()
+                + "," + heartbeatResponsesValidated.get()
+                + "," + txQueueDrops.get()
+                + "," + schedulerBatchDrops.get()
+                + "," + timeouts.get()
+                + "," + (timing != null ? timing.sampleCount : "")
+                + "," + (timing != null ? timing.maxExecutionUs : "")
+                + "," + (timing != null ? timing.maxEntryIntervalUs : "")
+                + "," + (timing != null ? timing.invalidCallCount : "") + "\n";
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(target, true)) {
+            out.write(row.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception error) {
+            lastError = "Suite summary CSV write failed: " + error;
+        }
     }
 
     private void cancelAutomaticSuite() {
@@ -1869,6 +1927,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         try {
             ServiceTimingV1.Snapshot snapshot = ServiceTimingV1.decodeResponse(
                     raw.response.payload, Integer.toUnsignedLong(messageId), operation);
+            if (autoRunActive && operation == ServiceTimingV1.OP_SNAPSHOT) {
+                lastAutoTimingSnapshot = snapshot;
+            }
             String detail = snapshot.toCsv() + ";czar_rtt_ns=" + raw.rttNs
                     + ";stm32_transport_processing_us=" + raw.stm32ProcessingUs;
             appendLog("SERVICE_TIMING_RESULT;" + detail);

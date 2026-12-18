@@ -38,6 +38,14 @@ Boundary: traction DRY_RUN with synthetic encoder feedback/mock outputs is not i
 
 Android CI for the initial integrated branch revision: run `50185700600` was in progress at the time this handoff update was written. Update this status from the final workflow result before merging or distributing an APK.
 
+## Automatic Android bench suite (2026-12-18)
+
+The TESTS/LOCAL tab now has automatic LOCAL and USB suites. Each executes five deterministic profiles in order: STATIONARY, SMOOTH_TILT, DIRECTIONAL_SWEEP, IMPULSE and MIXED. Each profile uses its own SessionLogger session and bounded CSV rotation, with a shared suite ID, phase markers, session duration and counters. The workload window is 8 seconds per profile.
+
+The LOCAL suite uses the local sample queue and collector without USB TX. The USB suite requires an attached STM32, sends the synthetic stream through the existing USB/CZAR TX owner and takes one read-only SERVICE TIMING SNAPSHOT after each workload window. It waits up to 3.5 seconds for the diagnostic exchange before draining the session. It does not issue automatic timing RESET and does not activate motor outputs. The cancel control stops the active phase and prevents subsequent phases.
+
+This is an application-level deterministic workload runner. It is not a physical robot motion model, does not execute the traction DRY_RUN service, and does not imply a commissioned event/action table. Build/test evidence must be updated from the workflow for the exact runner commit before distributing an APK.
+
 ## 1. Evidence and status vocabulary
 
 Use these labels in documentation and handoffs. A status applies to a specific capability, not to an entire module.

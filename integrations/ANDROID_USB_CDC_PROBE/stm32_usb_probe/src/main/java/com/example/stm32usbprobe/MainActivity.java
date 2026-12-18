@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.MotionEvent;
 import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -34,6 +35,7 @@ import io.github.wiewior289.robotmotion.protocol.RobotMotionResultV2;
 import io.github.wiewior289.robotmotion.protocol.RobotMotionDiagnosticV1;
 import io.github.wiewior289.robotmotion.protocol.RobotControlPriorityScheduler;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1;
+import io.github.wiewior289.robotmotion.protocol.BenchControlV1;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1.MotionStatus;
 
 import java.io.BufferedWriter;
@@ -201,6 +203,13 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     TX_TELEMETRY_QUEUE_CAPACITY);
     private final ExecutorService batchCollectorExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService txExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean txOwnerActive = new AtomicBoolean(false);
+    private volatile boolean captureInitPending;
+    private volatile boolean manualControlSessionActive;
+    private final AtomicInteger benchRequestId = new AtomicInteger();
+    private volatile int manualVelocityMmS = 120;
+    private volatile int manualLeaseMs = 500;
+    private TextView manualControlStatusView;
     private final ScheduledExecutorService heartbeatExecutor =
             Executors.newSingleThreadScheduledExecutor();
     private volatile ScheduledFuture<?> heartbeatTask;
@@ -430,6 +439,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         testTitle.setText("BENCH SCENARIOS / ANDROID SIDE");
         testTitle.setTextSize(18);
         testPage.addView(testTitle);
+        addManualControlPanel(testPage);
         TextView testInfo = new TextView(this);
         testInfo.setText("LOCAL capture never opens or writes USB. Synthetic profiles enter the same bounded sample queue and batch collector as SensorManager samples. They are test vectors, not physical robot motion.");
         testInfo.setTextSize(12);
@@ -510,6 +520,186 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         setContentView(root);
     }
 
+
+    private void addManualControlPanel(LinearLayout root) {
+        TextView heading = new TextView(this);
+        heading.setText("TRACTION MANUAL CONSOLE / BENCH CONTROL V1");
+        heading.setTextSize(17);
+        root.addView(heading);
+
+        manualControlStatusView = new TextView(this);
+        manualControlStatusView.setText("Controller state: UNKNOWN / no confirmed response");
+        manualControlStatusView.setMinHeight(dp(44));
+        root.addView(manualControlStatusView);
+
+        LinearLayout armRow = new LinearLayout(this);
+        Button arm = new Button(this);
+        arm.setText("ARM");
+        arm.setOnClickListener(v -> requestBenchControl(BenchControlV1.OP_ARM));
+        armRow.addView(arm, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button disarm = new Button(this);
+        disarm.setText("DISARM");
+        disarm.setOnClickListener(v -> requestBenchControl(BenchControlV1.OP_DISARM));
+        armRow.addView(disarm, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button stop = new Button(this);
+        stop.setText("P0 STOP");
+        stop.setOnClickListener(v -> requestMotionStop());
+        armRow.addView(stop, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(armRow);
+
+        TextView velocityLabel = new TextView(this);
+        velocityLabel.setText("Linear / angular command magnitude: 120 mm/s");
+        root.addView(velocityLabel);
+        SeekBar velocity = new SeekBar(this);
+        velocity.setMax(450);
+        velocity.setProgress(70);
+        velocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                manualVelocityMmS = 50 + value;
+                velocityLabel.setText("Linear / angular command magnitude: "
+                        + manualVelocityMmS + " mm/s or mrad/s");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        root.addView(velocity);
+
+        TextView leaseLabel = new TextView(this);
+        leaseLabel.setText("MOVE lease: 500 ms");
+        root.addView(leaseLabel);
+        SeekBar lease = new SeekBar(this);
+        lease.setMax(1900);
+        lease.setProgress(400);
+        lease.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                manualLeaseMs = 100 + value;
+                leaseLabel.setText("MOVE lease: " + manualLeaseMs + " ms");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        root.addView(lease);
+
+        LinearLayout directions = new LinearLayout(this);
+        Button forward = directionButton("FORWARD", manualVelocityMmS, 0);
+        Button reverse = directionButton("REVERSE", -manualVelocityMmS, 0);
+        Button left = directionButton("ROTATE LEFT", 0, manualVelocityMmS);
+        Button right = directionButton("ROTATE RIGHT", 0, -manualVelocityMmS);
+        directions.addView(forward, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        directions.addView(reverse, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(directions);
+        LinearLayout turns = new LinearLayout(this);
+        turns.addView(left, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        turns.addView(right, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(turns);
+        TextView note = new TextView(this);
+        note.setText("Hold a direction to request motion; release sends P0 STOP. "
+                + "STM32 acceptance is authoritative. USB TX is not proof of physical movement.");
+        root.addView(note);
+    }
+
+    private Button directionButton(String label, int linear, int angular) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                int l = linear != 0 ? (linear > 0 ? manualVelocityMmS : -manualVelocityMmS) : 0;
+                int a = angular != 0 ? (angular > 0 ? manualVelocityMmS : -manualVelocityMmS) : 0;
+                requestSetMotion(l, a, manualLeaseMs, 0);
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP
+                    || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                requestMotionStop();
+                return true;
+            }
+            return true;
+        });
+        return button;
+    }
+
+    private void ensureTxOwnerRunning() {
+        if (txOwnerActive.compareAndSet(false, true)) {
+            txExecutor.execute(this::batchWorker);
+        }
+    }
+
+    private boolean requestBenchControl(int operation) {
+        if (!isUsbConnected()) {
+            lastError = "Bench control requires USB connection";
+            refreshStatus();
+            return false;
+        }
+        manualControlSessionActive = true;
+        long now = SystemClock.elapsedRealtimeNanos();
+        if (operation == BenchControlV1.OP_ARM) {
+            txScheduler.offerControl(RobotControlPriorityScheduler.Kind.HEARTBEAT,
+                    ScheduledTxMessage.forHeartbeat(), now);
+            startHeartbeatProducer();
+        }
+        RobotControlPriorityScheduler.ControlOfferStatus status =
+                txScheduler.offerControl(RobotControlPriorityScheduler.Kind.BENCH_CONTROL,
+                        ScheduledTxMessage.forBenchControl(operation), now);
+        trace("BENCH_CONTROL_QUEUED", "operation=" + operation
+                + ";offer_status=" + status + ";enqueued_ns=" + now);
+        if (status == RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED) {
+            ensureTxOwnerRunning();
+            refreshStatus();
+            return true;
+        }
+        lastError = "Bench control queue rejected: " + status;
+        refreshStatus();
+        return false;
+    }
+
+    private void sendBenchControl(int operation, long enqueuedAtNs, long dequeuedAtNs) {
+        int messageId = nextApplicationMessageId();
+        int requestId = benchRequestId.incrementAndGet();
+        byte[] payload = BenchControlV1.encodeCommand(
+                new BenchControlV1.Command(messageId, requestId, operation));
+        trace("BENCH_CONTROL_SEND_BEGIN", "operation=" + operation
+                + ";message_id=" + Integer.toUnsignedString(messageId)
+                + ";request_id=" + Integer.toUnsignedString(requestId)
+                + ";queue_wait_ns=" + Math.max(0L, dequeuedAtNs - enqueuedAtNs));
+        RawTransaction raw = executeCzarRaw(payload);
+        if (!raw.ok || raw.response == null) {
+            lastError = "BENCH_CONTROL transaction failed: " + raw.error;
+            appendLog(lastError);
+            refreshStatus();
+            return;
+        }
+        try {
+            BenchControlV1.Response response = BenchControlV1.decodeResponse(
+                    raw.response.payload, messageId, requestId);
+            String state = "BENCH CONTROL " + (response.operation == BenchControlV1.OP_ARM
+                    ? "ARM" : "DISARM") + ": "
+                    + (response.result == BenchControlV1.RESULT_ACCEPTED ? "ACCEPTED" : "REJECTED")
+                    + "\nstate=" + response.controllerState + " armed=" + response.armed
+                    + " reason=0x" + Integer.toHexString(response.reasonCode)
+                    + " faults=0x" + Integer.toHexString(response.faultFlags);
+            runOnUiThread(() -> {
+                if (manualControlStatusView != null) manualControlStatusView.setText(state);
+            });
+            appendLog("BENCH_CONTROL_RESULT;" + state.replace('\n', ';')
+                    + ";rtt_ns=" + raw.rttNs);
+            if (response.operation == BenchControlV1.OP_DISARM
+                    && response.result == BenchControlV1.RESULT_ACCEPTED) {
+                manualControlSessionActive = false;
+                cancelHeartbeatProducer();
+            }
+        } catch (IllegalArgumentException error) {
+            lastError = "BENCH_CONTROL response decode: " + error.getMessage();
+            appendLog(lastError);
+        }
+        refreshStatus();
+    }
 
     private void addTuningPanel(LinearLayout root) {
         TextView heading = new TextView(this);
@@ -1592,6 +1782,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         && entry.payload.motionCommand != null) {
                     sendMotionCommand(entry.kind, entry.payload.motionCommand,
                             entry.enqueuedAtNs, dequeuedAtNs);
+                } else if (entry.kind == RobotControlPriorityScheduler.Kind.BENCH_CONTROL
+                        && entry.payload.benchControlOperation != 0) {
+                    sendBenchControl(entry.payload.benchControlOperation,
+                            entry.enqueuedAtNs, dequeuedAtNs);
                 } else if (entry.kind == RobotControlPriorityScheduler.Kind.SERVICE_TIMING
                         && entry.payload.serviceTimingOperation != 0) {
                     sendServiceTiming(entry.payload.serviceTimingOperation,
@@ -1615,7 +1809,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void startHeartbeatProducer() {
         cancelHeartbeatProducer();
         heartbeatTask = heartbeatExecutor.scheduleAtFixedRate(() -> {
-            if (!captureRunning.get() || !isUsbConnected()) return;
+            if ((!captureRunning.get() && !manualControlSessionActive) || !isUsbConnected()) return;
             long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
             RobotControlPriorityScheduler.ControlOfferStatus status =
                     txScheduler.offerControl(
@@ -1630,6 +1824,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         + ";enqueued_ns=" + enqueuedAtNs
                         + ";control_queue=" + txScheduler.controlQueueSize());
             }
+            ensureTxOwnerRunning();
         }, 0L, HEARTBEAT_PERIOD_MS, TimeUnit.MILLISECONDS);
         trace("HEARTBEAT_PRODUCER_START", "period_ms=" + HEARTBEAT_PERIOD_MS
                 + ";android_state=" + ANDROID_STATE_UNSPECIFIED);
@@ -1647,9 +1842,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
      * The request is available only while the current USB/capture TX owner is active.
      */
     public boolean requestMotionStop() {
-        if (!captureRunning.get() || !isUsbConnected()) {
+        if (!isUsbConnected()) {
             trace("MOTION_STOP_QUEUE_REJECTED",
-                    "reason=inactive_session_or_usb_disconnected");
+                    "reason=usb_disconnected");
             return false;
         }
         long enqueuedAtNs = SystemClock.elapsedRealtimeNanos();
@@ -1660,6 +1855,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         trace("MOTION_STOP_QUEUED", "offer_status=" + status
                 + ";enqueued_ns=" + enqueuedAtNs
                 + ";control_queue=" + txScheduler.controlQueueSize());
+        ensureTxOwnerRunning();
         refreshStatus();
         return status == RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED
                 || status == RobotControlPriorityScheduler.ControlOfferStatus.REPLACED_PENDING;
@@ -1672,9 +1868,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
      */
     public boolean requestSetMotion(int linearVelocityMmS, int angularVelocityMradS,
                                     int validForMs, int commandFlags) {
-        if (!captureRunning.get() || !isUsbConnected()) {
+        if ((!captureRunning.get() && !manualControlSessionActive) || !isUsbConnected()) {
             trace("SET_MOTION_QUEUE_REJECTED",
-                    "reason=inactive_session_or_usb_disconnected");
+                    "reason=inactive_control_session_or_usb_disconnected");
             return false;
         }
         if (validForMs < 0 || validForMs > 0xFFFF
@@ -1707,6 +1903,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + ";command_flags=" + commandFlags
                 + ";enqueued_ns=" + enqueuedAtNs
                 + ";control_queue=" + txScheduler.controlQueueSize());
+        ensureTxOwnerRunning();
         refreshStatus();
         return true;
     }
@@ -2398,34 +2595,43 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         final boolean heartbeat;
         final MotionCommandRequest motionCommand;
         final int serviceTimingOperation;
+        final int benchControlOperation;
 
         private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
-                                   MotionCommandRequest motionCommand, int serviceTimingOperation) {
+                                   MotionCommandRequest motionCommand, int serviceTimingOperation,
+                                   int benchControlOperation) {
             this.imuBatch = imuBatch;
             this.heartbeat = heartbeat;
             this.motionCommand = motionCommand;
             this.serviceTimingOperation = serviceTimingOperation;
+            this.benchControlOperation = benchControlOperation;
         }
 
         static ScheduledTxMessage forImuBatch(ImuBatchWork work) {
             if (work == null) throw new IllegalArgumentException("work == null");
-            return new ScheduledTxMessage(work, false, null, 0);
+            return new ScheduledTxMessage(work, false, null, 0, 0);
         }
 
         static ScheduledTxMessage forHeartbeat() {
-            return new ScheduledTxMessage(null, true, null, 0);
+            return new ScheduledTxMessage(null, true, null, 0, 0);
         }
 
         static ScheduledTxMessage forMotionCommand(MotionCommandRequest request) {
             if (request == null) throw new IllegalArgumentException("request == null");
-            return new ScheduledTxMessage(null, false, request, 0);
+            return new ScheduledTxMessage(null, false, request, 0, 0);
+        }
+
+        static ScheduledTxMessage forBenchControl(int operation) {
+            if (operation != BenchControlV1.OP_ARM && operation != BenchControlV1.OP_DISARM)
+                throw new IllegalArgumentException("invalid bench control operation");
+            return new ScheduledTxMessage(null, false, null, 0, operation);
         }
 
         static ScheduledTxMessage forServiceTiming(int operation) {
             if (operation != ServiceTimingV1.OP_SNAPSHOT && operation != ServiceTimingV1.OP_RESET) {
                 throw new IllegalArgumentException("invalid service timing operation");
             }
-            return new ScheduledTxMessage(null, false, null, operation);
+            return new ScheduledTxMessage(null, false, null, operation, 0);
         }
     }
 

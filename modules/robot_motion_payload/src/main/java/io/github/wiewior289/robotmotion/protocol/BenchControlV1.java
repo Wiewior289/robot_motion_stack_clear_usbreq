@@ -57,15 +57,15 @@ public final class BenchControlV1 {
         if (command == null) throw new IllegalArgumentException("command == null");
         if (command.operation != OP_ARM && command.operation != OP_DISARM)
             throw new IllegalArgumentException("unsupported bench operation");
-        byte[] out = new byte[24];
-        header(out, TYPE_COMMAND, 12, command.messageId);
+        byte[] out = new byte[20];
+        header(out, TYPE_COMMAND, 8, command.messageId);
         put32(out, 12, command.requestId);
         out[16] = (byte) command.operation;
         return out;
     }
 
     public static Command decodeCommand(byte[] in) {
-        require(in, TYPE_COMMAND, 12);
+        require(in, TYPE_COMMAND, 8);
         if (in[17] != 0 || in[18] != 0 || in[19] != 0)
             throw new IllegalArgumentException("BENCH_CONTROL_COMMAND reserved bytes");
         int op = u8(in, 16);

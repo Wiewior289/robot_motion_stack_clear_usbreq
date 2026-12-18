@@ -43,9 +43,12 @@ static uint8_t event_priority(uint16_t event_type)
         (event_type == LCD_DIAG_EVENT_TRIGGER) ||
         (event_type == LCD_DIAG_EVENT_REARM))
         return 1U;
+    if ((event_type == LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED) ||
+        (event_type == LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED))
+        return 2U;
     if ((event_type == LCD_DIAG_EVENT_COMMAND_ACCEPTED) ||
         (event_type == LCD_DIAG_EVENT_COMMAND_REJECTED))
-        return 2U;
+        return 3U;
     if ((event_type == LCD_DIAG_EVENT_LINK_CONNECTED) ||
         (event_type == LCD_DIAG_EVENT_LINK_DISCONNECTED))
         return 3U;
@@ -141,6 +144,14 @@ static void render_event(const LcdDiagnosticEvent *event)
         case LCD_DIAG_EVENT_FAULT:
             set_line(0U, "!!! SYSTEM FAULT !!!");
             break;
+        case LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED:
+            set_line(0U, (event->source == 1U) ?
+                     "BENCH ARM: ACCEPTED" : "BENCH DISARM: ACCEPT");
+            break;
+        case LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED:
+            set_line(0U, (event->source == 1U) ?
+                     "BENCH ARM: REJECTED" : "BENCH DISARM: REJECT");
+            break;
         default:
             set_line(0U, "DIAGNOSTIC EVENT");
             break;
@@ -178,6 +189,21 @@ static void render_event(const LcdDiagnosticEvent *event)
         set_line(2U, text);
         (void)snprintf(text, sizeof(text), "EVENT:%lu",
                        (unsigned long)event->event_id);
+        set_line(3U, text);
+    }
+    else if ((event->event_type == LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED) ||
+             (event->event_type == LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED))
+    {
+        (void)snprintf(text, sizeof(text), "REQ:%lu ST:%u A:%u",
+                       (unsigned long)event->argument0,
+                       (unsigned)((event->argument1 >> 8) & 0x07U),
+                       (unsigned)((event->argument1 >> 11) & 0x01U));
+        set_line(1U, text);
+        (void)snprintf(text, sizeof(text), "REASON:0x%02lX",
+                       (unsigned long)(event->argument1 & 0xFFU));
+        set_line(2U, text);
+        (void)snprintf(text, sizeof(text), "FAULT:0x%08lX",
+                       (unsigned long)event->argument2);
         set_line(3U, text);
     }
     else

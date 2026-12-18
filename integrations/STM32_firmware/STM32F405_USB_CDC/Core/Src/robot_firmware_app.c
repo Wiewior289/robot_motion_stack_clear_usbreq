@@ -747,6 +747,14 @@ static uint8_t FirmwareBenchControl(
     RobotMotionController *controller = (RobotMotionController *)context;
     RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
     uint8_t accepted = 0U;
+    uint32_t request_id = 0U;
+    LcdDiagnosticEvent lcd_event;
+
+    if (motion_bench.request_payload_len >= 20U)
+        request_id = (uint32_t)motion_bench.request_payload[12U] |
+                     ((uint32_t)motion_bench.request_payload[13U] << 8) |
+                     ((uint32_t)motion_bench.request_payload[14U] << 16) |
+                     ((uint32_t)motion_bench.request_payload[15U] << 24);
 
     if ((controller == NULL) || (controller->initialized == 0U))
     {
@@ -758,6 +766,13 @@ static uint8_t FirmwareBenchControl(
             *out_armed = 0U;
         if (out_fault_flags != NULL)
             *out_fault_flags = 0x80000000UL;
+        (void)memset(&lcd_event, 0, sizeof(lcd_event));
+        lcd_event.event_type = LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED;
+        lcd_event.source = operation;
+        lcd_event.argument0 = request_id;
+        lcd_event.argument1 = (uint32_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+        lcd_event.argument2 = 0x80000000UL;
+        LCD_DiagnosticPublishEvent(&lcd_event);
         return 0U;
     }
 
@@ -784,6 +799,18 @@ static uint8_t FirmwareBenchControl(
         *out_armed = controller->armed;
     if (out_fault_flags != NULL)
         *out_fault_flags = RobotMotionController_GetFaultFlags(controller);
+
+    (void)memset(&lcd_event, 0, sizeof(lcd_event));
+    lcd_event.event_type = (accepted != 0U) ?
+        LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED :
+        LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED;
+    lcd_event.source = operation;
+    lcd_event.argument0 = request_id;
+    lcd_event.argument1 = (uint32_t)reason |
+        ((uint32_t)RobotMotionController_GetState(controller) << 8) |
+        ((uint32_t)(controller->armed != 0U) << 11);
+    lcd_event.argument2 = RobotMotionController_GetFaultFlags(controller);
+    LCD_DiagnosticPublishEvent(&lcd_event);
     return accepted;
 }
 

@@ -156,6 +156,11 @@ void RobotMotionController_Disarm(
         (void)begin_stop(controller, now_us, ROBOT_MOTION_STOP_DISARM,
                          ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
     }
+    else if (controller->state == ROBOT_MOTION_CONTROLLER_STOPPING)
+    {
+        /* Preserve the active local stop sequence; only change its terminal state. */
+        controller->state_after_stop = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
+    }
     else if (controller->state != ROBOT_MOTION_CONTROLLER_FAULT)
     {
         controller->state = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;

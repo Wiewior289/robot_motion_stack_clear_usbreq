@@ -202,6 +202,41 @@ static void test_stop_preempts_active_motion(void)
     assert(dispatcher.set_motion_slot.valid == 0U);
 }
 
+static void test_disarm_preserves_active_stop_sequence(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+
+    length = make_command(payload, 3U, 2U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x1234U, 2100U, payload, length);
+    RobotMotionController_Step(&controller, 2100U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(fake.stop_count == 1U);
+
+    /* A scheduler fault during STOPPING must not bypass stop qualification. */
+    RobotMotionController_Disarm(&controller, 2200U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+
+    fake.feedback.stopped = 1U;
+    RobotMotionController_Step(&controller, 2300U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(fake.stop_count == 1U);
+}
+
 static void test_stop_feedback_loss_times_out_to_fault(void)
 {
     RobotMotionController controller;
@@ -421,6 +456,7 @@ int main(void)
 {
     test_stop_is_processed_while_disarmed();
     test_stop_preempts_active_motion();
+    test_disarm_preserves_active_stop_sequence();
     test_stop_feedback_loss_times_out_to_fault();
     test_set_motion_and_command_lease();
     test_link_watchdog_enters_safe_standby();

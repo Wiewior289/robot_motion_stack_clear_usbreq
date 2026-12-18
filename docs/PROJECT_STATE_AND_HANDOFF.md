@@ -1650,7 +1650,9 @@ LED and LCD observation continue in the outer service loop between motion ticks.
 The scheduler is fixed-phase and does not replay missed ticks. A start-lateness or execution
 overrun latches the scheduler; the first observed overrun causes a local controller DISARM
 and immediate STOP-path step, followed by one adapter service attempt when the drive is
-active. No automatic scheduler recovery or motion re-arm occurs.
+active. DISARM preserves an already-running STOPPING sequence and changes only its terminal
+state to SAFE_STANDBY, so a scheduler fault cannot bypass stop qualification. No automatic
+scheduler recovery or motion re-arm occurs.
 
 The 1 ms / 250 µs values are an initial bench integration profile informed by the
 2026-12-17 physical timing snapshot (max service execution 121 µs, max entry interval

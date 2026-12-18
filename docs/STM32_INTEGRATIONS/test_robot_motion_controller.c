@@ -406,7 +406,12 @@ static void test_uncommissioned_profile_blocks_arm(void)
         size_t length = make_heartbeat(heartbeat, 1U, 1U);
         feed(&dispatcher, 0x1234U, 1000U, heartbeat, length);
     }
-    assert(RobotMotionController_Arm(&controller, 1000U) == 0U);
+    {
+        RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
+        assert(RobotMotionController_ArmWithReason(
+            &controller, 1000U, &reason) == 0U);
+        assert(reason == ROBOT_MOTION_ARM_REASON_BAD_CONFIGURATION);
+    }
     assert(dispatcher.motion_controller_ready == 0U);
 }
 
@@ -427,7 +432,12 @@ static void test_zeroed_profile_initializes_but_cannot_arm(void)
     RobotControlDispatcher_Init(&dispatcher);
     assert(RobotMotionController_Init(
         &controller, &dispatcher, &fake_ops, &fake, &config) == 1U);
-    assert(RobotMotionController_Arm(&controller, 1000U) == 0U);
+    {
+        RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
+        assert(RobotMotionController_ArmWithReason(
+            &controller, 1000U, &reason) == 0U);
+        assert(reason == ROBOT_MOTION_ARM_REASON_BAD_CONFIGURATION);
+    }
     assert(dispatcher.motion_controller_ready == 0U);
     assert(dispatcher.motion_state == ROBOT_CONTROL_STATE_SAFE_STANDBY);
 }

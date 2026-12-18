@@ -507,8 +507,8 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         uint32_t fault_flags = 0x80000000UL;
         uint8_t *out = bench->response_payload;
 
-        if ((bench->request_payload_len != 24U) ||
-            (bench_get_u16(bench->request_payload + 4U) != 12U) ||
+        if ((bench->request_payload_len != 20U) ||
+            (bench_get_u16(bench->request_payload + 4U) != 8U) ||
             (bench->request_payload[17U] != 0U) ||
             (bench->request_payload[18U] != 0U) ||
             (bench->request_payload[19U] != 0U))

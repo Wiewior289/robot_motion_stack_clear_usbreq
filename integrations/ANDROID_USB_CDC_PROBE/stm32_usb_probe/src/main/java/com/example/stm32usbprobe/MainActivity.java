@@ -1176,8 +1176,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + ";queue_drops=" + txQueueDrops.get()
                 + ";scheduler_drops=" + schedulerBatchDrops.get()
                 + ";timeouts=" + timeouts.get());
-        appendAutomaticSuiteSummary(profile, durationNs);
         afterCaptureStopped = () -> {
+            appendAutomaticSuiteSummary(profile, durationNs);
             if (!autoRunActive) return;
             autoRunIndex++;
             uiHandler.postDelayed(this::runNextAutomaticProfile, 500L);

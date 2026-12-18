@@ -1,4 +1,4 @@
-# TRACTION BRING-UP AND OPERATOR CONSOLE CONTRACT — 2026-12-18
+# VACUUM ROBOT TEST PLATFORM — TRACTION BRING-UP AND OPERATOR CONSOLE CONTRACT — 2026-12-18
 
 Status: **DECISION BASELINE / IMPLEMENTATION CONTRACT FOR THE FIRST MECHANICAL MOTION MILESTONE**.
 
@@ -14,7 +14,7 @@ New working branch:
 
 This is the governing principle of this stage. Physical motion is required to expose discrepancies that cannot be established by source inspection or simulation alone: thermal drift, motor/driver voltage drop, encoder pulse quality, mechanical asymmetry, queue latency, USB scheduling effects, buffer ownership errors and real stop behavior.
 
-The immediate objective is to close the existing vertical execution chain and rotate both traction motors on the supported test platform. This is not production commissioning of the future mower and is not a request to implement the complete autonomous robot.
+The target covered by this contract is specifically the existing **differential-drive vacuum-robot test platform** described in `ROBOT_TEST_PLATFORM_HARDWARE.md`: STM32F405, two RS365S gearmotors, L298N, single-channel optical wheel encoders, Android USB Host console and LCD2004. It is not the future mower drivetrain, not a T-34/autonomous combat-machine concept, and not a production machine. The immediate objective is to close this platform's existing execution chain and rotate both traction motors on the bench. Do not import mower-specific hardware, safety architecture, interlocks or commissioning gates into this test-platform contract.
 
 ## 1. Scope
 
@@ -38,8 +38,8 @@ The immediate objective is to close the existing vertical execution chain and ro
 - YOLO11 and vision integration.
 - Brush, vacuum and other peripheral actuation.
 - INA226-based traction current feedback. Current hardware allocation does not provide traction motor current measurement.
-- Event/action autonomy engine and mower blade logic.
-- Production mower commissioning, certification and final safety qualification.
+- Mower drivetrain, blade logic, mower-specific interlocks and production-machine requirements.
+- Production certification or final safety qualification. This contract covers supervised development testing of the vacuum-robot platform only.
 - New APKs, new USB connections, second TX writer, replacement protocol or a new diagnostic subsystem.
 - Making the control scheduler integration a prerequisite unless inspection or measurement identifies a concrete runtime timing defect.
 
@@ -122,7 +122,7 @@ The documented prototype topology is:
 - PC1 is a relay-permit command, not contact-position feedback.
 - There is no auxiliary-contact or welded-contact feedback in the current design.
 
-The user reports the available module marking as 30 VDC / 10 A. This printed rating alone does not establish suitability for the actual motor/battery inrush, stall or inductive interruption. Record it as a prototype component and verify the assembled circuit and load behavior; do not claim a commissioned safety contact from the marking alone.
+The installed relay module is the available prototype part marked 30 VDC / 10 A. Its actual role in this platform is to disconnect the nominal 14.4 V battery pack from the MAINBOARD/actuator power section. USB-powered STM32 logic remains alive for command/status observation after the battery feed is removed. Treat the relay as the test platform's existing power-isolation element, not as a certified mower safety contactor. Its contact behavior under the actual motor load still needs to be observed; the printed rating is not a substitute for that measurement.
 
 The physical NC E-STOP loop must be independent of STM32 firmware. Software STOP and physical E-STOP are distinct paths.
 
@@ -157,7 +157,7 @@ The operator must be able to request ARM from the Android manual console, becaus
 
 PC13 remains available as a local input/alternative where practical; it must not be the only way to arm the first bench platform.
 
-**Protocol conflict requiring an explicit decision:** ROBOT CONTROL LINK V1 currently states that V1 has no Android ARM message and that ARM is local-only. This contract does not silently override that frozen rule. Before implementing Android ARM, inspect whether an existing command/configuration path is explicitly authorized for ARM. If none exists, choose and document an additive versioned control-link extension or a separately versioned bench-only control interface. Do not encode ARM into DRIVE_PRESET, SET_MOTION, HEARTBEAT or reserved V1 bytes.
+**Explicit test-platform decision:** ARM is intentionally required as a control in the existing Android USB Probe manual console so the operator can arm/disarm the vacuum-robot test platform through scrcpy. This is a deliberate bench-test feature, not an accidental violation of the V1 contract and not a declaration that the future mower will use remote ARM. ROBOT CONTROL LINK V1 remains frozen and unchanged: it has no Android ARM message and its ARM rule remains local-only. Implement the test-console ARM request through a separately versioned, explicitly bench-scoped control extension/interface. Do not encode ARM into DRIVE_PRESET, SET_MOTION, HEARTBEAT or reserved V1 bytes. STM32 remains authoritative and may reject ARM based on its actual test-platform readiness/fault state.
 
 STM32 remains authoritative: the Android ARM control is only a request. STM32 performs local readiness/interlock/fault checks and returns the actual ARM_STATE and reason for rejection.
 
@@ -186,7 +186,7 @@ STOPPED (still armed only if policy explicitly allows)
 Any state -- E-STOP / fault / watchdog / interlock loss --> FAULT or DISARMED
 ```
 
-This outline is not yet a complete normative transition table. In particular, whether ordinary STOP preserves ARMED or forces DISARMED must be decided. E-STOP, MCU reset and latched faults must not automatically re-arm when the physical loop is restored or USB reconnects.
+This outline is not yet a complete normative transition table. Ordinary STOP behavior (remain ARMED/READY or force DISARMED) and the precise rearm conditions remain open decisions. For this bench platform, do not add mower-level safety states or unrelated interlocks. Still, MCU reset, latched controller fault and physical E-STOP activation must not cause automatic motion or automatic re-arming when power/USB returns.
 
 ### STOP behavior
 
@@ -204,13 +204,13 @@ STOP response and physical stop are separate evidence. A valid STOP response ind
 
 ### E-STOP behavior
 
-The physical NC loop must de-energize the relay without USB, Android, STM32 scheduling or application cooperation. On return of the physical loop, the relay must not automatically re-energize until an explicit, valid local/remote rearm policy has completed. PC1 HIGH is a request, never proof that the relay contact is closed.
+The physical NC loop must de-energize the relay without USB, Android, STM32 scheduling or application cooperation. In this vacuum-robot test platform, this removes the 14.4 V battery feed from the MAINBOARD/actuator power section; STM32 logic and USB remain powered so the operator can observe the state. Restoring the NC loop must not itself issue ARM or restart motion. PC1 HIGH is a relay-permit request, never proof of contact closure.
 
-The exact relay contact/current suitability and assembled wiring remain physical verification items. Do not mark the E-STOP path commissioned from schematic or code alone.
+This is the prototype platform's physical E-STOP/power-isolation path, not a certified mower safety chain. Confirm the assembled wiring and observe relay operation under the actual test load before relying on it. No contact feedback or welded-contact detection is currently documented.
 
 ## 7. Manual Android console
 
-Add the manual-control surface to the existing Android USB Probe application. Do not create a second APK or USB transport. Keep the existing LINK/TESTS diagnostics and IMU acquisition functional.
+Add the manual-control surface to the existing Android USB Probe application. Do not create a second APK or USB transport. Keep the existing LINK/TESTS diagnostics and IMU acquisition functional. The ARM/DISARM controls are intentionally part of this test application so the operator can conduct the supervised bench test through scrcpy.
 
 ### Motion panel
 
@@ -291,7 +291,7 @@ Use the existing implementations and close the missing runtime chain:
 - connect encoder captures to the active estimator;
 - connect dispatcher readiness to actual adapter/controller readiness, not a constant or fake flag;
 - initialize non-zero, explicitly bounded bench controller parameters;
-- implement ARM request handling and state reporting, with the V1 protocol conflict above resolved first;
+- implement the explicitly bench-scoped Android ARM/DISARM request and state reporting through an additive versioned interface; preserve frozen ROBOT CONTROL LINK V1;
 - route STOP through the actual controller and make it effective even while ordinary motion command handling is disabled;
 - ensure STOP clears/preempts pending movement and does not restore stale targets;
 - execute local lease/watchdog expiry without Android cooperation;
@@ -304,7 +304,7 @@ Do not force a new fixed control frequency by guess. The existing cooperative se
 
 ## 11. First mechanical bring-up sequence
 
-The first target is a supported test platform with both wheels lifted clear of the surface, a current-limited bench supply or equivalent bounded source, low initial command limits and an independently accessible physical power cutoff.
+The first target is the vacuum-robot test chassis defined in `ROBOT_TEST_PLATFORM_HARDWARE.md`, with both drive wheels lifted clear of the surface, bounded/current-limited power, low initial command limits and the existing physical NC relay/E-STOP path independently accessible. The intended rigor is appropriate to a supervised electronics/mechatronics bench prototype, not a production mower. Do not add unrelated mower requirements as prerequisites.
 
 1. Verify logic and relay default-off behavior with traction supply isolated.
 2. Verify PWM/direction outputs at zero duty before energizing motors.
@@ -331,18 +331,18 @@ The first milestone is complete when:
 - PI adjusts PWM from measured speed feedback.
 - STOP reaches the live runtime and stops traction; no stale command resumes.
 - command-lease expiry and link loss invoke local stop behavior.
-- physical E-STOP independently isolates MAINBOARD power while STM32/USB logic remains available as designed.
+- physical E-STOP independently removes the 14.4 V battery feed from the MAINBOARD/actuator power section while STM32/USB logic remains available as designed.
 - Android IMU processing remains active and the USB link remains responsive during motion.
 - LCD rotates through useful motion/encoder/PWM/distance/status pages without blocking the control path.
 - operator can edit and persist configuration to TXT, and UI distinguishes saved configuration from values actually applied by STM32.
 
-Physical motor rotation is demonstrated on the test stand. No claim is made about outdoor travel, localization, mower blade operation, YOLO, collision autonomy or production safety certification.
+Physical motor rotation is demonstrated on the vacuum-robot test stand. No claim is made about outdoor travel, localization, mower operation, blade control, YOLO, collision autonomy or production safety certification.
 
 ## 13. Open decisions to resolve before the corresponding implementation
 
 Do not silently guess these values or semantics:
 
-1. **Remote ARM protocol:** V1 is currently local ARM only. Decide on an additive versioned command/interface for Android ARM, or retain local-only ARM. User preference for Android ARM through scrcpy is recorded.
+1. **Bench ARM wire contract:** Android ARM/DISARM is an accepted requirement for the vacuum-robot test console. Define the additive, bench-scoped versioned command/interface and its status response. Keep ROBOT CONTROL LINK V1 byte-for-byte unchanged. This decision does not apply to the future mower.
 2. **STOP arming semantics:** Does ordinary software STOP leave the controller ARMED/READY for the next deliberate MOVE, or does it force DISARMED and require REARM?
 3. **Manual button release:** Is release of a directional button an immediate STOP, a zero-velocity MOVE, or does the current command continue only until its short lease expires? The UI must not leave this ambiguous.
 4. **MOVE hold/refresh:** For continuous manual control, determine whether the console periodically refreshes the bounded lease while a direction remains pressed, using the existing TX owner and without queue buildup.
@@ -352,7 +352,7 @@ Do not silently guess these values or semantics:
 8. **LCD page interval:** Choose a human-readable auto-rotation interval that does not block the firmware service; implement with non-blocking time checks.
 9. **Calibration ownership:** Confirm whether TXT configuration remains Android-side and is applied through an existing configuration mechanism, or whether a specific STM32 persistence mechanism is required later.
 
-These decisions are scoped. Unresolved future mower/peripheral requirements must not block the first traction bring-up.
+These decisions are scoped to the vacuum-robot test platform. Future mower/peripheral requirements must not block its first traction bring-up and must not be pulled into this contract.
 
 ## 14. Repository workflow and contract precedence
 
@@ -376,3 +376,4 @@ Normative precedence:
 ## 15. Change log
 
 - 2026-12-18: Initial bring-up contract created on `work/traction-bringup-contract-2026-12-18`, copied from `work/android-bench-tabs-recorder-2026-12-18`. Records the immediate traction objective, Android console ARM request requirement, LCD automatic page rotation, bounded MOVE validity, STOP/E-STOP separation, IMU retention and configuration TXT persistence.
+- 2026-12-18: Scope correction. Contract explicitly targets the vacuum-robot test platform only, not the future mower. Android ARM/DISARM is an intentional bench-console feature via a separately versioned bench interface; frozen ROBOT CONTROL LINK V1 is not modified. E-STOP wording now describes the actual 14.4 V MAINBOARD isolation and always-powered USB/STM32 logic.

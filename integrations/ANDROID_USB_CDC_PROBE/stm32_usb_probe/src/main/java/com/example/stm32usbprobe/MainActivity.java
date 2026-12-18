@@ -220,6 +220,12 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private final Object sampleTraceLock = new Object();
     private final LinkedHashMap<Long, SampleTrace> sampleTraceByKey = new LinkedHashMap<>();
     private volatile long lastCzarResponseRxNs;
+    private volatile long lastHeartbeatResponseNs;
+    private volatile long lastMotionStatusNs;
+    private volatile long moveLeaseExpiresNs;
+    private volatile int lastMotionState = -1;
+    private volatile int lastMotionCommandResult = -1;
+    private final AtomicLong stopResponsesValidated = new AtomicLong();
     private long lastLoggedRxQueueDequeueNs;
     private final ExecutorService logExecutor = Executors.newSingleThreadExecutor();
     private volatile boolean lastAckValid;
@@ -1960,6 +1966,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         if (outcome.txCompleted) heartbeatTxCompleted.incrementAndGet();
         if (outcome.ok && outcome.motionStatus != null) {
             heartbeatResponsesValidated.incrementAndGet();
+            lastHeartbeatResponseNs = SystemClock.elapsedRealtimeNanos();
+            lastMotionStatusNs = lastHeartbeatResponseNs;
+            lastMotionState = outcome.motionStatus.motionState;
+            lastMotionCommandResult = outcome.motionStatus.commandResult;
         }
         SessionLogger current = logger;
         if (current != null) current.logTransaction(messageId, czarSequence, outcome);
@@ -2006,6 +2016,16 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         if (outcome.txCompleted) motionCommandTxCompleted.incrementAndGet();
         if (outcome.ok && outcome.motionStatus != null) {
             motionCommandResponsesValidated.incrementAndGet();
+            lastMotionStatusNs = SystemClock.elapsedRealtimeNanos();
+            lastMotionState = outcome.motionStatus.motionState;
+            lastMotionCommandResult = outcome.motionStatus.commandResult;
+            if (request.commandCode == RobotControlLinkV1.COMMAND_STOP) {
+                stopResponsesValidated.incrementAndGet();
+                moveLeaseExpiresNs = 0L;
+            } else if (outcome.motionStatus.commandResult == RobotControlLinkV1.COMMAND_RESULT_ACCEPTED) {
+                moveLeaseExpiresNs = lastMotionStatusNs
+                        + TimeUnit.MILLISECONDS.toNanos(request.validForMs);
+            }
             if (outcome.motionStatus.commandResult != RobotControlLinkV1.COMMAND_RESULT_ACCEPTED) {
                 motionCommandRejected.incrementAndGet();
             }
@@ -2523,6 +2543,18 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + " | Results: " + motionResultsReceived.get()
                 + " | Timeouts: " + timeouts.get()
                 + " | Unmatched RX: " + unmatchedResponses.get()
+                + "\nLast valid frame age: " + (lastCzarResponseRxNs == 0L ? "n/a"
+                        : TimeUnit.NANOSECONDS.toMillis(Math.max(0L,
+                        SystemClock.elapsedRealtimeNanos() - lastCzarResponseRxNs)) + " ms")
+                + " | heartbeat age: " + (lastHeartbeatResponseNs == 0L ? "n/a"
+                        : TimeUnit.NANOSECONDS.toMillis(Math.max(0L,
+                        SystemClock.elapsedRealtimeNanos() - lastHeartbeatResponseNs)) + " ms")
+                + "\nMOVE lease remaining: " + (moveLeaseExpiresNs == 0L ? "n/a"
+                        : TimeUnit.NANOSECONDS.toMillis(Math.max(0L,
+                        moveLeaseExpiresNs - SystemClock.elapsedRealtimeNanos())) + " ms")
+                + " | STM32 watchdog: NOT COMMISSIONED"
+                + "\nMotion state/result: " + lastMotionState + "/" + lastMotionCommandResult
+                + " | STOP responses: " + stopResponsesValidated.get()
                 + "\nRTT / STM32: see session CSV"
                 + "\nLast error: " + lastError;
         // Coalesce high-rate status requests. Only the newest snapshot is rendered,

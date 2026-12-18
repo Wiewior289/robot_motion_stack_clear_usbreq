@@ -140,6 +140,68 @@ static void setup(RobotMotionController *controller,
            ROBOT_MOTION_CONTROLLER_READY);
 }
 
+static void test_stop_is_processed_while_disarmed(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    RobotMotionControllerConfig config = {
+        0U, 0U, 0U, 0, 0, 0, 0, 0
+    };
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    memset(&fake, 0, sizeof(fake));
+    /* No valid feedback and no commissioned motion profile. */
+    fake.feedback.feedback_valid = 0U;
+    RobotControlDispatcher_Init(&dispatcher);
+    assert(RobotMotionController_Init(
+        &controller, &dispatcher, &fake_ops, &fake, &config) == 1U);
+
+    length = make_command(payload, 1U, 1U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x55U, 100U, payload, length);
+
+    assert(dispatcher.motion_controller_ready == 0U);
+    assert(dispatcher.stop_slot.valid == 1U);
+    RobotMotionController_Step(&controller, 100U);
+
+    /* P0 invokes the platform stop callback before feedback is consulted. */
+    assert(fake.stop_count == 1U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(dispatcher.stop_slot.valid == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
+}
+
+static void test_stop_preempts_active_motion(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.apply_count == 1U);
+
+    length = make_command(payload, 3U, 2U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x1234U, 2100U, payload, length);
+    RobotMotionController_Step(&controller, 2100U);
+
+    assert(fake.stop_count == 1U);
+    assert(fake.apply_count == 1U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(dispatcher.set_motion_slot.valid == 0U);
+}
+
 static void test_set_motion_and_command_lease(void)
 {
     RobotMotionController controller;
@@ -325,6 +387,8 @@ static void test_platform_failure_latches_fault(void)
 
 int main(void)
 {
+    test_stop_is_processed_while_disarmed();
+    test_stop_preempts_active_motion();
     test_set_motion_and_command_lease();
     test_link_watchdog_enters_safe_standby();
     test_fault_latches_and_blocks_rearm();

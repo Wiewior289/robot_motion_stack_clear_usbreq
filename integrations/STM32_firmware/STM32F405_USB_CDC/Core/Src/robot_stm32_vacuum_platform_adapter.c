@@ -667,8 +667,16 @@ RobotStm32VacuumPlatformAdapter_RequestStop(void *context)
     RobotStm32VacuumPlatformAdapter *adapter =
         (RobotStm32VacuumPlatformAdapter *)context;
 
-    if ((adapter == NULL) || (adapter->initialized == 0U))
+    if (adapter == NULL)
         return ROBOT_MOTION_PLATFORM_ERROR;
+
+    /*
+     * Before adapter commissioning no drive can have been attached or started.
+     * Treat STOP as a successful no-output safe-state request; do not make P0
+     * depend on an adapter that is deliberately still fail-closed.
+     */
+    if (adapter->initialized == 0U)
+        return ROBOT_MOTION_PLATFORM_OK;
 
     adapter->control.requested_linear_velocity_mm_s = 0;
     adapter->control.requested_angular_velocity_mrad_s = 0;

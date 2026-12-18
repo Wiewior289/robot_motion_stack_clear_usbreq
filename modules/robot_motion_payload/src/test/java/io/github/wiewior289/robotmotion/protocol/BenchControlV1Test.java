@@ -8,12 +8,12 @@ public class BenchControlV1Test {
         byte[] wire = BenchControlV1.encodeCommand(
                 new BenchControlV1.Command(0x11223344, 0x55667788,
                         BenchControlV1.OP_ARM));
-        assertEquals(24, wire.length);
+        assertEquals(20, wire.length);
         assertEquals(0x19, wire[1] & 0xFF);
-        assertEquals(12, wire[4] & 0xFF);
+        assertEquals(8, wire[4] & 0xFF);
         assertEquals(0x88, wire[12] & 0xFF);
         assertArrayEquals(new byte[] {
-                0x01,0x19,0,0,0x0C,0,0,0,0x44,0x33,0x22,0x11,
+                0x01,0x19,0,0,0x08,0,0,0,0x44,0x33,0x22,0x11,
                 (byte)0x88,0x77,0x66,0x55,0x01,0,0,0
         }, wire);
         BenchControlV1.Command decoded = BenchControlV1.decodeCommand(wire);

@@ -2457,7 +2457,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private void stopCapture() {
         syntheticGeneratorRunning.set(false);
         if (!captureRunning.getAndSet(false)) return;
-        cancelHeartbeatProducer();
+        captureInitPending = false;
+        if (!manualControlSessionActive) cancelHeartbeatProducer();
         reader.stop();
         txExecutor.execute(() -> {
             try {

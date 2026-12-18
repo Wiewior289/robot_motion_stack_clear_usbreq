@@ -17,7 +17,7 @@ reserved bytes must be zero.
 
 ## BENCH_CONTROL_COMMAND (0x19)
 
-Body length: 12 bytes; total application message: 24 bytes.
+Body length: 8 bytes; total application message: 20 bytes.
 
 | Body offset | Size | Type | Field |
 |---:|---:|---|---|
@@ -89,7 +89,7 @@ All bytes below are application payload bytes, including the 12-byte common head
 ARM request: MESSAGE_ID `0x11223344`, REQUEST_ID `0x55667788`.
 
 ```text
-01 19 00 00 0C 00 00 00 44 33 22 11
+01 19 00 00 08 00 00 00 44 33 22 11
 88 77 66 55 01 00 00 00
 ```
 

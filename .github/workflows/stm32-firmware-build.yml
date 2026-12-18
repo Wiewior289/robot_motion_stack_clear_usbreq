@@ -7,6 +7,7 @@ on:
       - feature/lcd2004-observer-v1
       - feature/modular-motion-controller-v1
       - work/repository-contract-audit-2026-12-15
+      - work/traction-bringup-contract-2026-12-18
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"

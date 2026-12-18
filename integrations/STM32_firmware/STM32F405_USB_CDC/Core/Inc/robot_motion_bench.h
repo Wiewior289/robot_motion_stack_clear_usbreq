@@ -34,6 +34,12 @@ typedef uint32_t (*RobotMotionBenchClockFn)(void *context);
 typedef uint8_t (*RobotMotionBenchLedFn)(void *context, uint8_t action);
 typedef RobotMotionDetectorV2TraceFn RobotMotionBenchTraceFn;
 
+/* Firmware-owned control endpoint; keeps the bench router HAL/controller agnostic. */
+typedef uint8_t (*RobotMotionBenchControlFn)(
+    void *context, uint8_t operation, uint32_t now_us,
+    uint8_t *out_state, uint8_t *out_reason,
+    uint8_t *out_armed, uint32_t *out_fault_flags);
+
 typedef struct
 {
     CzarRequest request;
@@ -54,6 +60,8 @@ typedef struct
     RobotControlDispatcher control_dispatcher;
     RobotPeripheralController peripheral_controller;
     RobotServiceTimingProbe *service_timing_probe;
+    RobotMotionBenchControlFn control_fn;
+    void *control_context;
     uint8_t service_timing_reset_pending;
     uint16_t response_payload_len;
 
@@ -78,6 +86,9 @@ typedef struct
 void RobotMotionBench_Init(RobotMotionBench *bench);
 void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
                                             RobotServiceTimingProbe *probe);
+void RobotMotionBench_SetControlHandler(RobotMotionBench *bench,
+                                        RobotMotionBenchControlFn control_fn,
+                                        void *control_context);
 uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench);
 uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
                                 const CzarRequest *request,

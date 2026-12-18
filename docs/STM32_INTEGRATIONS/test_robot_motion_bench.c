@@ -287,7 +287,8 @@ static void test_control_plane_dispatch_without_motion_executor(void)
     assert(status.motion_state == ROBOT_CONTROL_STATE_SAFE_STANDBY);
     RobotMotionBench_Complete(&bench);
 
-    /* STOP is also not reported as accepted until a real stop path exists. */
+    /* P0 STOP is accepted by the dispatcher even while motion readiness is false.
+     * Physical stopping remains unconfirmed because this bench has no active executor. */
     command.message_id++;
     command.command_id++;
     command.command_code = ROBOT_CONTROL_COMMAND_STOP;
@@ -304,7 +305,7 @@ static void test_control_plane_dispatch_without_motion_executor(void)
     assert(RobotControlLinkV1_DecodeMotionStatus(
         response_payload, response_len, &status) == ROBOT_MOTION_STATUS_OK);
     assert(status.command_id == command.command_id);
-    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_REJECTED_BAD_STATE);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
     assert(status.motion_state == ROBOT_CONTROL_STATE_SAFE_STANDBY);
     RobotMotionBench_Complete(&bench);
 }

@@ -83,7 +83,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private static final int CZAR_RESPONSE_TIMEOUT_MS = 2500;
     private static final int RESPONSE_ACK_TX_TIMEOUT_MS = 250;
     // Provisional bench cadence. This is not an STM32 watchdog timeout.
-    private static final long HEARTBEAT_PERIOD_MS = 500L;
+    private static final long DEFAULT_HEARTBEAT_PERIOD_MS = 500L;
     // ANDROID_STATE has no assigned enum in the current protocol contract.
     private static final int ANDROID_STATE_UNSPECIFIED = 0x00;
 
@@ -215,6 +215,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             Executors.newSingleThreadScheduledExecutor();
     private volatile ScheduledFuture<?> heartbeatTask;
     private int heartbeatCounter;
+    private volatile long heartbeatPeriodMs = DEFAULT_HEARTBEAT_PERIOD_MS;
     private final AtomicBoolean batchCollectorRunning = new AtomicBoolean(false);
     private final Object sampleTraceLock = new Object();
     private final LinkedHashMap<Long, SampleTrace> sampleTraceByKey = new LinkedHashMap<>();
@@ -584,6 +585,26 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         });
         root.addView(lease);
 
+        TextView heartbeatLabel = new TextView(this);
+        heartbeatLabel.setText("HEARTBEAT interval: 500 ms (Android producer cadence)");
+        root.addView(heartbeatLabel);
+        SeekBar heartbeat = new SeekBar(this);
+        heartbeat.setMax(1900);
+        heartbeat.setProgress(400);
+        heartbeat.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                heartbeatPeriodMs = 100L + value;
+                heartbeatLabel.setText("HEARTBEAT interval: " + heartbeatPeriodMs
+                        + " ms (Android producer cadence)");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (captureRunning.get() || manualControlSessionActive)
+                    startHeartbeatProducer();
+            }
+        });
+        root.addView(heartbeat);
+
         LinearLayout directions = new LinearLayout(this);
         Button forward = directionButton("FORWARD", manualVelocityMmS, 0);
         Button reverse = directionButton("REVERSE", -manualVelocityMmS, 0);
@@ -604,6 +625,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         note.setText("Hold a direction to request motion; release sends P0 STOP. "
                 + "STM32 acceptance is authoritative. USB TX is not proof of physical movement.");
         root.addView(note);
+        TextView safetyNote = new TextView(this);
+        safetyNote.setText("STM32 link-watchdog timeout is firmware configuration, not this Android slider. It is not commissioned in the current zeroed controller profile.");
+        root.addView(safetyNote);
     }
 
     private Button directionButton(String label, int linear, int angular) {
@@ -1834,8 +1858,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         + ";control_queue=" + txScheduler.controlQueueSize());
             }
             ensureTxOwnerRunning();
-        }, 0L, HEARTBEAT_PERIOD_MS, TimeUnit.MILLISECONDS);
-        trace("HEARTBEAT_PRODUCER_START", "period_ms=" + HEARTBEAT_PERIOD_MS
+        }, 0L, heartbeatPeriodMs, TimeUnit.MILLISECONDS);
+        trace("HEARTBEAT_PRODUCER_START", "period_ms=" + heartbeatPeriodMs
                 + ";android_state=" + ANDROID_STATE_UNSPECIFIED);
     }
 

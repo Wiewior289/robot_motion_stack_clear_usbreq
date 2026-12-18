@@ -1636,3 +1636,27 @@ Regression tests were added for STOP while disarmed/not ready, STOP preemption o
 active motion, and stop-feedback loss. The workflow was updated to include this branch.
 The exact workflow result and target evidence remain pending; do not mark this change
 HOST_TESTED or VERIFIED_ON_TARGET until those results are available.
+
+
+## 2026-12-18 fixed-phase motion scheduler integration
+
+`RobotControlScheduler` is now part of the firmware runtime. `RobotFirmwareApp_Service()`
+polls it on every cooperative service entry. The initial bench profile is 1,000 µs period
+and 250 µs maximum start lateness. On each due tick, the firmware steps the Motion Controller
+and, only when the vacuum adapter is initialized and its drive is started, advances the
+adapter's two-wheel traction service. USB/CZAR parsing, response pumping, peripheral service,
+LED and LCD observation continue in the outer service loop between motion ticks.
+
+The scheduler is fixed-phase and does not replay missed ticks. A start-lateness or execution
+overrun latches the scheduler; the first observed overrun causes a local controller DISARM
+and immediate STOP-path step, followed by one adapter service attempt when the drive is
+active. No automatic scheduler recovery or motion re-arm occurs.
+
+The 1 ms / 250 µs values are an initial bench integration profile informed by the
+2026-12-17 physical timing snapshot (max service execution 121 µs, max entry interval
+123 µs). That snapshot did not include concurrent Android IMU/USB stress. These values
+are therefore not yet qualified for loaded operation and must be re-evaluated with the
+existing Android USB/IMU suite and SERVICE_TIMING readout before energizing traction.
+The adapter remains uninitialized, controller configuration remains zero, dispatcher
+readiness remains false, and L298N/PWM remain unattached/unstarted. This integration
+does not claim physical motor motion or target verification.

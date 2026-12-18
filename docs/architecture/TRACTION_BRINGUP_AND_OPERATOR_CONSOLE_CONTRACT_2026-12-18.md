@@ -395,3 +395,24 @@ local stop/output sequencing path.
 Host regression tests cover STOP while disarmed, STOP preemption of active motion,
 and stop-feedback loss. CI and physical target verification remain separate evidence
 gates.
+
+
+## 11. Fixed-phase control scheduler integration decision
+
+The existing `RobotControlScheduler` is to be used in the firmware runtime, not left as an
+unused primitive. It is distinct from Android's `RobotControlPriorityScheduler`: the Android
+scheduler arbitrates queued USB messages (P0/P1/P2), while the STM32 scheduler paces the local
+motion-control cycle. Both are retained and tested at their respective boundaries.
+
+The first firmware integration uses a 1,000 µs fixed-phase motion tick and 250 µs maximum
+start lateness. The due tick runs `RobotMotionController_Step()` and then the initialized,
+started two-wheel traction adapter service. The outer cooperative service continues USB RX/TX,
+IMU processing, peripheral supervision, LED and LCD work between motion ticks. No catch-up
+burst is permitted. A latched scheduler overrun triggers local DISARM/STOP and does not
+automatically recover or re-arm.
+
+These values are an initial bench profile, not a claim of loaded timing qualification. The
+existing 2026-12-17 timing capture is only a baseline; the profile must be exercised with
+simultaneous Android IMU batches, heartbeat, control traffic and service-timing diagnostics
+before physical traction is enabled. The adapter and L298N remain fail-closed until separately
+commissioned.

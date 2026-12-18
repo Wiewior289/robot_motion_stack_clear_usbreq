@@ -11,6 +11,7 @@
 #include "robot_stm32_vacuum_platform_adapter.h"
 #include "robot_wheel_encoder.h"
 #include "robot_service_timing_probe.h"
+#include "robot_control_scheduler.h"
 #include "robot_estop_relay.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
@@ -107,6 +108,13 @@ static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 static RobotMotionBench motion_bench;
 static RobotWheelEncoder wheel_encoder;
 static RobotServiceTimingProbe service_timing_probe;
+static RobotControlScheduler motion_control_scheduler;
+static uint8_t motion_scheduler_fault_handled;
+
+/* Initial bench tick profile, based on the 2026-12-17 service timing capture.
+ * Re-evaluate under concurrent Android IMU/USB load before physical motion. */
+#define MOTION_CONTROL_TICK_PERIOD_US       1000UL
+#define MOTION_CONTROL_MAX_LATENESS_US       250UL
 
 /*
  * Runtime binding only. The platform adapter is deliberately NOT initialized:
@@ -752,6 +760,15 @@ void RobotFirmwareApp_Init(void)
   RobotServiceTimingProbe_Init(&service_timing_probe);
   RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
 
+  if (RobotControlScheduler_Init(&motion_control_scheduler,
+                                 TIM2->CNT,
+                                 MOTION_CONTROL_TICK_PERIOD_US,
+                                 MOTION_CONTROL_MAX_LATENESS_US) == 0U)
+  {
+    Error_Handler();
+  }
+  motion_scheduler_fault_handled = 0U;
+
   /* TIM5 CH1/CH2 are single-channel wheel pulse inputs; direction is inferred. */
   if (RobotWheelEncoder_Init(&wheel_encoder, &htim5) == 0U)
   {
@@ -794,12 +811,47 @@ void RobotFirmwareApp_Service(void)
     (void)RobotServiceTimingProbe_Begin(&service_timing_probe, TIM2->CNT);
 
     /*
-     * Service the portable motion state machine from the firmware application.
-     * This is a cooperative call at the existing main-loop cadence, not yet a
-     * commissioned fixed-rate motion tick. The adapter is uninitialized and
-     * controller config is zero, so feedback/ARM remain fail-closed.
+     * Fixed-phase motion tick. The main loop continues servicing USB/IMU/LCD
+     * between ticks; only the motion state machine and traction cycle are paced.
+     * A scheduler overrun is fail-closed: disarm and execute the local stop path
+     * immediately, then keep the scheduler fault latched (no catch-up bursts).
      */
-    RobotMotionController_Step(&motion_controller, TIM2->CNT);
+    {
+      uint32_t control_now_us = TIM2->CNT;
+      RobotControlSchedulerResult tick =
+          RobotControlScheduler_Poll(&motion_control_scheduler,
+                                     control_now_us);
+
+      if (tick == ROBOT_CONTROL_SCHEDULER_DUE)
+      {
+        RobotMotionController_Step(&motion_controller, control_now_us);
+
+        if ((motion_platform_adapter.initialized != 0U) &&
+            (motion_platform_adapter.drive_started != 0U))
+        {
+          (void)RobotStm32VacuumPlatformAdapter_Service(
+              &motion_platform_adapter);
+        }
+
+        tick = RobotControlScheduler_Complete(
+            &motion_control_scheduler, TIM2->CNT);
+      }
+
+      if ((tick == ROBOT_CONTROL_SCHEDULER_OVERRUN) &&
+          (motion_scheduler_fault_handled == 0U))
+      {
+        motion_scheduler_fault_handled = 1U;
+        RobotMotionController_Disarm(&motion_controller, TIM2->CNT);
+        RobotMotionController_Step(&motion_controller, TIM2->CNT);
+
+        if ((motion_platform_adapter.initialized != 0U) &&
+            (motion_platform_adapter.drive_started != 0U))
+        {
+          (void)RobotStm32VacuumPlatformAdapter_Service(
+              &motion_platform_adapter);
+        }
+      }
+    }
 
     /* Advance local brush/vacuum leases and force outputs OFF on link loss. */
     RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);

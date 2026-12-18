@@ -7,6 +7,32 @@
 #include <string.h>
 
 
+
+static void bench_put_u16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+}
+
+static void bench_put_u32(uint8_t *p, uint32_t value)
+{
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+    p[2] = (uint8_t)(value >> 16);
+    p[3] = (uint8_t)(value >> 24);
+}
+
+static uint16_t bench_get_u16(const uint8_t *p)
+{
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t bench_get_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 static uint8_t event_led_action_v1(uint16_t event_type)
 {
     if (event_type == ROBOT_MOTION_EVENT_IMPACT) return ROBOT_MOTION_LED_SINGLE_PULSE;
@@ -227,6 +253,17 @@ void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
 {
     if (bench != NULL)
         bench->service_timing_probe = probe;
+}
+
+void RobotMotionBench_SetControlHandler(RobotMotionBench *bench,
+                                        RobotMotionBenchControlFn control_fn,
+                                        void *control_context)
+{
+    if (bench != NULL)
+    {
+        bench->control_fn = control_fn;
+        bench->control_context = control_context;
+    }
 }
 
 uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench)
@@ -454,6 +491,71 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
             if (timing_request.operation == ROBOT_SERVICE_TIMING_OPERATION_RESET)
                 bench->service_timing_reset_pending = 1U;
         }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if (route == ROBOT_APPLICATION_ROUTE_BENCH_CONTROL_COMMAND)
+    {
+        uint32_t request_message_id;
+        uint32_t request_id;
+        uint8_t operation;
+        uint8_t result = 0U;
+        uint8_t state = 0U;
+        uint8_t reason = 0xFFU;
+        uint8_t armed = 0U;
+        uint32_t fault_flags = 0x80000000UL;
+        uint8_t *out = bench->response_payload;
+
+        if ((bench->request_payload_len != 24U) ||
+            (bench_get_u16(bench->request_payload + 4U) != 12U) ||
+            (bench->request_payload[17U] != 0U) ||
+            (bench->request_payload[18U] != 0U) ||
+            (bench->request_payload[19U] != 0U))
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+            bench->processed = 1U;
+            return 1U;
+        }
+
+        request_message_id = bench_get_u32(bench->request_payload + 8U);
+        request_id = bench_get_u32(bench->request_payload + 12U);
+        operation = bench->request_payload[16U];
+
+        if ((operation == 1U) || (operation == 2U))
+        {
+            if (bench->control_fn != NULL)
+            {
+                result = bench->control_fn(
+                    bench->control_context, operation, bench->rx_timestamp_us,
+                    &state, &reason, &armed, &fault_flags);
+            }
+        }
+        else
+        {
+            reason = 0xFEU; /* Unsupported operation; REARM is deliberately not aliased. */
+        }
+
+        (void)memset(out, 0, 32U);
+        out[0] = ROBOT_MOTION_SCHEMA_VERSION;
+        out[1] = ROBOT_APPLICATION_TYPE_BENCH_CONTROL_RESPONSE;
+        bench_put_u16(out + 4U, 20U);
+        response_message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U)
+            bench->next_message_id = 1U;
+        bench_put_u32(out + 8U, response_message_id);
+        bench_put_u32(out + 12U, request_message_id);
+        bench_put_u32(out + 16U, request_id);
+        out[20U] = operation;
+        out[21U] = (result != 0U) ? 1U : 0U;
+        out[22U] = state;
+        out[23U] = reason;
+        out[24U] = armed;
+        bench_put_u32(out + 28U, fault_flags);
+        bench->request.status = CZAR_STATUS_OK;
+        bench->response_payload_len = 32U;
         bench->processed = 1U;
         return 1U;
     }

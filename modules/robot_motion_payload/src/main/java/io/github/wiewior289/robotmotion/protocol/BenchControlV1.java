@@ -76,7 +76,7 @@ public final class BenchControlV1 {
 
     public static byte[] encodeResponse(Response response) {
         if (response == null) throw new IllegalArgumentException("response == null");
-        if (response.operation < 1 || response.operation > 0xFF ||
+        if ((response.operation != OP_ARM && response.operation != OP_DISARM) ||
                 response.result < 0 || response.result > 1 ||
                 response.controllerState < STATE_SAFE_STANDBY ||
                 response.controllerState > STATE_FAULT ||
@@ -100,8 +100,12 @@ public final class BenchControlV1 {
             throw new IllegalArgumentException("BENCH_CONTROL_RESPONSE reserved bytes");
         Response r = new Response(get32(in,8), get32(in,12), get32(in,16),
                 u8(in,20), u8(in,21), u8(in,22), u8(in,23), u8(in,24), get32(in,28));
-        if (r.result > RESULT_ACCEPTED || r.controllerState > STATE_FAULT || r.armed > 1)
-            throw new IllegalArgumentException("invalid bench response enum");
+        if ((r.operation != OP_ARM && r.operation != OP_DISARM) ||
+                r.result > RESULT_ACCEPTED || r.controllerState > STATE_FAULT || r.armed > 1 ||
+                !validReason(r.reasonCode) ||
+                (r.result == RESULT_ACCEPTED && r.reasonCode != REASON_NONE) ||
+                (r.result == RESULT_REJECTED && r.reasonCode == REASON_NONE))
+            throw new IllegalArgumentException("invalid bench response enum/reason");
         return r;
     }
 
@@ -110,6 +114,12 @@ public final class BenchControlV1 {
         if (r.inReplyToMessageId != expectedMessageId || r.requestId != expectedRequestId)
             throw new IllegalArgumentException("bench response correlation mismatch");
         return r;
+    }
+
+    private static boolean validReason(int reason) {
+        return (reason >= REASON_NONE && reason <= REASON_LINK_WATCHDOG)
+                || reason == REASON_UNSUPPORTED_OPERATION
+                || reason == REASON_HANDLER_UNAVAILABLE;
     }
 
     private static void header(byte[] out, int type, int body, int messageId) {

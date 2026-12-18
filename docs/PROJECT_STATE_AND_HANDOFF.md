@@ -1615,3 +1615,24 @@ Interpretation boundary:
 
 The timing contract, source code and this handoff must keep the distinction between a
 measured cooperative service function and a future fixed-rate motion-control tick.
+
+## 2026-12-18 P0 STOP runtime correction
+
+On `work/traction-bringup-contract-2026-12-18`, P0 STOP acceptance is no longer
+conditional on `motion_controller_ready`. The dispatcher clears pending SET_MOTION
+and command lease state when queuing STOP. The firmware Motion Controller consumes
+the STOP slot before feedback/readiness checks, revokes motion readiness, and invokes
+the platform's local stop callback. SET_MOTION remains rejected unless controller
+readiness is true.
+
+The vacuum adapter's RequestStop callback returns OK without touching outputs while
+the adapter is uninitialized. This is safe only because drive attachment and start
+are impossible before adapter initialization; it is not evidence of physical stopping.
+Once initialized, the existing target-zero/coast path remains responsible for stopping.
+If stop feedback is invalid while STOPPING, a nonzero configured stop timeout still
+expires into a latched FAULT; missing feedback is not accepted as STOPPED.
+
+Regression tests were added for STOP while disarmed/not ready, STOP preemption of
+active motion, and stop-feedback loss. The workflow was updated to include this branch.
+The exact workflow result and target evidence remain pending; do not mark this change
+HOST_TESTED or VERIFIED_ON_TARGET until those results are available.

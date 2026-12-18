@@ -628,6 +628,15 @@ static void test_bench_control_arm_disarm_response(void)
     payload[16U] = 1U; /* ARM */
     make_request(&request, payload, sizeof(payload));
     assert(RobotMotionBench_Accept(&bench, &request, 1234U) == 1U);
+    assert(bench.request_payload_len == 20U);
+    assert(bench.request_payload[4U] == 8U);
+    {
+        RobotApplicationRoute route = ROBOT_APPLICATION_ROUTE_UNSUPPORTED;
+        assert(RobotApplicationRouter_Classify(
+            bench.request_payload, bench.request_payload_len, &route) ==
+            ROBOT_MOTION_STATUS_OK);
+        assert(route == ROBOT_APPLICATION_ROUTE_BENCH_CONTROL_COMMAND);
+    }
     assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
     assert(RobotMotionBench_GetResponse(&bench, &response_request,
                                         &response, &response_len) == 1U);

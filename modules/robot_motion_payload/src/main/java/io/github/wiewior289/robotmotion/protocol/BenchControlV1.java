@@ -80,7 +80,9 @@ public final class BenchControlV1 {
                 response.result < 0 || response.result > 1 ||
                 response.controllerState < STATE_SAFE_STANDBY ||
                 response.controllerState > STATE_FAULT ||
-                response.reasonCode < 0 || response.reasonCode > 0xFF ||
+                !validReason(response.reasonCode) ||
+                (response.result == RESULT_ACCEPTED && response.reasonCode != REASON_NONE) ||
+                (response.result == RESULT_REJECTED && response.reasonCode == REASON_NONE) ||
                 (response.armed != 0 && response.armed != 1))
             throw new IllegalArgumentException("invalid bench response fields");
         byte[] out = new byte[32];

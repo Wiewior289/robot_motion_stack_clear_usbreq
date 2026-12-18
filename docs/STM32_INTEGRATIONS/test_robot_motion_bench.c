@@ -634,7 +634,11 @@ static void test_bench_control_arm_disarm_response(void)
     assert(response_len == 32U);
     assert(response[1U] == ROBOT_APPLICATION_TYPE_BENCH_CONTROL_RESPONSE);
     assert(response[20U] == 1U && response[21U] == 1U);
+    assert(response[12U] == 0x44U && response[15U] == 0x11U);
+    assert(response[16U] == 0x88U && response[19U] == 0x55U);
     assert(response[22U] == 1U && response[23U] == 0U && response[24U] == 1U);
+    assert(response[25U] == 0U && response[26U] == 0U && response[27U] == 0U);
+    assert(response[28U] == 0U && response[31U] == 0U);
     assert(calls == 1U);
     RobotMotionBench_Complete(&bench);
 

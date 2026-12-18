@@ -19,7 +19,9 @@ typedef enum
     LCD_DIAG_EVENT_COMMAND_REJECTED,
     LCD_DIAG_EVENT_LINK_CONNECTED,
     LCD_DIAG_EVENT_LINK_DISCONNECTED,
-    LCD_DIAG_EVENT_FAULT
+    LCD_DIAG_EVENT_FAULT,
+    LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED,
+    LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED
 } LcdDiagnosticEventType;
 
 typedef enum
@@ -40,6 +42,7 @@ typedef struct
     uint16_t source;
     uint32_t argument0;
     uint32_t argument1;
+    uint32_t argument2;
 } LcdDiagnosticEvent;
 
 typedef struct

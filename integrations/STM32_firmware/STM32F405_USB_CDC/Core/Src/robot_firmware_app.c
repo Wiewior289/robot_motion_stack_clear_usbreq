@@ -739,6 +739,54 @@ uint8_t RobotFirmwareApp_ResetServiceTimingSnapshot(void)
   return RobotServiceTimingProbe_Reset(&service_timing_probe);
 }
 
+static uint8_t FirmwareBenchControl(
+    void *context, uint8_t operation, uint32_t now_us,
+    uint8_t *out_state, uint8_t *out_reason,
+    uint8_t *out_armed, uint32_t *out_fault_flags)
+{
+    RobotMotionController *controller = (RobotMotionController *)context;
+    RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
+    uint8_t accepted = 0U;
+
+    if ((controller == NULL) || (controller->initialized == 0U))
+    {
+        if (out_reason != NULL)
+            *out_reason = (uint8_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+        if (out_state != NULL)
+            *out_state = (uint8_t)ROBOT_MOTION_CONTROLLER_FAULT;
+        if (out_armed != NULL)
+            *out_armed = 0U;
+        if (out_fault_flags != NULL)
+            *out_fault_flags = 0x80000000UL;
+        return 0U;
+    }
+
+    if (operation == 1U) /* ARM */
+    {
+        accepted = RobotMotionController_ArmWithReason(
+            controller, now_us, &reason);
+    }
+    else if (operation == 2U) /* DISARM */
+    {
+        RobotMotionController_Disarm(controller, now_us);
+        accepted = 1U;
+    }
+    else
+    {
+        reason = ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+    }
+
+    if (out_state != NULL)
+        *out_state = (uint8_t)RobotMotionController_GetState(controller);
+    if (out_reason != NULL)
+        *out_reason = (uint8_t)reason;
+    if (out_armed != NULL)
+        *out_armed = controller->armed;
+    if (out_fault_flags != NULL)
+        *out_fault_flags = RobotMotionController_GetFaultFlags(controller);
+    return accepted;
+}
+
 void RobotFirmwareApp_PreInit(void)
 {
 
@@ -793,6 +841,8 @@ void RobotFirmwareApp_Init(void)
   }
   RobotControlDispatcher_SetMotionControllerReady(
       &motion_bench.control_dispatcher, 0U);
+  RobotMotionBench_SetControlHandler(
+      &motion_bench, FirmwareBenchControl, &motion_controller);
 
   RobotMotionLed_Init();
 

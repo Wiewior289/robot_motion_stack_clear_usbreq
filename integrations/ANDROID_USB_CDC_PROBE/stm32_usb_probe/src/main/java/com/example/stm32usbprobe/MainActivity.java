@@ -1858,7 +1858,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         + ";control_queue=" + txScheduler.controlQueueSize());
             }
             ensureTxOwnerRunning();
-        }, 0L, heartbeatPeriodMs, TimeUnit.MILLISECONDS);
+        }, heartbeatPeriodMs, heartbeatPeriodMs, TimeUnit.MILLISECONDS);
         trace("HEARTBEAT_PRODUCER_START", "period_ms=" + heartbeatPeriodMs
                 + ";android_state=" + ANDROID_STATE_UNSPECIFIED);
     }

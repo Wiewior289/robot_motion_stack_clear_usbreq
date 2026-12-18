@@ -20,6 +20,21 @@ typedef enum
 
 typedef enum
 {
+    ROBOT_MOTION_ARM_REASON_NONE = 0U,
+    ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED,
+    ROBOT_MOTION_ARM_REASON_FAULT_LATCHED,
+    ROBOT_MOTION_ARM_REASON_STOP_IN_PROGRESS,
+    ROBOT_MOTION_ARM_REASON_BAD_CONFIGURATION,
+    ROBOT_MOTION_ARM_REASON_FEEDBACK_INVALID,
+    ROBOT_MOTION_ARM_REASON_PLATFORM_NOT_READY,
+    ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN,
+    ROBOT_MOTION_ARM_REASON_PLATFORM_FAULT,
+    ROBOT_MOTION_ARM_REASON_NOT_STOPPED,
+    ROBOT_MOTION_ARM_REASON_LINK_WATCHDOG
+} RobotMotionArmReason;
+
+typedef enum
+{
     ROBOT_MOTION_PLATFORM_OK = 0U,
     ROBOT_MOTION_PLATFORM_BUSY,
     ROBOT_MOTION_PLATFORM_ERROR
@@ -103,7 +118,12 @@ uint8_t RobotMotionController_Init(
     void *platform_context,
     const RobotMotionControllerConfig *config);
 
-/* Explicit local arming. A heartbeat alone never arms or restarts the robot. */
+/* ARM is an operator request; the controller remains authoritative. */
+uint8_t RobotMotionController_ArmWithReason(
+    RobotMotionController *controller, uint32_t now_us,
+    RobotMotionArmReason *out_reason);
+
+/* Compatibility wrapper. A heartbeat alone never arms or restarts the robot. */
 uint8_t RobotMotionController_Arm(
     RobotMotionController *controller, uint32_t now_us);
 

@@ -131,3 +131,16 @@ committed; consult the current handoff for the latest workflow result before tre
 as HOST_TESTED. The controller runtime binding exists but remains fail-closed; the adapter is not initialized and the driver/PWM are not attached or started. Caller-supplied duty,
 timeouts, speed limits, PI gains and reversal deadtime remain uncommissioned; readiness,
 interlocks, ARM, physical stopped-state and motor enable remain fail-closed.
+
+## 2026-12-18 P0 STOP path correction
+
+The traction bring-up branch now accepts ROBOT CONTROL LINK V1 P0 STOP independently
+of `motion_controller_ready`; SET_MOTION remains gated by controller readiness.
+The firmware Motion Controller consumes a pending STOP before platform-feedback
+qualification and issues the local platform stop callback. The uninitialized vacuum
+adapter treats STOP as a successful no-output request because no drive can have been
+attached or started before adapter initialization. During an active stop, invalid
+feedback is never interpreted as physical STOPPED; a configured stop timeout latches
+FAULT. Host regression cases cover STOP while disarmed, STOP preemption of active
+motion and stop-feedback loss. These are source/test changes only; CI and physical
+target verification must be recorded separately.

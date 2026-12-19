@@ -281,3 +281,35 @@ Expected output: `ROBOT RELAY PERMIT POLICY tests: PASS`.
 
 This verifies software policy and injected callback dispatch only. It does not read PC1, relay
 contacts, coil current or motor power, and is not a physical E-STOP test.
+
+
+## Relay permit + motion controller transition integration test
+
+This test links the production motion controller, dispatcher, control-link codec and relay-permit
+policy. The relay is represented by injected callbacks; it does not use STM32 HAL or GPIO.
+
+It checks:
+- P0 STOP starts the controller's local stop sequence and leaves the relay permit requested;
+- link watchdog expiry starts the local stop sequence and leaves the permit requested;
+- command lease expiry reaches STOPPED while retaining controller armed/readiness and relay permit;
+- scheduler-overrun policy keeps the permit; a subsequent controller FAULT event disables it.
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_relay_permit_policy.c \
+  docs/STM32_INTEGRATIONS/test_robot_relay_controller_integration.c \
+  -o /tmp/test_robot_relay_controller_integration
+/tmp/test_robot_relay_controller_integration
+```
+
+Expected output: `ROBOT RELAY CONTROLLER INTEGRATION tests: PASS`.
+
+This is a host-level controller/policy integration test, not a full invocation of the HAL-bound
+`FirmwareBenchControl()` or `RobotFirmwareApp_Service()`. It does not prove physical PC1,
+relay contact behavior, or motor stopping.

@@ -1023,6 +1023,13 @@ void RobotFirmwareApp_Service(void)
               &motion_platform_adapter);
         }
       }
+
+      /* A latched controller/scheduler fault revokes the relay permit. */
+      if (RobotMotionController_GetState(&motion_controller) ==
+          ROBOT_MOTION_CONTROLLER_FAULT)
+      {
+        RobotEstopRelay_Disable();
+      }
     }
 
     /* Advance local brush/vacuum leases and force outputs OFF on link loss. */

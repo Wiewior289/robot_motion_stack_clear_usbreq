@@ -1701,7 +1701,7 @@ Do not treat this as physical qualification. Before first motion, verify the act
 
 ## Current audit branch snapshot (2026-12-19)
 
-- Branch: `audit/traction-as-built-2026-12-19`; HEAD at snapshot: `662e9b11b6619cd22260f5496f82d5cb5ba55f81` (audit reconciliation documentation commit).
+- Branch: `audit/traction-as-built-2026-12-19`; HEAD at this snapshot: `f5ffd6b67f405b076ad130f5d4b662d7c489eb25` (latest documentation reconciliation commit).
 - The source branch `work/traction-bringup-contract-2026-12-18` is the comparison base and is not modified by the audit work.
 - Android build/unit tests PASS on prior code HEAD `385277d77f1b46c30103e17826a823274206d075`, run `50519531050`.
 - STM32 host/integration tests and full STM32F405 firmware build PASS on last STM32-code commit `df8c1462`, run `50519384515`. No STM32 source changes followed that commit; later changes were Android/docs, so the STM32 workflow did not rerun on the later HEAD.

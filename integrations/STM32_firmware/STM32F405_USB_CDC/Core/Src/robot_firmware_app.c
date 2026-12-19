@@ -153,7 +153,17 @@ static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
         {200U, 50000U, 50000U}
     }
 };
-static const RobotMotionControllerConfig motion_controller_config = {0};
+static const RobotMotionControllerConfig motion_controller_config = {
+    .link_watchdog_timeout_us = 1500000U,
+    .stop_timeout_us = 1000000U,
+    .max_command_valid_for_ms = 500U,
+    .max_abs_linear_velocity_mm_s = 120,
+    .max_abs_angular_velocity_mrad_s = 600,
+    .preset_forward_velocity_mm_s = 100,
+    .preset_reverse_velocity_mm_s = 100,
+    .preset_turn_rate_mrad_s = 400,
+    .bench_allow_initial_arm_without_stop_proof = 1U
+};
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
 static uint32_t czar_pending_rx_us = 0U;
@@ -816,10 +826,25 @@ static uint8_t FirmwareBenchControl(
     {
         accepted = RobotMotionController_ArmWithReason(
             controller, now_us, &reason);
+        if (accepted != 0U)
+        {
+            /*
+             * Bench ARM requests the existing NC-loop relay permit only after
+             * the controller accepts. PC1 is a request, never contact feedback.
+             * The physical NC E-STOP remains the independent coil-power break.
+             */
+            if (RobotEstopRelay_RequestPermit(1U, 1U) == 0U)
+            {
+                RobotMotionController_Disarm(controller, now_us);
+                accepted = 0U;
+                reason = ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN;
+            }
+        }
     }
     else if (operation == 2U) /* DISARM */
     {
         RobotMotionController_Disarm(controller, now_us);
+        RobotEstopRelay_Disable();
         accepted = 1U;
     }
     else
@@ -913,9 +938,10 @@ void RobotFirmwareApp_Init(void)
   }
 
   /*
-   * Controller policy remains fail-closed until its ARM/stop/interlock
-   * configuration is commissioned. Encoder estimation and the adapter output
-   * service are now part of the actual fixed-phase firmware runtime.
+   * Supervised first-motion bench profile. The initial ARM exception is
+   * limited to the known zero-output boot state; after a wheel has been
+   * driven, STOP completion requires the adapter's encoder-derived quiet
+   * qualifier. Speed and lease limits are deliberately conservative.
    */
   if (RobotMotionController_Init(
           &motion_controller,

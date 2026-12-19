@@ -1269,3 +1269,15 @@ Evidence boundary:
 - The product policy for session changes remains unresolved. The test deliberately records current behavior rather than implementing a stop-on-session-change policy.
 
 The test is compiled by the STM32 firmware workflow's existing dispatcher host-test step. Mark execution `UNVERIFIED` until the run for this commit completes successfully.
+
+
+### CI wiring follow-up
+
+The initial review found that `test_robot_control_dispatcher.c` was not listed in the STM32 workflow path filters and had no dedicated compile/run step. This meant the new regression would not be exercised by the STM32 workflow even though the file existed.
+
+Corrected in commit `5298ad4`:
+- Added the dispatcher test file to both push and pull-request path filters.
+- Added a dedicated `Robot Control Dispatcher host tests` step compiling the production Control Link codec and dispatcher with the test.
+- Added the local invocation and evidence boundary to `tests/README.md`.
+
+The workflow run for this wiring/test change is required before marking the regression executed. The Android workflow is not evidence for this C dispatcher test.

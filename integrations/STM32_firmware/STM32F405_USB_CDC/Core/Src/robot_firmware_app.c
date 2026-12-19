@@ -112,17 +112,31 @@ static RobotServiceTimingProbe service_timing_probe;
 static RobotControlScheduler motion_control_scheduler;
 static uint8_t motion_scheduler_fault_handled;
 
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+static uint8_t host_relay_permit;
+static uint8_t FirmwareRelayPermitEnable(void *context)
+{
+  (void)context;
+  host_relay_permit = 1U;
+  return 1U;
+}
+static void FirmwareRelayPermitDisable(void *context)
+{
+  (void)context;
+  host_relay_permit = 0U;
+}
+#else
 static uint8_t FirmwareRelayPermitEnable(void *context)
 {
   (void)context;
   return RobotEstopRelay_RequestPermit(1U, 1U);
 }
-
 static void FirmwareRelayPermitDisable(void *context)
 {
   (void)context;
   RobotEstopRelay_Disable();
 }
+#endif
 
 static const RobotRelayPermitOps firmware_relay_permit_ops = {
     FirmwareRelayPermitEnable,
@@ -900,6 +914,52 @@ static uint8_t FirmwareBenchControl(
     return accepted;
 }
 
+
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+uint8_t RobotFirmwareApp_HostTestInit(
+    const RobotMotionPlatformOps *platform_ops, void *platform_context)
+{
+  RobotFirmwareApp_PreInit();
+  RobotServiceTimingProbe_Init(&service_timing_probe);
+  RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
+  if (RobotControlScheduler_Init(&motion_control_scheduler, TIM2->CNT,
+                                 MOTION_CONTROL_TICK_PERIOD_US,
+                                 MOTION_CONTROL_MAX_LATENESS_US) == 0U)
+    return 0U;
+  motion_scheduler_fault_handled = 0U;
+  host_relay_permit = 0U;
+  if (RobotMotionController_Init(&motion_controller,
+          &motion_bench.control_dispatcher, platform_ops, platform_context,
+          &motion_controller_config) == 0U)
+    return 0U;
+  RobotControlDispatcher_SetMotionControllerReady(
+      &motion_bench.control_dispatcher, 1U);
+  RobotMotionBench_SetControlHandler(
+      &motion_bench, FirmwareBenchControl, &motion_controller);
+  return 1U;
+}
+
+RobotMotionControllerState RobotFirmwareApp_HostTestGetMotionState(void)
+{
+  return RobotMotionController_GetState(&motion_controller);
+}
+
+uint8_t RobotFirmwareApp_HostTestIsArmed(void)
+{
+  return motion_controller.armed;
+}
+
+uint8_t RobotFirmwareApp_HostTestGetRelayPermit(void)
+{
+  return host_relay_permit;
+}
+
+uint8_t RobotFirmwareApp_HostTestGetStopActive(void)
+{
+  return motion_controller.stop_request_active;
+}
+#endif
+
 void RobotFirmwareApp_PreInit(void)
 {
 
@@ -1017,8 +1077,10 @@ void RobotFirmwareApp_Service(void)
          * motion tick, including standby. The traction service then consumes
          * the same live capture owner whenever a valid target is active.
          */
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
             &motion_platform_adapter);
+#endif
         if (RobotControlDispatcher_TakeSessionChange(
                 &motion_bench.control_dispatcher) != 0U)
         {
@@ -1027,6 +1089,8 @@ void RobotFirmwareApp_Service(void)
         }
         RobotMotionController_Step(&motion_controller, control_now_us);
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&
             (motion_platform_adapter.drive_started != 0U) &&
             (motion_platform_adapter.control.target_valid != 0U))
@@ -1034,6 +1098,8 @@ void RobotFirmwareApp_Service(void)
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
         }
+#endif
+#endif
 
         tick = RobotControlScheduler_Complete(
             &motion_control_scheduler, TIM2->CNT);

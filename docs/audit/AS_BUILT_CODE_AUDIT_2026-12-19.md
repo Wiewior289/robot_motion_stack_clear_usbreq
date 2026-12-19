@@ -462,3 +462,79 @@ Coverage boundaries:
 - `UNVERIFIED`: whether the 50 ms reversal deadtime and current quiet qualifier are suitable for the real drivetrain.
 - `UNDEFINED`: explicit operator/service recovery procedure after traction/output fault latch.
 - No threshold changes are proposed. Calibration remains deferred until instrumented hardware tests.
+
+
+## 17. Session rollover, STOP persistence and Android control scheduling
+
+Scope: STM32 dispatcher/controller session transition and Android application priority scheduler. Static source and host-test inspection only.
+
+### 17.1 STM32 session rollover clears active safety-related dispatcher state
+
+Status: `CONTRADICTION` with the documented no-resume/session safety intent; implementation behavior is confirmed by source. Runtime physical effect is not hardware-tested.
+
+Sources:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c`
+- `docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c`
+- `protocol/ROBOT_CONTROL_LINK_V1.md`
+
+Observed:
+- For a recognized HEARTBEAT, MOTION_COMMAND or DRIVE_PRESET, `RobotControlDispatcher_Process()` calls `ResetSession()` when `session_valid==0` or the incoming CZAR session differs.
+- `ResetSession()` clears both command slots, heartbeat history, last-command/replay history and command lease state. It preserves only `motion_controller_ready` among those operational flags; it does not call the Motion Controller and does not request a stop.
+- If the controller is ARMED/MOVING and the first recognized payload in the new session is HEARTBEAT, the same Process call immediately records that heartbeat as fresh. On the next controller Step, link watchdog is therefore not expired. The command lease was cleared and `IsCommandLeaseExpired()` returns false when `command_lease_active==0`. The controller can consequently continue the previously applied motion without an active command lease.
+- If the first recognized payload in the new session is SET_MOTION/DRIVE_PRESET, the new lease is created, but heartbeat remains unseen. The next controller Step sees the link watchdog expired and begins a stop before it reaches normal command processing.
+- Therefore the behavior depends on which control message arrives first in the new session. A new-session HEARTBEAT can preserve an existing MOVING state while clearing the old lease. This conflicts with the documented policy that a new session/reconnect must not automatically resume or preserve prior motion absent a deliberate local ARM/fresh command sequence.
+- Additional P0 issue: `ResetSession()` clears `stop_slot`. If a STOP is queued under the old session but has not yet been consumed by `RobotMotionController_Step()`, a recognized message from a new session can erase that pending STOP before the controller takes it. The reset routine itself does not call `begin_stop()`. This is a source-level race/order dependency; no test currently exercises it.
+- Session reset is therefore not equivalent to a controller disarm/stop transition. It only resets dispatcher bookkeeping.
+
+### 17.2 Existing tests do not cover the armed session transition
+
+Status: `UNVERIFIED` test coverage for the safety-critical scenario.
+
+The dispatcher test `test_heartbeat_watchdog_and_session_reset()` verifies that ResetSession clears heartbeat and command replay state. It does not configure an armed/moving controller, does not verify a stop transition after a session change, and does not check preservation of a pending STOP across a session change.
+
+The current controller tests cover link watchdog expiry and command lease expiry as separate conditions, but do not exercise a session rollover where the first new-session message is HEARTBEAT. They also do not test a pending old-session STOP followed by a new-session control message before the controller tick.
+
+Required test cases to close this evidence gap:
+1. Controller MOVING with active lease; new-session HEARTBEAT arrives before Step. Assert the documented safe transition (not continued MOVING with lease cleared).
+2. Old-session STOP is pending; new-session HEARTBEAT arrives before Step. Assert STOP is not silently discarded and the controller enters STOPPING.
+3. New-session SET_MOTION is first message while controller was MOVING. Assert no motion continuation or automatic re-arm; require explicit local re-arm according to the product policy.
+4. Session ID changes while STOPPING. Assert state_after_stop, stop request and stop confirmation remain coherent and cannot be bypassed by dispatcher reset.
+
+### 17.3 Android priority scheduler behavior
+
+Status: `IMPLEMENTED` for queue ordering; end-to-end command semantics `UNVERIFIED`.
+
+Source:
+- `modules/robot_motion_payload/src/main/java/io/github/wiewior289/robotmotion/protocol/RobotControlPriorityScheduler.java`
+- `modules/robot_motion_payload/src/test/java/io/github/wiewior289/robotmotion/protocol/RobotControlPrioritySchedulerTest.java`
+
+Observed:
+- STOP has a dedicated pending slot, removes queued SET_MOTION entries and is selected before all other queued work.
+- SET_MOTION offered while STOP is pending is rejected as `BLOCKED_BY_PENDING_STOP`.
+- Once TX owner polls STOP, the pending STOP slot is cleared. A subsequent SET_MOTION can then be accepted into the control queue, even though the STOP may not yet have completed its USB transaction or received an application-level STOPPED status.
+- The scheduler explicitly cannot preempt an item already taken by TX owner or a USB transfer already in flight. Its tests verify this boundary.
+- The scheduler has no knowledge of STM32 motion state, ARM state, session ID, command lease or application-level STOP completion. It is a queue arbiter, not a motion-state gate.
+- On STM32, once STOP is consumed, controller sets `motion_controller_ready=0`; subsequent SET_MOTION is rejected until readiness is deliberately restored. Thus a post-poll Android SET_MOTION is not shown to cause movement in the current STM32 path, but it can be transmitted and rejected. The Android scheduler alone does not enforce the documented no-resume policy.
+- Queue-level STOP priority is not a guarantee of transport interruption or physical stop latency.
+
+### 17.4 Command lease and STOP state observations
+
+Status: `IMPLEMENTED` for current code paths; transition completeness `UNVERIFIED`.
+
+- Dispatcher lease begins at command acceptance time, before the queued command is consumed by the controller. A newer pending SET_MOTION replaces the older pending slot and restarts the lease from the newer acceptance timestamp.
+- Heartbeat refreshes link watchdog only, never command lease.
+- When STOP is accepted, dispatcher clears pending SET_MOTION and deactivates the lease immediately. When STOP is consumed, controller disables motion readiness and begins the stop sequence.
+- During STOPPING, controller returns before processing normal SET_MOTION. After successful STOP completion to STOPPED, the controller can process a queued command only if it is still armed and dispatcher readiness remains enabled. For explicit STOP, the controller clears armed/readiness and targets SAFE_STANDBY, so later SET_MOTION is rejected until local ARM.
+- Command lease expiry while MOVING begins a stop targeting STOPPED; it does not disarm the controller. This differs intentionally from link-watchdog expiry, which clears armed/readiness and targets SAFE_STANDBY.
+- A session reset can clear the lease without invoking either expiry path. This is the critical hole described in 17.1.
+
+### 17.5 Audit conclusions
+
+- `CONFIRMED`: session mismatch invokes dispatcher ResetSession before handling the new recognized control payload.
+- `CONFIRMED`: ResetSession clears the pending STOP slot and command lease but does not invoke controller stop/disarm.
+- `CONTRADICTION`: new-session HEARTBEAT can refresh the watchdog after ResetSession while an already MOVING controller remains armed; with lease cleared, the old motion may continue without an active command lease. This conflicts with the documented reconnect/session no-resume policy.
+- `CONTRADICTION`: an unconsumed STOP can be erased by session reset.
+- `IMPLEMENTED`: Android scheduler prioritizes pending STOP and blocks SET_MOTION only while STOP remains in its scheduler slot; it cannot preempt work already polled by TX owner.
+- `UNVERIFIED`: full Android-to-STM32 behavior across session rollover, pending STOP, reconnect and USB in-flight transaction.
+- No code changes are made in this audit. The session-reset/STOP ordering issue should be resolved at the contract level and then covered by deterministic controller+dispatcher tests before any firmware behavior is changed.

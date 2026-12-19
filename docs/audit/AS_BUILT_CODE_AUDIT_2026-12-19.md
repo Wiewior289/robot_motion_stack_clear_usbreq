@@ -1,0 +1,194 @@
+# AS-BUILT code audit — communication and control ingress
+
+- Audit branch: `audit/traction-as-built-2026-12-19`
+- Baseline commit: `bbf980776d3a224b4f806bdad2da105dabfa3e73`
+- Audit date: 2026-12-19
+- Scope of this entry: Android USB/IMU ingress, CZAR V1 framing and ACK/retry, application routing and STM32 control dispatcher.
+- Method: static inspection of source files on the audit branch. This entry does not claim that firmware was flashed or that hardware tests were executed.
+
+## Status vocabulary
+
+- `CONFIRMED`: implementation and relevant test/runtime evidence both inspected.
+- `IMPLEMENTED`: implementation found in source; operation not yet independently validated.
+- `DOCUMENTED_ONLY`: described by documentation, implementation not found in inspected scope.
+- `CONTRADICTION`: inspected sources disagree.
+- `UNDEFINED`: no unambiguous definition found.
+- `UNVERIFIED`: evidence or call path not yet inspected.
+
+## 1. Android USB Host transport
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Source:
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/UsbCdcAcmTransport.java`
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/ImuUsbService.java`
+
+Observed:
+- CDC ACM function is discovered from descriptors, opened with Android USB Host API, and control/data interfaces are claimed separately.
+- The transport asserts DTR and RTS using CDC SET_CONTROL_LINE_STATE.
+- RX uses one persistent bulk-IN `UsbRequest` with a 4096-byte direct buffer.
+- A single completion thread owns `UsbDeviceConnection.requestWait()` and dispatches IN and OUT completions.
+- A dedicated TX-owner thread is the only code path that creates and queues bulk-OUT `UsbRequest` instances.
+- TX requests are copied into owned buffers. The OUT queue capacity is 64; at most one OUT request is active.
+- RX completions are copied into a bounded queue with capacity 1024 chunks. The RX worker drains chunks and forwards timestamps to the application listener.
+- Queue residence and request/completion timestamps are recorded separately.
+- RX queue overflow, IN requeue failure, or fatal `requestWait()` failure causes transport failure/closure.
+- Service owns device permission flow, attach/detach handling, transport lifetime, RX worker and partial wake lock.
+
+### Gaps / not yet proven
+
+- `IMPLEMENTED`: single-owner UsbRequest architecture is present in source. No Android hardware run has been inspected in this audit, so timing and race behavior remain unconfirmed.
+- `UNVERIFIED`: close/cancel behavior across Android USB Host implementations; source attempts cancellation, closes the connection and joins workers for up to 500 ms, but this is not a hardware proof.
+- `UNVERIFIED`: queue saturation behavior under sustained RX/TX contention and the relationship between 1024 RX chunks and real device/host scheduling.
+- `UNVERIFIED`: whether every transport discontinuity is surfaced to the application parser as an explicit CZAR discontinuity/reset. The transport closes on RX queue overflow, but the complete reconnect/parser reset path still needs inspection.
+- No evidence in this entry establishes a bounded worst-case USB latency. Instrumentation exists; a measurement is not a guarantee.
+
+## 2. Android IMU acquisition and batching
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Sources:
+- `modules/android_imu_probe/src/main/java/io/github/wiewior289/robotmotion/imu/AndroidImuReader.java`
+- `modules/android_imu_probe/src/main/java/io/github/wiewior289/robotmotion/imu/ImuRingBuffer.java`
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java`
+
+Observed:
+- `AndroidImuReader` registers requested Android sensors on a dedicated HandlerThread.
+- Raw sensor values, Android event timestamp and callback timestamp are captured separately.
+- Per-sensor ring buffers are bounded and count overwritten samples.
+- Moving average is restricted to physical three-axis vector sensors; rotation-vector samples remain raw.
+- The integrated USB Probe contains a collector/TX pipeline with a bounded sample queue and N/N+1 batch preparation (as described in code comments and app README).
+- MainActivity contains an IMU batch producer and submits IMU_BATCH through the application TX scheduler and CZAR transaction path.
+- README identifies 100 Hz requested periods for uncalibrated accelerometer and gyroscope. This is a requested rate, not proof of actual sensor delivery rate.
+
+### Gaps / not yet proven
+
+- `UNVERIFIED`: complete batch builder invariants, sample ordering, per-sensor timestamp alignment and behavior on partial/late batches require detailed inspection of the full MainActivity path and payload codec.
+- `UNVERIFIED`: actual sensor frequencies, jitter, callback delay, sample loss and thermal/battery behavior on target hardware.
+- The standalone `android_imu_probe` module contract explicitly leaves hardware validation pending.
+- No attitude fusion, dead reckoning or physical motion estimate should be inferred from this acquisition layer alone.
+
+## 3. CZAR V1 framing, parser and response ACK
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Sources:
+- Android: `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/CzarProtocol.java`
+- STM32: `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/czar_protocol.c`
+- Runtime: `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c`
+
+Observed:
+- CZAR uses MAGIC `CZAR`, V1 request/response envelopes, little-endian fields and CRC-32/ISO-HDLC.
+- Android response decoder is incremental and does not rely on USB transfer boundaries. It retains a possible partial MAGIC suffix, checks declared length and CRC, and scans forward after malformed candidates.
+- STM32 parser incrementally consumes incoming bytes, retains partial MAGIC prefixes, validates length and CRC, and consumes a complete valid declared frame as one frame even if MAGIC occurs inside its payload.
+- STM32 runtime implements a stop-and-wait response slot: cached response, matching ACK correlation by session and sequence, 100 ms ACK timeout and up to three retransmissions.
+- A duplicate request can trigger replay of the cached response. A distinct request can be held in a one-entry pending slot while the current response awaits ACK.
+- Android has response ACK generation and duplicate-response re-ACK handling on the TX worker.
+
+### Gaps / not yet proven
+
+- `IMPLEMENTED`: framing and retry state machines are present. Cross-language test execution and fault-injection results have not yet been inspected, so mark as not `CONFIRMED`.
+- `UNVERIFIED`: parser behavior under every malformed-header, bad-CRC, oversized-length and reconnect boundary case.
+- `UNVERIFIED`: exact interaction between Android transaction timeout, queued ACK retry and transport close/reconnect.
+- CZAR ACK confirms receipt/validation of a transport response. It does **not** confirm that a motion command was accepted or physically executed.
+
+## 4. Application payload and routing
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Sources:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_application_router.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c`
+- `modules/robot_motion_payload/src/main/java/io/github/wiewior289/robotmotion/protocol/RobotControlLinkV1.java`
+- `protocol/ROBOT_CONTROL_LINK_V1.md`
+
+Observed:
+- Application router validates the common application header, schema version, reserved/common flag bytes and body length before classifying message type.
+- Router classifies IMU_BATCH, CONFIG_COMMAND, HEARTBEAT, MOTION_COMMAND, PERIPHERAL_COMMAND, DRIVE_PRESET, telemetry/timing requests and bench-control requests. Response-only message types are classified separately.
+- Java and C Control Link codec implementations exist for heartbeat, motion command/status, drive preset and peripheral command/status.
+- The protocol distinguishes CZAR transport ACK from application-level MOTION_STATUS command result.
+- Priority policy in the protocol document assigns STOP P0, motion/heartbeat P1 and telemetry/IMU P2.
+
+### Gaps / not yet proven
+
+- `UNVERIFIED`: complete one-to-one Java/C codec equivalence against all golden vectors and boundary cases.
+- `UNVERIFIED`: runtime handling of every router class. Classification support does not by itself prove that the corresponding message is executed.
+- `UNVERIFIED`: telemetry runtime path. The Control Link document explicitly describes PLATFORM_TELEMETRY_REQUEST/RESPONSE codecs and runtime as remaining work in its current-state section.
+- `UNVERIFIED`: PERIPHERAL_COMMAND runtime integration and actuator safety behavior.
+- The router classifies VISION_EVENT as reserved; this is not an implemented vision-to-motion control path.
+
+## 5. STM32 control dispatcher
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Source:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c`
+
+Observed:
+- Dispatcher has session-scoped state and resets heartbeat/command tracking on session change.
+- HEARTBEAT counter progression is checked with wrap-aware unsigned sequence comparison. Duplicate/stale heartbeat does not refresh the watchdog timestamp.
+- Link watchdog expiry is exposed as a predicate; no-heartbeat state is treated as expired.
+- Command lease expiry is exposed as a predicate.
+- STOP is accepted and placed in a dedicated P0 slot even while motion controller is not ready. It clears pending SET_MOTION and deactivates the lease.
+- SET_MOTION / drive presets are accepted only while `motion_controller_ready` is true and no STOP is pending.
+- Command IDs are checked for progression; duplicate identical command IDs replay the previous result, while conflicting/stale reuse is rejected.
+- `TakeNextCommand()` gives STOP priority over SET_MOTION.
+
+### Gaps / not yet proven
+
+- `UNVERIFIED`: complete call-site integration of watchdog expiry and lease expiry into the controller stop path, including exact service cadence and fault propagation.
+- `UNVERIFIED`: whether dispatcher queue semantics and command replacement match the complete Android scheduler behavior under concurrent producers.
+- `UNVERIFIED`: physical stop latency. A queued/accepted STOP is not evidence that the motors have stopped.
+- `UNVERIFIED`: local hardware interlock feedback and independent physical E-STOP state. Software readiness flags must not be treated as proof of physical safety circuit state.
+
+## 6. STM32 USB CDC ingress
+
+### Observed implementation
+
+Status: `IMPLEMENTED`
+
+Source:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/USB_DEVICE/App/usbd_cdc_if.c`
+
+Observed:
+- CDC receive callback copies bytes into a 4096-byte power-of-two ring buffer.
+- Ring uses head/tail indices and reserves one slot to distinguish full from empty.
+- On first overflow, an overflow latch is set and further bytes are discarded/count as lost until the overflow is taken/reset.
+- `CDC_TakeRxOverflow()` atomically flushes the ambiguous stream and clears the latch.
+- `CDC_Read()` snapshots the producer head and drains only the available bytes.
+- TX checks USB configured state and CDC TxState before submitting a packet.
+
+### Gaps / not yet proven
+
+- `UNVERIFIED`: exact application call site and reaction to `CDC_TakeRxOverflow()` must be traced; presence of the API alone does not establish that parser state is reset on loss.
+- `UNVERIFIED`: concurrency assumptions for ring head/tail access under USB interrupt producer and main-loop consumer, including target compiler/MCU behavior.
+- `UNVERIFIED`: handling of CDC transmit completion, BUSY retries and response slot state under disconnect/reset.
+
+## 7. Known documentation boundary
+
+- `docs/ANDROID_INTEGRATIONS/README.md` is explicitly historical and points to the integrated USB CDC application README for current behavior.
+- `modules/android_imu_probe/MODULE_CONTRACT.md` describes the standalone sensor module and marks hardware validation pending; it does not define the integrated USB wire format or motor control.
+- `protocol/CZAR_V1.md` describes the frozen envelope and transport ACK/retry behavior.
+- `protocol/ROBOT_CONTROL_LINK_V1.md` describes broader intended responsibilities and priority rules. Its documented feature inventory must be checked against runtime call paths, not treated as proof of implementation.
+- Existing notes about physical E-STOP, relay and traction adapter remain separate from this communication-layer entry. Software command acceptance is not physical safety validation.
+
+## 8. Next inspection steps
+
+1. Trace every call site of `CDC_TakeRxOverflow()` and parser discontinuity handling.
+2. Trace `RobotFirmwareApp_Service()` end-to-end: parser → router → IMU/config/control dispatch → response → motion controller.
+3. Inspect the complete Android TX scheduler and IMU batch producer, including all queue capacities, coalescing/drop policies and timeout paths.
+4. Compare Java and C codecs with golden vectors and corresponding tests; inspect CI workflows and actual run status.
+5. Trace watchdog and command lease predicates to the actual stop action and adapter output path.
+6. Only after these steps, update the status matrix and add further AS-BUILT findings.
+
+YOLO11 directories are out of scope for this audit pass and must remain unchanged.

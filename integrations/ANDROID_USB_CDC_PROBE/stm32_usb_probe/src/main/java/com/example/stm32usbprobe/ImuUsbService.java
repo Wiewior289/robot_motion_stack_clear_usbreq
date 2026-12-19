@@ -374,7 +374,7 @@ public final class ImuUsbService extends Service {
                             session.getLastRxCompletionTimestampNs(),
                             session.getLastRxQueueEnqueueTimestampNs(),
                             session.getLastRxQueueDequeueTimestampNs(),
-                            session.getLastRxQueueResidenceNs());
+                            session.getLastRxQueueResidenceNs(), transportEpoch);
                 }
             }
 
@@ -526,6 +526,7 @@ public final class ImuUsbService extends Service {
     }
 
     private void publish(boolean connected, String message) {
+        final long eventGeneration = transportGeneration.current();
         status = message == null ? "USB status unavailable" : message;
         Log.i(TAG, status);
         updateNotification();
@@ -533,7 +534,7 @@ public final class ImuUsbService extends Service {
         if (current != null) {
             mainHandler.post(() -> {
                 Listener target = listener;
-                if (target == current) target.onUsbStateChanged(connected, status, transportGeneration.current());
+                if (target == current) target.onUsbStateChanged(connected, status, eventGeneration);
             });
         }
     }

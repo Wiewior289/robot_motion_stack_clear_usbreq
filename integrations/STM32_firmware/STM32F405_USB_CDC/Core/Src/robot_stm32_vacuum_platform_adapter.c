@@ -644,12 +644,22 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
         ((out_feedback->platform_ready != 0U) &&
          (adapter->output_fault == 0U) &&
          (adapter->traction_fault_latched == 0U)) ? 1U : 0U;
-    left_stopped = (adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT].ever_applied == 0U) ?
-        1U : adapter_wheel_quiet_qualified(
-            adapter, ROBOT_WHEEL_ENCODER_LEFT, &snapshot);
-    right_stopped = (adapter->output_sequence[ROBOT_WHEEL_ENCODER_RIGHT].ever_applied == 0U) ?
-        1U : adapter_wheel_quiet_qualified(
-            adapter, ROBOT_WHEEL_ENCODER_RIGHT, &snapshot);
+    if (adapter->drive_started == 0U)
+    {
+        left_stopped = 0U;
+        right_stopped = 0U;
+    }
+    else
+    {
+        left_stopped =
+            (adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT].ever_applied == 0U) ?
+            1U : adapter_wheel_quiet_qualified(
+                adapter, ROBOT_WHEEL_ENCODER_LEFT, &snapshot);
+        right_stopped =
+            (adapter->output_sequence[ROBOT_WHEEL_ENCODER_RIGHT].ever_applied == 0U) ?
+            1U : adapter_wheel_quiet_qualified(
+                adapter, ROBOT_WHEEL_ENCODER_RIGHT, &snapshot);
+    }
     out_feedback->stopped =
         ((left_stopped != 0U) && (right_stopped != 0U)) ? 1U : 0U;
     out_feedback->fault_flags = 0U;

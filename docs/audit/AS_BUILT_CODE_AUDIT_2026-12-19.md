@@ -1180,3 +1180,28 @@ Use the actual current codec constraints. In particular, STOP must encode zero l
 The latest checked CI at commit `5534be639229f171393759562d2c281710c24b4f` completed successfully: STM32F405 firmware build run 180 and Android build/unit-test run 654. Those results validate the tests and sources that were actually included in those runs; they do not fill the positive-path coverage gap above.
 
 No firmware behavior was changed by this audit note. No physical motor, relay, encoder, or stop-distance behavior is inferred from host CI.
+
+
+## 29. Positive CZAR motion-path test added (2026-12-19)
+
+Status: `IMPLEMENTED`, execution `UNVERIFIED` pending matching CI evidence.
+
+A separate positive-path scenario was added to `docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c`.
+The original fail-closed and bad-CRC tests remain in place.
+
+The new scenario:
+1. sends a valid HEARTBEAT through CZAR parser → bench accept → application router → dispatcher;
+2. sends BENCH_CONTROL ARM through the same CZAR/bench path; the registered test callback invokes the real `RobotMotionController_ArmWithReason()`;
+3. sends SET_MOTION through the production control-link codec and dispatcher;
+4. invokes the real controller Step and checks the fake platform's applied linear/angular target;
+5. sends another HEARTBEAT and checks MOTION_STATUS reports MOVING and the active command ID;
+6. sends P0 STOP through the dispatcher and checks the controller starts the platform stop callback;
+7. verifies STOPPING persists while fake feedback reports not stopped, then verifies transition to SAFE_STANDBY only after feedback reports stopped.
+
+The fixture uses the bounded supervised bench controller values already present in the firmware profile: watchdog 1.5 s, stop timeout 1 s, command validity 500 ms, max linear 120 mm/s, max angular 600 mrad/s, presets 100 mm/s and 400 mrad/s, and the documented initial bench ARM exception. The fake feedback marks the platform ready and interlocks valid; this validates software routing and state transitions only.
+
+The workflow step label was updated to describe both fail-closed and positive-path coverage. `tests/README.md` documents the test and its evidence boundary.
+
+### Verification boundary
+
+The source changes are committed, but no matching GitHub Actions run has yet been returned for the latest test/workflow commits. Therefore the new test is not marked PASS and the positive path remains `UNVERIFIED` until a matching workflow run completes successfully. No physical traction behavior is inferred.

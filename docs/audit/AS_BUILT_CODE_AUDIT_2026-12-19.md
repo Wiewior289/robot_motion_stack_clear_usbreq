@@ -319,3 +319,69 @@ Audit implication:
 - Keep three separate concepts in later contracts and tests: (1) pulse-derived speed magnitude/period validity, (2) direction inferred from the applied L298N state, and (3) whether that wheel is currently required to provide feedback by the active target/maneuver.
 - Do not interpret a missing pulse as a universal fault. Classify it against the per-wheel target and startup/closed-loop phase. Conversely, do not silently forgive missing pulses on an active nonzero-target wheel after closed-loop handoff.
 - Do not use this encoder arrangement as proof of actual direction or as a safety-rated stop sensor.
+
+
+## 15. Startup acquisition, stale feedback, stop qualification and reversal gates
+
+Scope note: this section records current code and host-test behavior only. The numeric values are explicitly not production-qualified in the firmware source. Final thresholds and maneuver-specific policy are deferred until bench/hardware tests produce evidence. No threshold is being recommended or tuned in this audit pass.
+
+### Current configured values (as-built, not validated)
+
+The runtime configuration in `robot_firmware_app.c` currently sets:
+- Startup duty: 200 permille for each wheel.
+- First-edge timeout: 50,000 us for each wheel.
+- Pulse-period timeout after the first edge: 50,000 us for each wheel.
+- Maximum encoder edge age: 100,000 us for each wheel.
+- Stop qualifier: 720 selected-edge counts/revolution, 191,640 um circumference, max qualified speed 10 mm/s, minimum coast quiet interval 50,000 us.
+- Reversal deadtime is supplied separately to `AttachDrive()`; its runtime callsite/value must be traced and recorded separately before this item is complete.
+- The source comment explicitly calls startup/PI/quiet values existing host-test bench values carried into the first supervised bring-up profile, not production-qualified motor constants.
+
+These are current constants, not measured safe/functional limits. The wheel geometry is documented in source, but actual encoder pulse calibration and mechanical stop behavior still require measurement.
+
+### Startup acquisition behavior
+
+- `RobotWheelStartupAcquisition_Begin()` records a per-wheel pulse-count baseline and enters WAIT_FIRST_EDGE.
+- No new pulse before the first-edge timeout produces FIRST_EDGE_TIMEOUT and FAULT.
+- The first count increment enters WAIT_PERIOD. The first edge alone is not treated as a valid speed measurement.
+- A valid estimator feedback sample moves acquisition to READY. If no valid period arrives before pulse-period timeout, acquisition faults.
+- In the production traction service, each nonzero-target wheel independently enters STARTUP. Startup duty is applied while waiting. The service does not hand any active wheel to closed-loop until all active wheels are READY and valid; the shared handoff is deliberate.
+- If one wheel becomes READY while its active peer is still acquiring, its startup duty is held. If that already-ready wheel's feedback becomes invalid before the peer is ready, the service latches a traction fault.
+- The adapter test `test_single_cycle_startup_shared_handoff_and_common_fault` covers sequential readiness and common fault on post-handoff feedback loss.
+
+### Stale feedback and missing-pulse behavior
+
+- The estimator returns NO_EDGE if no edge has ever been seen, NO_PERIOD after the first edge without a period, STALE when edge age exceeds the configured max edge age, and DIRECTION_UNKNOWN when a valid pulse period exists but the direction tracker cannot provide a stable applied direction.
+- The estimator does not convert no-edge into a measured zero speed.
+- In production service, a wheel with target exactly zero is INACTIVE and omitted from active feedback gating. This supports a wheel intentionally held stationary during a differential maneuver.
+- A wheel with nonzero target is active. During STARTUP it may temporarily lack valid feedback while waiting for the configured acquisition stages. Once in CLOSED_LOOP, invalid feedback immediately latches traction fault; there is no open-loop retry path.
+- Thus current behavior is not a single universal missing-pulse timeout: startup has first-edge and period timeouts; closed-loop uses estimator edge-age validity and immediately faults when the active wheel's estimate is invalid. The active-vs-inactive distinction is based on the computed wheel target, not on a semantic classification of a named maneuver such as turn or U-turn.
+- A maneuver in which one wheel's computed target is exactly zero is represented by the inactive-wheel rule. If a wheel is physically expected to pause but still has a nonzero computed target, current code does not grant a special no-pulse allowance after handoff.
+
+### Stop qualification behavior
+
+- Stop qualification begins only after a successful coast operation and requires that the wheel has previously produced at least one encoder edge. If no edge has ever been observed, the qualifier reports UNKNOWN and cannot qualify quiet.
+- Any new pulse during the coast window updates the last pulse count/timestamp and restarts the no-pulse age condition.
+- QUIET requires both elapsed coast time and age since last pulse to reach the computed required interval. The computed interval is the larger of the geometry-derived time corresponding to the configured max qualified speed and the configured minimum coast quiet interval.
+- With the current constants, the geometry-derived interval is approximately 26.62 ms, so the 50 ms minimum dominates. This is arithmetic from current constants, not a physical validation.
+- The adapter's stopped feedback uses this qualifier for wheels that have ever been energized. A never-energized wheel is treated as stopped. A previously energized wheel without a prior encoder edge cannot be qualified as stopped by this mechanism.
+- Stop qualification is a low-speed/no-pulse inference, not proof of zero physical velocity. The threshold and required duration need hardware correlation with coast-down measurements.
+
+### Reversal sequencing
+
+- First-ever energization bypasses the reversal deadtime/quiet gate.
+- A direction change first requests coast, records a coast timestamp, then waits for both configured reversal deadtime and stop-quiet qualification before applying the opposite direction.
+- The stop qualifier is therefore part of the reversal gate, not just controller STOP feedback.
+- The sequencer tests cover coast confirmation, deadtime boundary and quiet qualification. The adapter tests cover output/coast failures and startup/reversal paths, but host fakes do not establish actual motor coast-down timing or wheel direction on hardware.
+
+### Audit conclusions and deferred validation
+
+- `IMPLEMENTED`: separate first-edge and pulse-period startup timeouts; per-wheel startup; zero-target inactive handling; post-handoff active-wheel feedback fault; stop quiet qualification; reversal deadtime plus quiet gate.
+- `CONFIRMED` in host-test scope: the listed state transitions and boundary conditions exercised by the named unit tests. This is not hardware confirmation.
+- `UNVERIFIED`: whether 50 ms first-edge timeout is achievable at the selected startup duty for the real motor, load, battery voltage and surface.
+- `UNVERIFIED`: whether 50 ms pulse-period timeout and 100 ms max edge age are compatible with the minimum intended wheel speed and selected-edge encoder resolution.
+- `UNVERIFIED`: whether the 50 ms quiet floor and 10 mm/s qualification threshold correlate with an acceptably stopped wheel after coast-down.
+- `UNVERIFIED`: actual direction correctness under slip, stall, wheel lift or wiring fault. The single-channel encoder cannot independently validate direction.
+- `UNDEFINED`: whether future maneuver policy should allow a bounded no-pulse interval for a wheel with a nonzero target during a particular turn/reversal profile. Current implementation only has the exact-zero target inactive rule; do not infer a broader allowance.
+- `UNDEFINED`: behavior/acceptance policy for a previously energized wheel that has never generated an encoder edge when stop proof is requested. Current qualifier returns UNKNOWN; the higher-level safety consequence must be checked in controller stop path and hardware test plan.
+- Threshold tuning is intentionally deferred. First collect real pulse-period distributions, startup edge latency, coast-down pulse tails, and wheel-specific behavior for straight drive, pivot/turn and return-to-zero maneuvers. Only then revise constants and contracts with measured evidence.
+

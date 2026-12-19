@@ -166,9 +166,10 @@ public final class ImuUsbService extends Service {
         if (value != null) {
             final boolean connected = isConnected();
             final String snapshot = status;
+            final long generation = transportGeneration.current();
             mainHandler.post(() -> {
                 Listener current = listener;
-                if (current == value) current.onUsbStateChanged(connected, snapshot);
+                if (current == value) current.onUsbStateChanged(connected, snapshot, generation);
             });
         }
     }

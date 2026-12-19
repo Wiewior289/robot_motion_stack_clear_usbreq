@@ -1133,3 +1133,50 @@ Covered transitions:
 The test does not yet verify re-acceptance of a new motion command after lease expiry, nor full application glue invocation. It verifies the current controller/policy composition at host level, not HAL GPIO or physical relay state.
 
 The CI workflow includes this test and is enabled for the audit branch. Results must be read from the matching commit's STM32 workflow run before marking it `CONFIRMED`.
+
+
+
+## 28. CZAR → application router → ARM → motion positive-path coverage gap (2026-12-19)
+
+Status: `CONTRADICTION` (test naming/description overstates exercised behavior); positive-path integration remains `UNVERIFIED`.
+
+A fresh source inspection of `docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c` shows that the test named `test_czar_to_controller_fail_closed()` currently:
+
+1. initializes `RobotMotionBench`;
+2. initializes `RobotMotionController` with an all-zero configuration;
+3. verifies that direct ARM is rejected and dispatcher readiness remains false;
+4. sends a valid CZAR-framed SET_MOTION request through `CzarParser_Feed()`, `RobotMotionBench_Accept()` and `RobotMotionBench_ProcessWithTrace()`;
+5. verifies that the command is not accepted and no platform apply callback occurs.
+
+The second test verifies that a bad-CRC transaction is surfaced as a CZAR transport error and does not reach application command dispatch.
+
+This is useful fail-closed and transport-error coverage. It does **not** exercise:
+- `RobotMotionBench_SetControlHandler()` with a production-equivalent ARM/DISARM callback;
+- BENCH_CONTROL ARM request/response through the CZAR parser and bench router;
+- accepted HEARTBEAT followed by accepted SET_MOTION in an armed session;
+- controller Step consuming the accepted command and calling the platform apply callback;
+- MOTION_STATUS state/command correlation after motion;
+- P0 STOP through the same full path and subsequent stop completion.
+
+The test's fake `read_feedback()` always reports `stopped=1`; this is suitable for the existing fail-closed test but cannot model a moving-to-stopped transition. A positive-path fixture must make feedback state controllable and must keep the actual production codecs, application router, dispatcher and controller in the call chain. It must not directly set dispatcher readiness or call the controller command-apply path as a substitute for application dispatch.
+
+### Required next test
+
+Add a separate positive-path test rather than weakening or renaming the existing fail-closed regression. Use a nonzero, bounded supervised bench configuration matching the current firmware profile; install a test control callback that calls the real `RobotMotionController_ArmWithReason()`; feed CZAR-wrapped application messages through the real parser and `RobotMotionBench`; and observe fake platform callbacks and encoded responses.
+
+At minimum, test:
+1. valid heartbeat establishes the session heartbeat;
+2. BENCH_CONTROL ARM is accepted only after the real controller checks pass;
+3. SET_MOTION is accepted by the real dispatcher only after ARM;
+4. controller Step applies the resulting target through `RobotMotionPlatformOps.apply_body_velocity()`;
+5. a subsequent status-bearing request reports the actual controller state and active command correlation;
+6. P0 STOP is accepted and starts the local stop callback independently of readiness;
+7. controlled stop completes only after feedback reports stopped, not merely after a zero target is written.
+
+Use the actual current codec constraints. In particular, STOP must encode zero linear/angular velocity and zero lease duration; do not weaken codec validation to accommodate a test helper.
+
+### Evidence boundary
+
+The latest checked CI at commit `5534be639229f171393759562d2c281710c24b4f` completed successfully: STM32F405 firmware build run 180 and Android build/unit-test run 654. Those results validate the tests and sources that were actually included in those runs; they do not fill the positive-path coverage gap above.
+
+No firmware behavior was changed by this audit note. No physical motor, relay, encoder, or stop-distance behavior is inferred from host CI.

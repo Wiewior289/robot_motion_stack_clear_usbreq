@@ -445,6 +445,25 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     assert(RobotStm32VacuumPlatformAdapter_StartDrive(
         &adapter) == 1U);
     assert(drive.started == 1U);
+
+    /*
+     * A coherent live capture snapshot plus initialized/started zero-output
+     * bridge is sufficient for the initial supervised bench ARM state. No
+     * encoder speed is fabricated from the one-edge/no-period estimator state.
+     */
+    {
+        RobotMotionPlatformFeedback motion_feedback;
+        assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+            &adapter) == 1U);
+        assert(RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
+            &adapter, &motion_feedback) == ROBOT_MOTION_PLATFORM_OK);
+        assert(motion_feedback.feedback_valid == 1U);
+        assert(motion_feedback.platform_ready == 1U);
+        assert(motion_feedback.interlocks_ok == 1U);
+        assert(motion_feedback.stopped == 1U);
+        assert(adapter.feedback.feedback_valid == 0U);
+    }
+
     assert(RobotStm32VacuumPlatformAdapter_Init(
         &adapter, &encoder, &config) == 0U);
     assert(adapter.drive == &drive);

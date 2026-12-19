@@ -1019,6 +1019,12 @@ void RobotFirmwareApp_Service(void)
          */
         (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
             &motion_platform_adapter);
+        if (RobotControlDispatcher_TakeSessionChange(
+                &motion_bench.control_dispatcher) != 0U)
+        {
+          RobotMotionController_StopForSessionChange(
+              &motion_controller, control_now_us);
+        }
         RobotMotionController_Step(&motion_controller, control_now_us);
 
         if ((motion_platform_adapter.initialized != 0U) &&

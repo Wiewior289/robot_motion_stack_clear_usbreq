@@ -10,10 +10,11 @@ typedef struct
     uint32_t disable_count;
 } FakeRelay;
 
-static void fake_enable(void *context)
+static uint8_t fake_enable(void *context)
 {
     FakeRelay *relay = (FakeRelay *)context;
     relay->enable_count++;
+    return 1U;
 }
 
 static void fake_disable(void *context)

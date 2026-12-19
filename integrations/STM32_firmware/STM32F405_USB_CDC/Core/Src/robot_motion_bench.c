@@ -624,9 +624,10 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
 
     /*
      * The application dispatcher owns HEARTBEAT and MOTION_COMMAND routing.
-     * It records heartbeat reception time and queues commands only when a
-     * Motion Controller has explicitly declared itself ready. In this bench
-     * build readiness remains false, so commands are safely rejected.
+     * It records heartbeat reception time and queues commands only when the
+     * firmware-owned Motion Controller has declared itself ready. Readiness
+     * is established by the controller's accepted ARM path, never by Android.
+     * P0 STOP remains accepted independently of readiness.
      */
     if ((route == ROBOT_APPLICATION_ROUTE_HEARTBEAT) ||
         (route == ROBOT_APPLICATION_ROUTE_MOTION_COMMAND) ||

@@ -241,3 +241,47 @@ Important distinction:
 4. Verify controller/adapter stop semantics: `request_stop`, target invalidation, zero PWM application, wheel quiet qualification, and timeout/fault transitions.
 5. Inspect unit/integration tests and CI status before assigning `CONFIRMED` to any of these paths.
 
+
+
+## 12. Test inventory and CI wiring inspected
+
+Sources:
+- `.github/workflows/stm32-firmware-build.yml`
+- `.github/workflows/robot-motion-controller.yml`
+- `.github/workflows/android.yml`
+- `docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c`
+- `docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c`
+- `docs/STM32_INTEGRATIONS/test_robot_motion_controller.c`
+- `tests/README.md`
+
+Observed:
+- Host tests exist for CZAR parser, application router, Control Link C codec, dispatcher, controller, full CZAR-to-motion-controller path, scheduler, adapter and traction primitives.
+- Android CI workflow builds Android testDebugUnitTest and APKs, and separately compiles/runs the STM32 CZAR host test.
+- STM32 firmware workflow compiles and runs multiple portable host tests, including router, Control Link codec, motion bench, controller, scheduler and full firmware motion path.
+- Controller tests cover STOP while disarmed, STOP preemption of active motion, disarm during STOPPING and stop-feedback timeout to FAULT.
+- Dispatcher tests cover STOP preemption of pending SET_MOTION and rejection of SET_MOTION while STOP remains pending.
+- The full motion-path test covers fail-closed behavior with a zeroed controller configuration and CRC-error transport handling.
+- `tests/README.md` explicitly lists hardware tests still required: sensor cadence/jitter, callback delay, queue drops, physical Android↔STM32 reconnect/stream integrity and realistic-load STM32 processing/failsafe behavior.
+- The same README explicitly states that adapter host tests do not test physical TIM5 capture/interrupt behavior, GPIO timing, motor behavior or hardware commissioning.
+
+CI branch wiring concern:
+- `.github/workflows/stm32-firmware-build.yml` push trigger lists `main`, several feature/work branches, including `work/traction-bringup-contract-2026-12-18`, but does **not** list `audit/traction-as-built-2026-12-19`.
+- Its pull_request trigger has path filters but no branch allowlist. Therefore an ordinary push to the audit branch does not trigger this STM32 workflow; a PR event may trigger it when changed paths match.
+- `.github/workflows/robot-motion-controller.yml` only targets `feature/modular-motion-controller-v1`, so it is not the audit branch's push validation path.
+- `.github/workflows/android.yml` has unfiltered push and pull_request triggers, so it does include pushes to the audit branch.
+
+Status:
+- Test source presence: `IMPLEMENTED`.
+- Test intent/coverage for the listed scenarios: `IMPLEMENTED` based on inspected test source.
+- Actual CI pass/fail for the audit branch: `UNVERIFIED`; no workflow run result has been fetched in this pass.
+- Hardware validation: `DOCUMENTED_ONLY` as pending in `tests/README.md`.
+
+## 13. Correction / caution: adapter readiness must be rechecked at the exact runtime callback
+
+The broad adapter host-test documentation says the bridge deliberately keeps `platform_ready`, `interlocks_ok` and `stopped` false because commissioning and physical stop proof are absent. Earlier inspection notes described adapter-derived readiness using driver attachment/start state and software fault flags. These statements may refer to different adapter revisions, callback layers or test-vs-production behavior. Do not collapse them into one conclusion.
+
+Required next action:
+- Inspect the exact `RobotStm32VacuumPlatformAdapter_ReadMotionFeedback()` implementation and its `RobotMotionPlatformOps` binding in the current branch.
+- Compare that exact implementation with the adapter host-test assertions and docs.
+- Record a `CONTRADICTION` only if both statements concern the same current implementation and runtime path. Until then this point is `UNVERIFIED`.
+

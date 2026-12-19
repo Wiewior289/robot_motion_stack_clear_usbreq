@@ -89,7 +89,9 @@ static size_t encode_motion(uint8_t *out, uint32_t message_id,
     c.message_id = message_id;
     c.command_id = command_id;
     c.command_code = code;
-    c.linear_velocity_mm_s = 100;
+    /* STOP payload contract requires both velocity fields and lease to be zero. */
+    c.linear_velocity_mm_s =
+        (code == ROBOT_CONTROL_COMMAND_STOP) ? 0 : 100;
     c.valid_for_ms = lease_ms;
     assert(RobotControlLinkV1_EncodeMotionCommand(
         &c, out, ROBOT_MOTION_MAX_MESSAGE_SIZE, &n) == ROBOT_MOTION_STATUS_OK);

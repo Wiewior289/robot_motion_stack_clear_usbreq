@@ -818,3 +818,81 @@ Observed:
 8. `UNVERIFIED`: electrical behavior on relay-module power loss, USB VBUS removal and MCU reset while the relay is energized.
 
 No source code was modified during this section. This entry records static source/documentation findings only; no physical commissioning or hardware test is claimed.
+
+## 21. ARM/DISARM integration boundary and contract drift (2026-12-19)
+
+Status: source paths inspected; hardware relay behavior remains unverified.
+
+### Current firmware ARM path
+
+Sources:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_estop_relay.c`
+
+Observed:
+- The live firmware registers `FirmwareBenchControl()` as the MotionBench control handler.
+- BENCH_CONTROL operation 1 invokes `RobotMotionController_ArmWithReason()`.
+- ARM checks controller initialization, latched FAULT, active stop request, nonzero/consistent motion configuration, readable feedback, platform readiness, software interlocks, platform fault flags, stopped feedback (except the configured initial bench exception), and link-watchdog validity.
+- If controller ARM succeeds, the firmware calls `RobotEstopRelay_RequestPermit(1U, 1U)`. The two relay API arguments are constant true values, not sampled local ARM or independent safety-interlock inputs.
+- If the relay-permit request fails, the handler calls controller DISARM and returns an interlock-open rejection.
+- The firmware initializes the relay module by forcing PC1 LOW before runtime operation.
+- Successful ARM sets the controller armed/READY and dispatcher motion readiness, then requests PC1 HIGH. The relay module only records the software request; it does not read contact position.
+
+### Current firmware DISARM path
+
+Observed:
+- BENCH_CONTROL operation 2 calls `RobotMotionController_Disarm()`, then `RobotEstopRelay_Disable()`, and returns accepted.
+- Controller DISARM clears `armed` and dispatcher readiness immediately.
+- If controller state is READY or MOVING, DISARM calls the local platform `request_stop` path and enters STOPPING with terminal state SAFE_STANDBY.
+- If already STOPPING, DISARM preserves the active stop sequence and changes its terminal state to SAFE_STANDBY.
+- If not moving/stopping and not FAULT, controller state becomes SAFE_STANDBY.
+- The relay disable request is issued by the BENCH_CONTROL handler independently of completion of the controlled stop. Therefore software DISARM revokes PC1 permit while the controller may still be in STOPPING; physical behavior depends on the external power topology and is not proven by host tests.
+
+### PC13 local ARM input
+
+Observed:
+- PC13 / LOCAL_ARM_BTN is configured as a pulled-down GPIO input in CubeMX.
+- The inspected live ARM handler does not read PC13, debounce it, or require a local button edge.
+- Remote Android BENCH_CONTROL ARM is currently the active software ARM request path.
+- The relay request call passes `local_arm_valid=1U` as a constant. This is not a verified local authorization input.
+
+Classification:
+- `IMPLEMENTED`: Android BENCH_CONTROL ARM/DISARM request reaches the live firmware handler.
+- `IMPLEMENTED`: controller checks and state transitions described above.
+- `IMPLEMENTED`: DISARM explicitly requests PC1 LOW.
+- `CONTRADICTION`: relay API argument names imply local ARM/interlock validation, but the live handler passes constant true values.
+- `DOCUMENTED_ONLY`: PC13 local-button ARM/debounce policy exists in hardware/protocol documentation but is not implemented in the inspected ARM call path.
+
+### STOP, watchdog, scheduler and relay-permit coupling
+
+Observed:
+- Application P0 STOP enters the controller stop path and does not directly call `RobotEstopRelay_Disable()`.
+- Link-watchdog expiry clears armed/readiness and begins a local stop to SAFE_STANDBY; it does not directly disable PC1.
+- Command-lease expiry begins a local stop to STOPPED; it does not directly disable PC1.
+- Scheduler overrun calls controller DISARM and immediately steps the controller, but the scheduler-overrun branch does not directly call relay Disable.
+- The application service disables PC1 when controller state is FAULT.
+- Thus current relay-permit behavior is not uniform across STOP, DISARM, watchdog, lease and FAULT. This is a source fact, not a recommendation that the relay should remain energized after any particular event.
+
+### Contract drift
+
+`protocol/ROBOT_CONTROL_LINK_V1.md` section 9A contains older text stating that V1 has no Android ARM message and no remote path to set ARMED, and describes PC13 local ARM as the intended route. The current firmware/application code and Android console implement BENCH_CONTROL ARM/DISARM over the application link. This is a documentation/code contradiction unless the section is explicitly historical or superseded elsewhere in the contract.
+
+The product-level decision note `docs/audit/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md` records the intended separation of STOP, DISARM and E-STOP and the differing vacuum/mower event policy. It must not be used to relabel current firmware behavior as already implemented.
+
+### Test coverage gap
+
+- `test_robot_motion_controller.c` exercises the portable controller with a fake platform. It covers controller ARM preconditions, STOP, DISARM during STOPPING, watchdog/lease behavior and fault handling.
+- `test_robot_firmware_motion_path.c` exercises CZAR → MotionBench → dispatcher/controller with an all-zero fail-closed configuration. It does not execute the HAL-bound static `FirmwareBenchControl()` handler.
+- No inspected host test executes the actual ARM handler and asserts PC1 GPIO transitions for ARM, DISARM, relay-permit rejection, STOP, watchdog, scheduler overrun and FAULT.
+- No inspected test validates PC13 sampling/debounce or the physical relay contact state.
+- Hardware power interruption and contact feedback remain unverified.
+
+### Next audit items
+
+1. Inspect Android BENCH_CONTROL request/response lifecycle and retry/duplicate behavior against the STM32 handler.
+2. Inspect all controller and application call sites that can alter `armed`, dispatcher readiness and PC1, then build a transition matrix with exact event ordering.
+3. Identify the smallest HAL-independent seam needed to host-test the ARM/DISARM-to-relay policy without pretending to test physical GPIO or contacts.
+4. Keep product-specific E-STOP policy separate from current generic controller STOP/DISARM implementation until its contract and tests are agreed.
+
+No source code was modified for this section.

@@ -402,7 +402,7 @@ int main(void)
     test_drive_preset_enters_bounded_motion_slot();
     test_motion_status_snapshot();
     test_stop_idempotency_and_controller_gate();
-    test_session_reset_clears_pending_stop_but_preserves_readiness();
+    test_session_reset_invalidates_readiness_and_latches_stop_event();
     puts("ROBOT CONTROL dispatcher tests: PASS");
     return 0;
 }

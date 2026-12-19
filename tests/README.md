@@ -313,3 +313,22 @@ Expected output: `ROBOT RELAY CONTROLLER INTEGRATION tests: PASS`.
 This is a host-level controller/policy integration test, not a full invocation of the HAL-bound
 `FirmwareBenchControl()` or `RobotFirmwareApp_Service()`. It does not prove physical PC1,
 relay contact behavior, or motor stopping.
+
+
+## Full CZAR → ARM → motion → STOP host integration test
+
+`docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c` retains the fail-closed and bad-CRC
+regressions and adds a positive-path scenario. The positive path feeds CZAR-framed heartbeat,
+BENCH_CONTROL ARM, SET_MOTION and STOP messages through the production CZAR parser and
+`RobotMotionBench` application routing. Its ARM callback calls the real
+`RobotMotionController_ArmWithReason()`; the test does not set dispatcher readiness directly.
+
+The fake platform exposes valid feedback, readiness/interlocks, applied velocity and stop state.
+The test checks accepted ARM, accepted command result, controller application of the target,
+MOTION_STATUS state/active-command correlation, STOPPING after P0 STOP, and stop completion
+only after fake feedback reports stopped.
+
+The STM32 workflow compiles this test together with the production parser, router, dispatcher,
+control-link codec, bench and motion-controller sources. CI execution for the new commit must
+pass before this scenario is marked verified. This is a host integration test, not physical
+motor, encoder, relay or stop-distance commissioning.

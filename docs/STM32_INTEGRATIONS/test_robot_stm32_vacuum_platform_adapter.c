@@ -1111,7 +1111,7 @@ int main(void)
     test_coast_failure_latches_fault_and_requests_stop();
     test_pwm_start_failure_latches_adapter_output_fault();
     test_stale_pi_duty_expires_to_l298n_coast();
-    test_motion_platform_ops_bridge_is_fail_closed();
+    test_motion_platform_ops_bridge_readiness_and_stop_feedback();
     test_firmware_controller_binding_stays_fail_closed();
     test_single_cycle_startup_shared_handoff_and_common_fault();
     test_zero_target_wheel_is_excluded_from_control_gate();

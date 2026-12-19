@@ -285,3 +285,37 @@ Required next action:
 - Compare that exact implementation with the adapter host-test assertions and docs.
 - Record a `CONTRADICTION` only if both statements concern the same current implementation and runtime path. Until then this point is `UNVERIFIED`.
 
+
+
+## 14. Hardware encoder model and traction feedback semantics
+
+Status: `IMPLEMENTED` for the software model; physical pulse polarity, resolution and timing remain `UNVERIFIED`.
+
+Hardware constraint supplied for this audit:
+- Each driven wheel has one IR pulse channel. The signal provides pulse events/period, not quadrature direction.
+- Direction is inferred from the direction state applied to the corresponding L298N inputs. This is commanded/applied direction, not an independent measurement of actual wheel direction.
+- At startup from zero, no pulse is expected until the wheel begins moving and the first encoder edge arrives. A speed estimate requires a pulse period; the first edge alone does not establish a period.
+- A wheel whose calculated target speed is zero may legitimately remain without pulses during a differential-drive maneuver. This must not be treated as loss of feedback for the other active wheel.
+
+Observed source behavior:
+- `robot_stm32_vacuum_platform_adapter.c` passes pulse count, pulse period, last-edge timestamp and edge-seen state to the wheel speed estimator. It obtains the signed direction from `RobotWheelDirectionTracker_GetStableDirection()`; the direction tracker is updated through `SetAppliedDirection()` after the L298N direction operation has been prepared/confirmed.
+- The software therefore constructs signed wheel speed from unsigned pulse timing plus the applied L298N direction epoch. The encoder itself does not measure direction.
+- The adapter publishes a per-wheel valid mask. Its aggregate `feedback_valid` requires both wheel estimates to be valid. This aggregate is used for complete-pair/odometry semantics, while the production traction service has a separate `active_mask` and per-active-wheel validity gate.
+- In `robot_stm32_vacuum_traction_service.c`, a wheel with target speed exactly zero is put in `WHEEL_CONTROL_INACTIVE`, its startup acquisition is cleared and its PI state is reset. It is omitted from `active_mask`; the active wheel can proceed without requiring an encoder estimate from the inactive wheel.
+- A nonzero target, including a newly commanded start or reversal, puts that wheel into `WHEEL_CONTROL_STARTUP`. Startup acquisition is per wheel. The inspected adapter test demonstrates the sequence: first edge leaves acquisition waiting for a period; a subsequent edge with a nonzero period makes that wheel READY. Shared PI handoff waits until all active wheels are ready.
+- After handoff, loss of valid feedback on any active wheel latches a common traction fault and coasts both outputs. The host test explicitly exercises this case.
+- A transition from a zero target to a nonzero target starts a fresh direction/startup epoch. A direction reversal also resets the affected wheel's PI state and requires the output sequencer/L298N direction preparation path.
+- The L298N driver writes IN1/IN2 or IN3/IN4 GPIO direction states and applies PWM separately. Direction is prepared with zero duty; a direction change is not applied while the channel command is nonzero. Coast drives both corresponding IN pins low and sets PWM duty to zero.
+
+Important distinctions and gaps:
+- `CONFIRMED` in host-test scope: zero-target wheel exclusion and independent startup acquisition are covered by adapter tests. This is software test evidence, not a physical maneuver test.
+- `IMPLEMENTED`: startup is not treated as an immediate zero-speed measurement. It waits for edge/period acquisition. The exact startup timeout/failure thresholds and their calibration against the real wheel/encoder pulse rate still require parameter-level review and hardware measurement.
+- `CONTRADICTION / API SEMANTICS RISK`: the split feedback path `UpdateEncoderFeedback()` marks aggregate feedback invalid unless both wheel estimates are valid and invalidates its control output when that aggregate is incomplete. The production `RobotStm32VacuumPlatformAdapter_Service()` instead uses the active-wheel mask and permits an exactly-zero-target wheel to be inactive. These are different contracts; callers must not assume the split API has the same zero-wheel tolerance as the production service.
+- `UNDEFINED`: the current target-zero rule is explicit, but no inspected evidence establishes a broader rule that a wheel with a nonzero target may temporarily produce no pulses during a maneuver. Such a case is currently treated as startup acquisition before handoff and as feedback loss/fault after handoff.
+- `UNVERIFIED`: whether the applied L298N direction always corresponds to actual wheel direction under stall, slip, wiring fault or mechanical obstruction. A single-channel encoder cannot independently detect wrong-way motion.
+- `UNVERIFIED`: physical encoder pulse integrity, pulses-per-revolution, minimum measurable speed, maximum edge age, startup timeout and stop-quiet thresholds on the assembled robot.
+
+Audit implication:
+- Keep three separate concepts in later contracts and tests: (1) pulse-derived speed magnitude/period validity, (2) direction inferred from the applied L298N state, and (3) whether that wheel is currently required to provide feedback by the active target/maneuver.
+- Do not interpret a missing pulse as a universal fault. Classify it against the per-wheel target and startup/closed-loop phase. Conversely, do not silently forgive missing pulses on an active nonzero-target wheel after closed-loop handoff.
+- Do not use this encoder arrangement as proof of actual direction or as a safety-rated stop sensor.

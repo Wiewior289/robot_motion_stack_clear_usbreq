@@ -104,6 +104,8 @@ uint8_t RobotMotionController_ArmWithReason(
 
     if ((controller == NULL) || (controller->initialized == 0U))
         reason = ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+    else if (controller->dispatcher->session_change_pending != 0U)
+        reason = ROBOT_MOTION_ARM_REASON_STOP_IN_PROGRESS;
     else if (controller->state == ROBOT_MOTION_CONTROLLER_FAULT)
         reason = ROBOT_MOTION_ARM_REASON_FAULT_LATCHED;
     else if (controller->stop_request_active != 0U)
@@ -160,6 +162,40 @@ uint8_t RobotMotionController_Arm(
     RobotMotionController *controller, uint32_t now_us)
 {
     return RobotMotionController_ArmWithReason(controller, now_us, NULL);
+}
+
+
+void RobotMotionController_StopForSessionChange(
+    RobotMotionController *controller, uint32_t now_us)
+{
+    if ((controller == NULL) || (controller->initialized == 0U))
+        return;
+
+    controller->armed = 0U;
+    RobotControlDispatcher_SetMotionControllerReady(controller->dispatcher, 0U);
+    if (controller->state == ROBOT_MOTION_CONTROLLER_FAULT)
+        return;
+
+    if (controller->state == ROBOT_MOTION_CONTROLLER_STOPPING)
+    {
+        controller->state_after_stop = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
+        return;
+    }
+
+    if ((controller->state == ROBOT_MOTION_CONTROLLER_MOVING) ||
+        (controller->state == ROBOT_MOTION_CONTROLLER_READY))
+    {
+        (void)begin_stop(controller, now_us, ROBOT_MOTION_STOP_COMMAND,
+                         ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    }
+    else
+    {
+        controller->state = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
+        controller->state_after_stop = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
+        RobotControlDispatcher_SetMotionStatus(
+            controller->dispatcher, (uint8_t)controller->state,
+            controller->active_command_id, controller->fault_flags);
+    }
 }
 
 void RobotMotionController_Disarm(

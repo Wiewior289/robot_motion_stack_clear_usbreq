@@ -1070,3 +1070,46 @@ The source-level meaning is:
 Use the precise description **"PWM interface started with zero duty; traction output initialized but no drive command applied"**. The runtime flag `drive_started` indicates software/platform initialization success, not wheel motion, motor rotation or physical drive-stage validation.
 
 No source code or runtime contract was modified by recording this policy. The next implementation step is to add a HAL-independent application-policy seam and tests for the transitions above, then reconcile the live protocol/handoff contracts. Do not silently change the current firmware until those tests expose the exact delta.
+
+
+## 26. HAL-independent relay-permit policy seam (2026-12-19)
+
+Status: `IMPLEMENTED` (shared policy module and firmware call sites added); host-test execution and target build remain pending CI.
+
+### Files added
+
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_relay_permit_policy.h`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_relay_permit_policy.c`
+- `docs/STM32_INTEGRATIONS/test_robot_relay_permit_policy.c`
+
+### Integration
+
+`robot_firmware_app.c` now supplies the policy module with two injected operations:
+- enable callback delegates to `RobotEstopRelay_RequestPermit(1U, 1U)` and propagates its success/failure;
+- disable callback delegates to `RobotEstopRelay_Disable()`.
+
+The live BENCH_CONTROL ARM handler uses the shared `ARM_ACCEPTED` policy event after controller ARM succeeds. If the relay request fails, the existing controller DISARM rollback remains. Explicit BENCH_CONTROL DISARM uses the shared `DISARM` event. The motion service uses the shared `FAULT` event when the controller is in FAULT.
+
+The policy maps:
+- ARM_ACCEPTED -> ENABLE;
+- DISARM and FAULT -> DISABLE;
+- STOP, LINK_WATCHDOG, COMMAND_LEASE_EXPIRED, SCHEDULER_OVERRUN and ARM_REJECTED -> KEEP.
+
+The existing relay module remains the HAL boundary. No GPIO register or HAL behavior was moved into the portable policy module.
+
+### Test coverage and limits
+
+The host test injects fake relay operations and checks every event mapping plus callback dispatch and invalid-policy rejection. The same policy implementation is linked into firmware and host test.
+
+This test does not execute the full HAL-bound `FirmwareBenchControl()` handler, does not simulate controller state transitions, and does not observe physical PC1 or relay contacts. In particular:
+- the policy test proves that the shared policy maps STOP/watchdog/lease/overrun to KEEP; it does not yet prove that each controller transition reaches that event in a full application-level integration test;
+- ARM_REJECTED maps to KEEP, matching the current handler's no-explicit-disable behavior. If PC1 was already requested HIGH before a rejected ARM, this policy leaves it HIGH. That edge case remains a deliberate visible behavior, not a proven safety invariant;
+- the FAULT callback can be invoked on every service tick while FAULT remains latched, matching the existing repeated disable request behavior.
+
+### CI wiring
+
+The STM32 firmware workflow now compiles and runs `test_robot_relay_permit_policy.c` with `-Wall -Wextra -Werror -pedantic`. The firmware build script automatically includes the new source because it enumerates all C files under Core/Src.
+
+The audit branch is not in the STM32 workflow's push allowlist, so this edit alone does not guarantee an automatic run. The test and target build must be observed in an eligible workflow run or PR before marking them passed.
+
+No motor-control algorithm, PWM configuration, controller state machine, relay electrical implementation or hardware safety circuit was changed by this seam.

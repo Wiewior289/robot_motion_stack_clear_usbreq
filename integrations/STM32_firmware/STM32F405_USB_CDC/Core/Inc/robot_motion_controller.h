@@ -91,6 +91,12 @@ typedef struct
     int32_t preset_forward_velocity_mm_s;
     int32_t preset_reverse_velocity_mm_s;
     int32_t preset_turn_rate_mrad_s;
+    /*
+     * Explicit supervised bench-only policy: allow the first ARM from the
+     * known zero-output boot state without encoder-derived stopped proof.
+     * This does not weaken STOP completion after a wheel has been driven.
+     */
+    uint8_t bench_allow_initial_arm_without_stop_proof;
 } RobotMotionControllerConfig;
 
 typedef struct

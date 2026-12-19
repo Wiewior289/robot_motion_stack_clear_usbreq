@@ -1,5 +1,6 @@
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
+#include "robot_application_router.h"
 #include "robot_motion_controller.h"
 #include "robot_control_link_v1.h"
 #include <assert.h>

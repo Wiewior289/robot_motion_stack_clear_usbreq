@@ -192,3 +192,52 @@ Observed:
 6. Only after these steps, update the status matrix and add further AS-BUILT findings.
 
 YOLO11 directories are out of scope for this audit pass and must remain unchanged.
+
+
+## 9. Follow-up trace: STM32 RX discontinuity and application service
+
+Status: `CONFIRMED` (source call path inspected)
+
+Sources:
+- `USB_DEVICE/App/usbd_cdc_if.c`
+- `Core/Src/robot_firmware_app.c`
+
+Observed:
+- `RX_Buffer_Write()` latches the first overflow and discards all subsequent bytes until the main loop handles the event.
+- `RobotFirmwareApp_Service()` calls `CDC_TakeRxOverflow()` before `CDC_Read()`.
+- When overflow is reported, the CDC ring is flushed and `CzarParser_NotifyDiscontinuity()` is called before new bytes are fed to the parser.
+- Therefore the previously open CZAR candidate is explicitly invalidated after RX byte loss. This closes the earlier question about whether the overflow API is actually consumed.
+- RX parsing and TX pumping run in the application service loop, outside the motion tick block. The motion tick is separately scheduled and performs encoder feedback update, controller step, traction service and scheduler completion.
+
+Remaining uncertainty:
+- This confirms the software discontinuity path, not USB behavior on every host/controller combination.
+- Need inspect parser tests for exact resynchronization behavior after notification and verify the overflow counters are exposed in diagnostics.
+
+## 10. Follow-up trace: dispatcher to local motion stop
+
+Status: `IMPLEMENTED` (end-to-end source path found; physical behavior unverified)
+
+Observed:
+- `RobotControlDispatcher_Process()` decodes HEARTBEAT, MOTION_COMMAND and DRIVE_PRESET. It tracks heartbeat counter progression per CZAR session.
+- A new heartbeat updates `last_heartbeat_us`; duplicate/stale counters produce a status response but do not refresh watchdog time.
+- STOP is accepted into a dedicated slot even if the motion controller is not ready. It clears the pending SET_MOTION slot and command lease.
+- SET_MOTION / drive presets are accepted only while `motion_controller_ready` is true.
+- `RobotMotionController_Step()` consumes a pending STOP before platform feedback/readiness checks and starts the local stop sequence.
+- While armed, controller Step checks link watchdog and command lease expiry. Link watchdog expiry begins a stop to SAFE_STANDBY; lease expiry begins a stop to STOPPED.
+- Stop completion is based on platform feedback `stopped`. If feedback is missing while stopping or stop timeout expires, controller enters FAULT.
+- `begin_stop()` calls the platform `request_stop` operation; the controller does not treat command acceptance or CZAR ACK as physical stop proof.
+- `RobotFirmwareApp_Service()` calls the motion controller at the configured fixed-phase scheduler cadence. Scheduler overrun disarms and runs the local stop path; scheduler fault remains latched.
+- The firmware app explicitly comments that PC1 relay control is a request, not contact feedback; the independent physical NC E-STOP remains separate.
+
+Important distinction:
+- A STOP application response with COMMAND_RESULT=ACCEPTED means the dispatcher accepted/queued the request. It does not mean the stop sequence completed.
+- The controller's later state/feedback is the separate software confirmation path. Neither is a substitute for validating the physical NC E-STOP circuit and power stage on hardware.
+
+## 11. New implementation concerns to investigate
+
+1. `RobotControlDispatcher_Process()` has a single `last_command_id` / `last_command` replay record. Inspect behavior when a STOP is followed by a newer SET_MOTION before the STOP slot is consumed, and how the controller state prevents unsafe replacement.
+2. Dispatcher session reset clears command slots and lease but preserves `motion_controller_ready`. Verify whether session change while armed is intentionally safe and whether the controller independently detects the session transition and stops. The inspected dispatcher code alone does not establish that.
+3. Inspect the complete `RobotMotionBench_ProcessWithTrace()` dispatch order and error path to establish whether malformed/unsupported application messages can affect motion state or CZAR transaction completion.
+4. Verify controller/adapter stop semantics: `request_stop`, target invalidation, zero PWM application, wheel quiet qualification, and timeout/fault transitions.
+5. Inspect unit/integration tests and CI status before assigning `CONFIRMED` to any of these paths.
+

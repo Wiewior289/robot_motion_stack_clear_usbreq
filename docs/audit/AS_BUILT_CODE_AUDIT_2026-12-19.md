@@ -1393,3 +1393,37 @@ To rekomendacja architektoniczna oparta na aktualnym kodzie i kontraktach, nie o
 - fizycznej interpretacji USB OUT completion.
 
 Najpierw dodać testy reprodukujące aktualne zachowanie i rekomendowane zachowanie w oddzielnych przypadkach. Następnie wprowadzać małe zmiany w STM32 i Androidzie, każdą z testem regresyjnym. Nie łączyć tej pracy z refaktoryzacją protokołu ani zmianą parametrów ruchu.
+
+
+## 33. Wdrożenie ochrony generacji USB i STOP przy zmianie sesji (2026-12-19)
+
+Status implementacji: `IMPLEMENTED`; testy CI dla końcowego commita oczekują na wynik. Nie oznacza to jeszcze weryfikacji na fizycznym Android USB/STM32.
+
+### Android
+- Dodano `UsbTransportGeneration`: monotoniczna lokalna generacja transportu, oddzielona od CZAR SESSION_ID.
+- `ImuUsbService` rozpoczyna nową generację po otwarciu transportu i unieważnia ją przy rozłączeniu. Worker RX sprawdza generację i tożsamość obiektu transportu przed dostarczeniem danych.
+- Callbacki stanu i RX przekazują generację; `MainActivity` odrzuca callbacki starszej generacji i resetuje StreamDecoder na granicy zdarzenia transportowego.
+- Disconnect anuluje oczekującą transakcję, heartbeat producer, synthetic producer, opróżnia kolejkę próbek i scheduler TX oraz zatrzymuje capture.
+- TX zwykłych transakcji CZAR i ACK jest związany z generacją zapisaną przed wysłaniem. Service odrzuca TX, jeśli oczekiwana generacja nie jest aktualna; stary TX nie może pobrać nowego obiektu transportu po reconnect.
+- Dodano testy JVM dla monotoniczności generacji, invalidation i braku składania fragmentów ramki przez granicę generacji.
+
+Granice:
+- Testy JVM nie symulują Android UsbRequest, fizycznego detach, sterowników USB ani zachowania request.cancel()/connection.close() na konkretnym urządzeniu.
+- OUT rozpoczęty przed disconnect nadal może dotrzeć do STM32. Wynik pozostaje niejednoznaczny; nie jest traktowany jako rollback.
+- Testy nie zastępują testu obciążenia i reconnect na docelowym telefonie.
+
+### STM32
+- `RobotControlDispatcher_ResetSession()` wykrywa zmianę istniejącej sesji, ustawia `session_change_pending`, czyści stare sloty i lease oraz natychmiast odbiera readiness dla nowych komend ruchu.
+- Pierwszy HEARTBEAT nowej sesji nie przywraca readiness.
+- `RobotMotionController_ArmWithReason()` odrzuca ARM, gdy zdarzenie zmiany sesji oczekuje na obsługę.
+- W cyklu motion scheduler firmware konsumuje zdarzenie i wywołuje `RobotMotionController_StopForSessionChange()`. Dla READY/MOVING uruchamiany jest lokalny stop path; aktywny STOPPING otrzymuje terminalny SAFE_STANDBY. Kontroler zostaje rozbrojony, a readiness pozostaje wyłączone.
+- PC1 nie jest wyłączany tylko z powodu zmiany sesji. Zachowana jest ustalona polityka permitu: stop sesji utrzymuje permit; FAULT nadal wyłącza permit przez istniejący handler.
+- Dodano test integracyjny zmiany sesji podczas MOVING: stary ruch jest zatrzymywany, ARM jest blokowany do obsługi zdarzenia, permit pozostaje aktywny, a po feedbacku STOPPED kontroler przechodzi do SAFE_STANDBY.
+
+### Testy i CI
+- Rozszerzono test dispatchera o odebranie readiness i jednokrotne zgłoszenie zmiany sesji.
+- Test integracyjny korzysta z produkcyjnego dispatcher/controller i fake platform/relay.
+- Końcowy commit tej serii: `cb06ecc5cec929a86a159817204847d976d502e8`; późniejsze zmiany testowe/CI należy uwzględnić przez odczyt bieżącego HEAD.
+- Wcześniejsze runy zakończyły się błędami w trakcie iteracji; nie są dowodem końcowego PASS. W szczególności wykryto i poprawiono: niezmieniony symbol nazwy testu dispatchera oraz brak generacji w początkowym callbacku `setListener()`.
+- Do czasu zakończenia aktualnych workflow status CI pozostaje `UNVERIFIED`.
+

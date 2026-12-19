@@ -314,9 +314,14 @@ public final class ImuUsbService extends Service {
         }
     }
 
-    public int sendUsbRequestOut(byte[] data, int timeoutMs) {
+    public long getTransportGeneration() {
+        return transportGeneration.current();
+    }
+
+    public int sendUsbRequestOut(byte[] data, int timeoutMs, long expectedGeneration) {
         UsbCdcAcmTransport current = transport;
-        return current != null ? current.send(data, timeoutMs) : -1;
+        if (!transportGeneration.isCurrent(expectedGeneration) || current == null) return -1;
+        return current.send(data, timeoutMs);
     }
 
     private void disconnectTransport() {

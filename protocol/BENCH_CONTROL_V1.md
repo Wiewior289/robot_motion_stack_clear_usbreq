@@ -1,6 +1,6 @@
 # BENCH CONTROL V1
 
-Status: STM32 bench request/response path implemented; Java codec and Android UI pending.
+Status: STM32 and Android bench request/response paths implemented; host tests exist. Physical traction commissioning and cross-language golden-vector verification remain separate evidence gates.
 
 This is a bench-scoped extension for the vacuum-robot test platform. It does not alter
 CZAR V1, ROBOT MOTION application V1 common header, or frozen ROBOT CONTROL LINK V1
@@ -77,10 +77,14 @@ controller validates its own configuration, feedback validity, platform readines
 interlocks, platform fault flags, stopped feedback and heartbeat watchdog. The response
 reports the result and state observed synchronously in the firmware request handler.
 
-The current firmware configuration and platform adapter are intentionally uncommissioned.
-Consequently ARM is expected to be rejected with BAD_CONFIGURATION or another precise
-readiness reason. This rejection is correct behavior, not a transport failure. Dispatcher
-readiness must never be set by the Android client.
+The current firmware initializes the vacuum platform adapter, attaches the L298N driver,
+starts both PWM carriers at zero duty, and initializes the Motion Controller with a
+supervised bench configuration. The adapter reports software readiness from successful
+initialization/attachment; this is not proof of physical motor operation, encoder direction,
+stop performance or commissioned interlocks. ARM may therefore pass the software checks
+when live feedback is valid and the initial zero-output boot exception applies. A successful
+ARM response is not evidence that the physical traction system is commissioned. Dispatcher
+readiness remains STM32-owned and must never be set by Android.
 
 ## Literal payload vectors
 
@@ -127,4 +131,9 @@ REQUEST_ID `0x55667788`, SAFE_STANDBY, BAD_CONFIGURATION, not armed, no fault fl
 STM32 implements the router, bench callback, ARM/DISARM dispatch and response body.
 The controller exposes precise ARM rejection reasons. Host tests cover response
 correlation fields, accepted ARM/DISARM callback results, reserved-byte rejection and
-REARM rejection. Java codec and manual Android ARM/DISARM/direction UI are implemented. The C bench route has host tests and Java codec has unit tests; cross-language vector assertions and final integrated CI remain pending. Physical motor motion is not enabled or claimed by this extension.
+REARM rejection. Java codec and manual Android ARM/DISARM/direction UI are implemented.
+The C bench route and Java codec have unit tests. Cross-language assertions against the
+same literal vectors remain pending. Firmware initializes the traction adapter and L298N
+PWM interface, but no physical motion, direction, current limit, stop distance or safety
+interlock has been verified on the target. Treat the current configuration as supervised
+bench bring-up only, not a commissioned robot drive.

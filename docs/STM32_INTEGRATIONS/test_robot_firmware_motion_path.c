@@ -223,7 +223,7 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
     uint8_t app[ROBOT_MOTION_MAX_MESSAGE_SIZE];
     uint8_t frame[CZAR_REQUEST_HEADER_SIZE+ROBOT_MOTION_MAX_MESSAGE_SIZE+CZAR_CRC_SIZE];
     size_t n, total; uint32_t now=3000U;
-    RobotMotionBench_Init(&bench); n=make_command(app); total=make_frame(frame,app,(uint16_t)n);
+    RobotMotionBench_Init(&bench); n=make_command_id(app, 1U, ROBOT_CONTROL_COMMAND_SET_MOTION); total=make_frame(frame,app,(uint16_t)n);
     frame[total-1U]^=0x80U; CzarParser_Init(&parser);
     cb.bench=&bench; cb.now_us=3000U; cb.accepted=0U; cb.rejected=0U;
     CzarParser_Feed(&parser,frame,total,on_czar_frame,&cb);

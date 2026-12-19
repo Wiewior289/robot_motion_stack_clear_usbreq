@@ -89,18 +89,27 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
     private ImuUsbService usbService;
     private boolean serviceBound;
+    private volatile long activeTransportGeneration;
 
     private final ServiceConnection usbServiceConnection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             ImuUsbService.LocalBinder local = (ImuUsbService.LocalBinder) binder;
             usbService = local.getService();
             usbService.setListener(new ImuUsbService.Listener() {
-                @Override public void onUsbStateChanged(boolean connected, String status) {
+                @Override public void onUsbStateChanged(boolean connected, String status, long transportGeneration) {
+                    if (connected && transportGeneration < activeTransportGeneration) return;
+                    activeTransportGeneration = transportGeneration;
                     lastTransport = status;
+                    decoder.reset();
                     if (!connected) {
                         synchronized (pendingLock) {
                             pendingAborted = true;
                             pendingLock.notifyAll();
+                        }
+                        if (captureRunning.get()) stopCapture();
+                        synchronized (pendingLock) {
+                            lastAckValid = false;
+                            ackRetryPending = false;
                         }
                     }
                     refreshStatus();
@@ -112,7 +121,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
                 @Override public void onUsbData(byte[] data, long rxRequestQueuedNs,
                                                 long rxTimestampNs, long rxQueueEnqueueNs,
-                                                long rxQueueDequeueNs, long rxQueueResidenceNs) {
+                                                long rxQueueDequeueNs, long rxQueueResidenceNs,
+                                                long transportGeneration) {
+                    if (transportGeneration != activeTransportGeneration) return;
                     if (rxQueueDequeueNs != lastLoggedRxQueueDequeueNs) {
                         lastLoggedRxQueueDequeueNs = rxQueueDequeueNs;
                         trace("USB_IN_REQUEST_QUEUED", "request_queued_ns=" + rxRequestQueuedNs);

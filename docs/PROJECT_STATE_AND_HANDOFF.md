@@ -1678,3 +1678,22 @@ existing Android USB/IMU suite and SERVICE_TIMING readout before energizing trac
 The adapter remains uninitialized, controller configuration remains zero, dispatcher
 readiness remains false, and L298N/PWM remain unattached/unstarted. This integration
 does not claim physical motor motion or target verification.
+
+
+## Supervised first-motion ARM profile (2026-12-19)
+
+Current implementation is on `work/traction-bringup-contract-2026-12-18`.
+
+- `RobotMotionControllerConfig` is no longer zeroed. Bench limits: 1.5 s link watchdog, 1.0 s stop timeout, 500 ms maximum command lease, 120 mm/s linear limit, 600 mrad/s angular limit, forward/reverse presets 100 mm/s, turn preset 400 mrad/s.
+- Added explicit `bench_allow_initial_arm_without_stop_proof`. It is enabled only in the supervised bench profile because a stationary single-channel encoder has no edge history at boot. It permits initial ARM only; it does not fabricate wheel speed.
+- Adapter motion feedback now distinguishes coherent capture-snapshot validity from valid per-wheel speed estimates. Readiness requires adapter init + L298N attach/start. Software interlock status is false on adapter/output faults.
+- Before any wheel output has been applied, stopped is true for the no-motion-since-boot state. After a wheel has been driven, stopped requires the existing encoder-derived coast/quiet qualifier for each previously driven wheel. Missing pulse history after actual motion cannot be treated as stopped.
+- Accepted BENCH_CONTROL ARM requests PC1 relay permit. DISARM and latched controller/scheduler fault revoke it. PC1 is only a request, never relay contact feedback; the physical NC E-STOP coil-power loop remains independent.
+- Added controller host regression for initial bench ARM with no encoder stop proof. Zero/uncommissioned profile and ordinary profiles still reject ARM without stopped feedback.
+- README and traction bring-up contract updated.
+
+CI for commit `1fad2c794e42c0ac088188baf75510c67e793488` was queued at last inspection:
+- STM32F405 firmware build: run 169.
+- Android build/unit tests: run 610.
+
+Do not treat this as physical qualification. Before first motion, verify the actual relay NC loop and L298N wiring, keep the chassis mechanically constrained/wheels lifted, use a current-limited 14.4 V motor supply, and verify STOP/E-STOP reachability. First command should use the minimum supported speed/short lease; capture both encoder pulse streams and confirm the controller reaches encoder-qualified stopped after release. No automatic rearm/restart is permitted.

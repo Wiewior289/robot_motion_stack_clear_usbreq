@@ -937,3 +937,86 @@ A subsequent Actions read showed:
 - Run 630, commit `40129ae3f4ef161177b5fc6b2c398996799d3a58`: `queued`.
 
 All three commits in this continuation are documentation-only. No STM32 workflow push run is expected for this audit branch because the branch is absent from that workflow's push allowlist.
+
+## 24. Complete ARM / DISARM / STOP / FAULT / PC1 transition map (2026-12-19)
+
+Scope: all relevant runtime call sites in the current STM32F405 firmware tree were inspected, including the controller, firmware application, dispatcher, relay module, GPIO initialization and main loop. This is a source-level map, not a physical timing or contact test.
+
+### 24.1 Ownership and mutation points
+
+| State / output | Mutation owner | Source-level mutation points |
+|---|---|---|
+| `controller.armed` | `robot_motion_controller.c` | Init zeroing; ARM sets 1; DISARM sets 0; STOP consumption sets 0; watchdog expiry sets 0; fault entry sets 0; safe-standby stop completion sets 0 |
+| `dispatcher.motion_controller_ready` | Controller via dispatcher API; app Init also explicitly sets 0 | Controller Init=0; ARM success=1; DISARM=0; STOP consumption=0; watchdog expiry=0; FAULT entry=0; safe-standby stop completion=0; app Init=0 |
+| PC1 / `ESTOP_RELAY_EN` | Relay module plus GPIO boot initialization | GPIO initialization LOW; `RobotEstopRelay_Init()` -> Disable/LOW; successful BENCH_CONTROL ARM -> RequestPermit/HIGH; failed RequestPermit -> Disable/LOW; BENCH_CONTROL DISARM -> Disable/LOW; controller FAULT observed by app service -> Disable/LOW |
+| Relay software flag `relay_permit_requested` | `robot_estop_relay.c` | Set 0 by Disable; set 1 by successful RequestPermit; read-only through IsPermitRequested |
+
+No other direct PC1 write or relay API call site was found in the inspected firmware source tree. PC13 is configured as a pulled-down input in `gpio.c`; no runtime read/debounce/edge qualification was found in the ARM path.
+
+### 24.2 Runtime transition table
+
+| Trigger | Controller armed / readiness | Local stop action | PC1 request |
+|---|---|---|---|
+| Boot / relay init | Controller starts SAFE_STANDBY; readiness 0 | Adapter/drive initialized; PWM carrier starts at zero duty | LOW |
+| BENCH_CONTROL ARM accepted | ARM validation passes; armed=1, readiness=1, state READY | No stop request | HIGH requested after controller accepts |
+| BENCH_CONTROL ARM rejected before relay call | No successful new ARM transition | No new stop request from handler | No explicit LOW request in this rejection branch; prior relay request state is not changed by this branch |
+| Relay RequestPermit rejects | Controller is immediately DISARMED; readiness 0; stop path requested if READY/MOVING | Controlled stop may remain in progress | LOW requested by relay module |
+| BENCH_CONTROL DISARM | armed=0, readiness=0; READY/MOVING enters STOPPING -> SAFE_STANDBY; existing STOPPING terminal state changed to SAFE_STANDBY | Local `request_stop` via controller | LOW requested immediately by handler, not after stop completion |
+| P0 STOP consumed by controller | armed=0, readiness=0; STOPPING -> SAFE_STANDBY | Local `request_stop`; controller later waits for feedback | No direct PC1 change |
+| Link watchdog expiry | armed=0, readiness=0; stop terminal state SAFE_STANDBY | Local `request_stop` | No direct PC1 change |
+| Command lease expiry while MOVING | Existing implementation begins stop to STOPPED; armed/readiness are not explicitly cleared in this branch | Local `request_stop`; state STOPPING -> STOPPED | No direct PC1 change |
+| Scheduler overrun | App calls controller DISARM then Step; armed/readiness cleared and stop requested | Local stop path; scheduler fault remains latched | No direct PC1 change in overrun branch itself |
+| Controller enters FAULT | armed=0, readiness=0; fault latched | Best-effort local `request_stop` | App service observes FAULT and requests LOW |
+| STOPPING reaches SAFE_STANDBY | armed=0, readiness=0 | Stop sequence completes on software feedback | No additional PC1 action |
+| STOPPING reaches STOPPED after lease expiry | Current state becomes STOPPED; this branch does not clear armed/readiness | Stop sequence completes on software feedback | No PC1 action |
+
+### 24.3 Important consequences and policy gaps
+
+1. **PC1 is not currently a direct mirror of `controller.armed`.** P0 STOP and link-watchdog expiry clear `armed` and dispatcher readiness but do not call relay Disable. The relay permit can therefore remain requested while the controller is disarmed and executing a controlled stop. This is a source fact; whether that is correct is a product-policy decision.
+2. **DISARM is different.** The explicit BENCH_CONTROL DISARM handler requests PC1 LOW immediately, while controlled stopping may still be in progress. The physical result depends on relay/power topology; software does not wait for STOPPED before disabling the permit.
+3. **Scheduler overrun is not equivalent to the explicit DISARM handler for PC1.** It calls controller DISARM but not `RobotEstopRelay_Disable()`. PC1 is only subsequently disabled if the controller enters FAULT and the app's FAULT check observes it. A normal successful stop to SAFE_STANDBY does not itself clear PC1.
+4. **Lease expiry is distinct from link watchdog expiry.** Lease expiry while MOVING starts stop to STOPPED without explicitly clearing `armed` or dispatcher readiness. The controller may remain armed after reaching STOPPED; the relay request remains unchanged. This behavior needs a deliberate policy decision, not an assumption that all stop paths disarm.
+5. **Dispatcher readiness=0 clears queued command slots and the command lease.** This includes the dispatcher STOP slot. Explicit DISARM does not depend on a queued STOP because it calls controller `begin_stop()` directly. However, the broad slot clear is relevant to races between a pending P0 STOP and a concurrent readiness change; the runtime is cooperative, but exact ingress/service interleaving still requires a targeted test.
+6. **ARM rejection does not itself call relay Disable.** In ordinary boot/disarmed flow PC1 is already LOW. The handler does not establish a general invariant that every rejected ARM forces PC1 LOW. That invariant must not be claimed without either a code path or a test proving it.
+7. **No E-STOP state exists in this controller enum/path.** Current controller states are SAFE_STANDBY, READY, MOVING, STOPPING, STOPPED and FAULT. BENCH_CONTROL supports ARM/DISARM only; REARM is rejected. P0 STOP is a controlled-stop command. The new product decision note's E-STOP semantics are design intent, not implemented firmware behavior.
+
+### 24.4 Configuration reality and documentation contradictions
+
+The live `robot_firmware_app.c` defines a nonzero `RobotMotionControllerConfig`:
+- link watchdog 1,500,000 us;
+- stop timeout 1,000,000 us;
+- max command validity 500 ms;
+- max linear velocity 120 mm/s;
+- max angular velocity 600 mrad/s;
+- forward/reverse preset 100 mm/s;
+- turn preset 400 mrad/s;
+- `bench_allow_initial_arm_without_stop_proof=1`.
+
+It also initializes the adapter, attaches and starts the L298N drive, initializes the controller, registers the live BENCH_CONTROL handler and runs the fixed-phase motion scheduler in `RobotFirmwareApp_Service()`.
+
+This directly contradicts current status statements in:
+- `docs/PROJECT_STATE_AND_HANDOFF.md` current reconciled snapshot and traction runtime section, which still say controller configuration is zero, adapter is not initialized, no runtime ARM caller/relay-permit path exists and PWM/L298N are not initialized;
+- `protocol/ROBOT_CONTROL_LINK_V1.md` status banner and section 9A, which still describe readiness false, adapter uninitialized, no Android ARM and PC13 ARM as the intended current route;
+- `protocol/BENCH_CONTROL_V1.md` paragraphs that say the current firmware is uncommissioned with zero configuration and ARM is expected to reject, while the current source has nonzero bench configuration and live adapter/drive initialization;
+- `docs/STM32_DRIVE_PRESET_AND_EVENT_POLICY.md` sections 2 and 8, which describe no active adapter initialization/Service and no production ARM caller.
+
+These are not merely wording differences. They describe a previous firmware snapshot and must be reconciled against the exact branch/commit before being used as current handoff instructions. The current source establishes software initialization and command-path integration, but does not establish physical commissioning or measured motor performance.
+
+### 24.5 Required tests before changing the implementation
+
+The smallest useful host-test seam is the application policy boundary that maps controller events to relay-permit requests. Existing controller unit tests alone cannot prove this mapping because the relay call is in the HAL-bound application handler/service.
+
+Required tests:
+1. ARM accepted -> controller READY/armed and relay permit requested.
+2. ARM rejected -> assert intended PC1/permit behavior explicitly (currently no forced disable in that branch).
+3. Relay permit rejection -> controller DISARM path and permit remains disabled.
+4. Explicit DISARM from READY, MOVING and STOPPING -> permit disabled; controlled-stop terminal state SAFE_STANDBY.
+5. P0 STOP from READY/MOVING -> controller disarmed, stop requested, relay request remains unchanged under current code.
+6. Link watchdog expiry -> same explicit assertions as STOP, including relay behavior.
+7. Command lease expiry -> verify whether controller is intended to remain armed/ready after STOPPED; current source does not clear those fields in this branch.
+8. Scheduler overrun -> assert controller and PC1 behavior separately; do not assume it is identical to explicit DISARM.
+9. FAULT from feedback loss, interlock loss, stop timeout and output fault -> fault latch, local stop attempt and relay Disable.
+10. Pending P0 STOP concurrent with a readiness clear/session event -> verify no safety stop is lost or silently cleared.
+11. Confirm PC13 remains unused by runtime ARM until a separate local-input policy is explicitly implemented.
+
+No code was modified for this section. No physical relay or motor behavior is claimed.

@@ -896,3 +896,34 @@ The product-level decision note `docs/audit/PRODUCT_SAFETY_POLICY_DECISIONS_2026
 4. Keep product-specific E-STOP policy separate from current generic controller STOP/DISARM implementation until its contract and tests are agreed.
 
 No source code was modified for this section.
+
+## 22. Android BENCH_CONTROL lifecycle and verification boundary (2026-12-19)
+
+Sources:
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java`
+- `modules/robot_motion_payload/src/main/java/io/github/wiewior289/robotmotion/protocol/BenchControlV1.java`
+- `modules/robot_motion_payload/src/test/java/io/github/wiewior289/robotmotion/protocol/BenchControlV1Test.java`
+- `modules/robot_motion_payload/src/test/java/io/github/wiewior289/robotmotion/protocol/RobotControlPrioritySchedulerTest.java`
+
+Observed:
+- Android manual console exposes separate ARM, DISARM and P0 STOP buttons. ARM/DISARM use BENCH_CONTROL; STOP uses the distinct motion STOP command.
+- Before queuing ARM, MainActivity offers a HEARTBEAT and starts the heartbeat producer. It then queues BENCH_CONTROL through the existing control scheduler and TX Owner.
+- The scheduler test verifies BENCH_CONTROL ordering, and that a pending P0 STOP blocks a later BENCH_CONTROL request. It also verifies that STOP cannot interrupt an item already polled by TX Owner.
+- `sendBenchControl()` creates message/request IDs, encodes the request, executes the existing CZAR transaction path and validates the response against both IDs.
+- On an accepted DISARM response, Android clears `manualControlSessionActive` and cancels its heartbeat producer. The STM32 handler has already executed the DISARM and PC1 Disable before generating the response; Android does not switch PC1.
+- The Android codec tests validate exact command layout, response layout, enum/reserved-byte validation and correlation. They do not execute the MainActivity lifecycle or physical STM32 handler.
+
+Verification boundary:
+- `IMPLEMENTED`: Android UI → scheduler → TX Owner → BENCH_CONTROL codec/CZAR transaction path is present in source.
+- `IMPLEMENTED`: portable Java codec and scheduler unit tests cover serialization/correlation and queue ordering.
+- `UNVERIFIED`: full Android UI lifecycle under concurrent capture, reconnect, transaction timeout, repeated ARM/DISARM and STOP racing with BENCH_CONTROL.
+- `UNVERIFIED`: cross-language end-to-end ARM/DISARM response equivalence under malformed/duplicate/replayed requests.
+- `UNVERIFIED`: actual relay GPIO/contact transition and power-stage response.
+
+## 23. Audit-branch CI status at this update
+
+- Android workflow run 629 for commit `2ce6bf1f4e469f5c2ce97e160843546dfc798640` was observed as `in_progress` at the time of inspection. Do not mark this commit's Android CI as passed until the run completes successfully.
+- The STM32 firmware workflow push branch filter does not include `audit/traction-as-built-2026-12-19`; therefore a push to this audit branch does not automatically run that workflow. Its pull-request trigger is path-filtered and has no branch allowlist.
+- The two commits recorded in this audit pass change documentation only. No firmware or Android source was changed, and no new hardware test was run.
+
+No source code was modified for these sections.

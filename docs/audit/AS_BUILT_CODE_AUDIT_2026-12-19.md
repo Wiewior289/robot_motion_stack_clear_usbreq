@@ -538,3 +538,93 @@ Status: `IMPLEMENTED` for current code paths; transition completeness `UNVERIFIE
 - `IMPLEMENTED`: Android scheduler prioritizes pending STOP and blocks SET_MOTION only while STOP remains in its scheduler slot; it cannot preempt work already polled by TX owner.
 - `UNVERIFIED`: full Android-to-STM32 behavior across session rollover, pending STOP, reconnect and USB in-flight transaction.
 - No code changes are made in this audit. The session-reset/STOP ordering issue should be resolved at the contract level and then covered by deterministic controller+dispatcher tests before any firmware behavior is changed.
+
+
+## 18. Android TX owner, CZAR response ACK/retry and STM32 transaction lifetime
+
+Scope: static source and test inspection of Android USB Host transport, application TX owner, CZAR framing/response correlation and STM32 response slot. No Android device or STM32 hardware run was performed.
+
+### 18.1 Android USB OUT completion is not application delivery
+
+Status: `IMPLEMENTED`; physical USB/firmware delivery semantics `UNVERIFIED`.
+
+Sources:
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/UsbCdcAcmTransport.java`
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/ImuUsbService.java`
+
+Observed:
+- `send()` clones caller data into an `OutTransfer`, enqueues it in a bounded queue of 64, and waits on that transfer's completion latch.
+- A single TX-owner thread creates and queues bulk-OUT `UsbRequest` objects. At most one OUT request is active. The shared completion thread calls `requestWait()` and dispatches OUT completions.
+- Successful `send()` returns the completed OUT buffer position. This is the Android USB request completion result, not evidence that STM32 parsed the CZAR frame, accepted the application request or executed a command.
+- If the caller's timeout expires before the transfer starts, it marks the transfer cancelled and removes it from the queue. If the transfer has already started, it returns `-1` but deliberately leaves the active request and its buffer ownership intact until completion/cancellation. The caller therefore may report TX failure while bytes are still in flight and may later reach STM32.
+- RX queue overflow, IN requeue failure or fatal `requestWait()` closes the transport. Service disconnect increments an RX generation, clears the active transport and closes it. A newly opened USB transport is a new transport instance; the inspected service does not persist application transaction state in the transport.
+- No hardware evidence establishes worst-case OUT completion, cancellation or close behavior across supported Android versions.
+
+### 18.2 Android application transaction and ACK semantics
+
+Status: `IMPLEMENTED`; end-to-end delivery `UNVERIFIED`.
+
+Sources:
+- `CzarProtocol.java`
+- `MainActivity.java`
+- `docs/STM32_INTEGRATIONS/CZAR_RESPONSE_ACK_RETRY.md`
+- `protocol/CZAR_V1.md`
+
+Observed:
+- `executeCzarRaw()` uses an atomic single-transaction gate, allocates a session/sequence pair, sends one request, then waits for a response correlated by exact session and sequence.
+- A valid response envelope is checked for version, response type, session, sequence and known transport status. Android sends the reserved ACK for every envelope-valid response, including non-OK CZAR status, before interpreting the application payload or returning an application-level failure.
+- ACK reuses the response session and sequence and uses payload `FF 41 43 4B`. Its send is serialized through the same application TX owner as duplicate-response re-ACKs.
+- Android records `lastAckSessionId/Sequence` only after a response validates. A duplicate response matching that last acknowledged pair queues another ACK. An unmatched response that does not match the last acknowledged pair is counted but not ACKed.
+- ACK TX success is only a completed Android bulk-OUT request. STM32 `ACK_RECEIVED` is the stronger evidence that a valid matching ACK reached and was accepted by the firmware CZAR state machine.
+- The response ACK confirms receipt/validation of the CZAR response envelope, not successful application decoding, command acceptance, motion completion or physical stop. Application command status is carried separately in the payload.
+- If Android's response wait times out, `finally` clears `pendingActive` and the pending response. A later response for that timed-out transaction is unmatched. The current callback only schedules duplicate re-ACK when the response matches the *last previously acknowledged* session/sequence. Therefore a late response for the just-timed-out sequence is not ACKed by this path; STM32 may retransmit it until retry exhaustion. This is a source-derived timeout/reconnect edge case, not a measured occurrence.
+
+### 18.3 STM32 stop-and-wait response slot
+
+Status: `IMPLEMENTED`; timing and physical link behavior `UNVERIFIED`.
+
+Sources:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/czar_protocol.c`
+- `docs/STM32_INTEGRATIONS/CZAR_RESPONSE_ACK_RETRY.md`
+- `protocol/CZAR_V1.md`
+
+Observed:
+- The firmware accepts a request into the motion bench, then the main-context TX pump processes the application request once, builds a response into the persistent `czar_tx_buffer`, and submits it through CDC.
+- After the CDC IN transfer-complete indication, the firmware enters WAIT_ACK and starts a 100 ms timeout. A matching reserved ACK with the same session and sequence completes the motion bench transaction and releases the active slot.
+- On timeout, the same cached response bytes are submitted again. The retry policy allows three retransmissions after the initial response. A duplicate request with the active session/sequence schedules replay without rerunning the application processing.
+- A distinct request received while a response is outstanding is copied into a one-entry pending slot. It is not treated as an implicit ACK. After ACK or retry exhaustion, the queued request is promoted and accepted/processed once.
+- A matching ACK can be accepted while response state is IN_FLIGHT, WAIT_ACK or RETRY_PENDING. If it arrives while IN_FLIGHT, firmware records TX complete before recording ACK received.
+- After retry exhaustion, the active transaction is completed/released and the queued request can be promoted. A later duplicate of the exhausted request, now that the active cache is gone, is no longer protected by that cached-response duplicate path and may be treated as a new request. No test found that exercises this late-duplicate-after-exhaustion boundary.
+- The firmware's `CZAR_TxPump()` is called twice in the service loop, around RX parsing. RX parsing remains serviceable while a response is waiting for ACK.
+
+### 18.4 Submission-error state handling
+
+Status: `CONTRADICTION` with the bounded retry intent; source behavior confirmed, failure injection not tested.
+
+Observed:
+- In both initial response submission (`CZAR_TX_PENDING`) and retry submission (`CZAR_TX_RETRY_PENDING`), a successful `CDC_Transmit_FS()` changes the state to IN_FLIGHT.
+- When the return is `USBD_BUSY`, the state is retained and a later pump can retry after CDC becomes ready.
+- When the return is another non-OK/non-BUSY error, firmware increments/logs TX submission failure but does not change the state, release the transaction, or consume a bounded submission-failure budget.
+- Consequently a persistent non-BUSY submission error can leave the slot in PENDING or RETRY_PENDING indefinitely, with repeated attempts/events on each service pump. In that state, the cached transaction is not released and the one-entry queued request is not promoted. This differs from the documented bounded response retransmission policy, which bounds ACK-timeout retransmissions but does not define a terminal policy for repeated hard CDC submission errors.
+- No fault-injection test was found for persistent hard `CDC_Transmit_FS()` errors in either state.
+
+### 18.5 Test coverage and evidence boundary
+
+Status: `IMPLEMENTED` for protocol unit tests; end-to-end retry/loss coverage `UNVERIFIED`.
+
+- Android `CzarProtocolTest` covers CRC vector, request offsets, ACK encoding, response decoding, fragmented/concatenated frames, CRC resynchronization, invalid lengths and response correlation. It does not exercise Android USB request timeout, transport reconnect, late response handling or ACK loss/retry as an integrated state machine.
+- STM32 `test_czar_protocol.c` covers parser/codec behavior. The inspected tests and workflow inventory do not establish full firmware state-machine fault-injection coverage for lost response, lost ACK, repeated hard CDC submission failure, queued request promotion after retry exhaustion, or late duplicate after cache release.
+- The documented SWD trace ring and counters provide observability for hardware bring-up, but their existence is not evidence that a hardware run has been performed.
+- No evidence here proves a real Android-to-STM32 round trip, response retry timing, or command/STOP physical effect.
+
+### 18.6 Audit conclusions
+
+- `IMPLEMENTED`: Android has a single USB OUT owner and one application-level transaction owner; USB request completion is distinct from application response validation.
+- `IMPLEMENTED`: STM32 caches and retransmits one response, uses a matching session/sequence ACK, and queues one distinct subsequent request while waiting.
+- `IMPLEMENTED`: Android ACKs envelope-valid responses before interpreting application-level status/payload.
+- `UNVERIFIED`: actual USB delivery, disconnect/cancel behavior, end-to-end ACK latency and hardware retry timing.
+- `CONTRADICTION`: persistent non-BUSY CDC submission errors do not terminate or bound the pending response state, despite the bounded transaction/retry framing. The slot may remain occupied indefinitely.
+- `UNVERIFIED`: late response after Android response timeout is not ACKed by the current correlation callback unless it coincidentally matches the last acknowledged transaction; firmware then relies on retries and eventually exhaustion.
+- `UNVERIFIED`: behavior of a duplicate request arriving after retry exhaustion and cached-slot release.
+- No code changes are made. These findings should be converted into deterministic host tests and explicit failure-state contract decisions before changing the implementation.

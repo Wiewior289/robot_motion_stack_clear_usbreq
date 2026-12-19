@@ -1014,6 +1014,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             return;
         }
 
+        final long txGeneration = activeTransportGeneration;
         byte[] ackFrame = CzarProtocol.encodeResponseAck(
                 ackSessionId, ackSequence, SystemClock.elapsedRealtimeNanos());
         long startNs = SystemClock.elapsedRealtimeNanos();
@@ -1022,7 +1023,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + ";reason=" + reason + ";frame_bytes=" + ackFrame.length);
         int sent;
         try {
-            sent = current.sendUsbRequestOut(ackFrame, RESPONSE_ACK_TX_TIMEOUT_MS);
+            sent = current.sendUsbRequestOut(ackFrame, RESPONSE_ACK_TX_TIMEOUT_MS, txGeneration);
         } catch (RuntimeException error) {
             trace("ACK_TX_ERROR", "seq=" + Integer.toUnsignedString(ackSequence)
                     + ";reason=" + reason + ";error=" + error);
@@ -2244,10 +2245,14 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             if (current == null || !current.isConnected()) {
                 return RawTransaction.failure("USB not connected");
             }
+            final long txGeneration = activeTransportGeneration;
+            if (txGeneration != current.getTransportGeneration()) {
+                return RawTransaction.failure("USB transport generation changed before TX");
+            }
             long usbTxStartNs = SystemClock.elapsedRealtimeNanos();
             trace("USB_TX_BEGIN", "seq=" + Integer.toUnsignedString(seq)
                     + ";frame_bytes=" + frame.length);
-            int sent = current.sendUsbRequestOut(frame, USB_TX_COMPLETION_TIMEOUT_MS);
+            int sent = current.sendUsbRequestOut(frame, USB_TX_COMPLETION_TIMEOUT_MS, txGeneration);
             long usbTxDurationNs = SystemClock.elapsedRealtimeNanos() - usbTxStartNs;
             trace("USB_TX_END", "seq=" + Integer.toUnsignedString(seq)
                     + ";sent=" + sent + ";duration_ns=" + usbTxDurationNs);

@@ -585,6 +585,9 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
     RobotStm32VacuumPlatformAdapter *adapter =
         (RobotStm32VacuumPlatformAdapter *)context;
     RobotStm32VacuumPlatformFeedback wheel_feedback;
+    RobotWheelEncoderSnapshot snapshot;
+    uint8_t left_stopped;
+    uint8_t right_stopped;
     int64_t linear_sum;
     int64_t angular_numerator;
 
@@ -596,13 +599,18 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
         (adapter->traction_fault_latched != 0U))
         return ROBOT_MOTION_PLATFORM_ERROR;
 
-    if (RobotStm32VacuumPlatformAdapter_GetFeedback(
-            adapter, &wheel_feedback) == 0U)
+    if ((RobotStm32VacuumPlatformAdapter_GetFeedback(
+             adapter, &wheel_feedback) == 0U) ||
+        (RobotWheelEncoder_GetSnapshot(adapter->encoder, &snapshot) == 0U))
         return ROBOT_MOTION_PLATFORM_BUSY;
 
     (void)memset(out_feedback, 0, sizeof(*out_feedback));
-    out_feedback->feedback_valid = wheel_feedback.feedback_valid;
-
+    /*
+     * For ARM and controller liveness, feedback_valid means a coherent,
+     * live capture snapshot. Per-wheel speed validity remains separately
+     * represented in wheel_feedback and gates the PI service.
+     */
+    out_feedback->feedback_valid = wheel_feedback.snapshot_valid;
     if (wheel_feedback.feedback_valid != 0U)
     {
         linear_sum =
@@ -629,14 +637,20 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
         out_feedback->angular_velocity_mrad_s = (int32_t)angular_numerator;
     }
 
-    /*
-     * These three fields are deliberately fail-closed. Current contracts
-     * provide no physical relay-contact feedback, commissioned stop threshold,
-     * or completed local interlock chain.
-     */
-    out_feedback->platform_ready = 0U;
-    out_feedback->interlocks_ok = 0U;
-    out_feedback->stopped = 0U;
+    out_feedback->platform_ready =
+        ((adapter->drive_attached != 0U) &&
+         (adapter->drive_started != 0U)) ? 1U : 0U;
+    out_feedback->interlocks_ok =
+        ((adapter->output_fault == 0U) &&
+         (adapter->traction_fault_latched == 0U)) ? 1U : 0U;
+    left_stopped = (adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT].ever_applied == 0U) ?
+        1U : adapter_wheel_quiet_qualified(
+            adapter, ROBOT_WHEEL_ENCODER_LEFT, &snapshot);
+    right_stopped = (adapter->output_sequence[ROBOT_WHEEL_ENCODER_RIGHT].ever_applied == 0U) ?
+        1U : adapter_wheel_quiet_qualified(
+            adapter, ROBOT_WHEEL_ENCODER_RIGHT, &snapshot);
+    out_feedback->stopped =
+        ((left_stopped != 0U) && (right_stopped != 0U)) ? 1U : 0U;
     out_feedback->fault_flags = 0U;
     return ROBOT_MOTION_PLATFORM_OK;
 }

@@ -332,3 +332,24 @@ The STM32 workflow compiles this test together with the production parser, route
 control-link codec, bench and motion-controller sources. CI execution for the new commit must
 pass before this scenario is marked verified. This is a host integration test, not physical
 motor, encoder, relay or stop-distance commissioning.
+
+
+## STM32 control dispatcher session-reset regression
+
+The dispatcher host test now includes a session-rollover regression. It queues motion and P0 STOP in one session, resets to a new session before the STOP is consumed, and asserts the current implementation's behavior: both command slots and the lease are cleared, controller readiness is retained, and a fresh HEARTBEAT restores link liveness without creating a new motion command.
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
+  docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c \
+  -o /tmp/test_robot_control_dispatcher
+/tmp/test_robot_control_dispatcher
+```
+
+Expected output: `ROBOT CONTROL dispatcher tests: PASS`.
+
+The test documents current dispatcher behavior. It does not assert that a live Motion Controller stops on session rollover and does not establish a physical stop. The STM32 workflow runs this test as a dedicated host-test step.

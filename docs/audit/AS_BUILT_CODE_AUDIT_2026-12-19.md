@@ -1468,3 +1468,13 @@ Gałąź źródłowa `work/traction-bringup-contract-2026-12-18` pozostaje bazą
 - Android USB lifecycle na fizycznym telefonie: `UNVERIFIED`.
 - Pełny app-level session rollover przez rzeczywisty scheduler/USB ingress: `UNVERIFIED` testowo.
 - Fizyczne traction, stop distance, relay contact feedback i safety interlocks: `UNVERIFIED` / niecommissioned.
+
+
+## 35. Dokumentacyjna synchronizacja po audycie CI
+
+Po zapisaniu sekcji 34 wykonano wyłącznie korekty dokumentacji:
+- README: usunięto bieżące twierdzenie, że ruch nie jest w ogóle zintegrowany, i zastąpiono je rozróżnieniem software bench bring-up vs fizyczne commissioning.
+- README: starszy opis adaptera nieinicjalizowanego/L298N niepodłączonego oznaczono jako historyczny i superseded.
+- PROJECT_STATE_AND_HANDOFF: dodano snapshot bieżącego audytu i jawne odwołanie do sekcji 33-34.
+
+Bieżący HEAD po tych zmianach dokumentacyjnych: `f5ffd6b67f405b076ad130f5d4b662d7c489eb25`. Kod Android/STM32 nie zmienił się po odpowiednich runach CI: Android PASS `50519531050`; STM32 PASS `50519384515` na ostatnim commitcie firmware. Te dokumentacyjne commity nie wymagają ponownego builda, ale nie są nowym dowodem testowym.

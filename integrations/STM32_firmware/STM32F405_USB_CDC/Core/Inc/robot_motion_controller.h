@@ -134,6 +134,9 @@ uint8_t RobotMotionController_Arm(
     RobotMotionController *controller, uint32_t now_us);
 
 /* Disarm revokes command acceptance and starts the platform stop sequence. */
+void RobotMotionController_StopForSessionChange(
+    RobotMotionController *controller, uint32_t now_us);
+
 void RobotMotionController_Disarm(
     RobotMotionController *controller, uint32_t now_us);
 

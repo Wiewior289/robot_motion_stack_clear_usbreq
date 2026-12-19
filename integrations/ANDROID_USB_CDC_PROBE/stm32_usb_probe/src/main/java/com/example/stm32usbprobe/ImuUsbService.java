@@ -47,11 +47,11 @@ public final class ImuUsbService extends Service {
     private static final String TAG = "ImuUsbService";
 
     public interface Listener {
-        void onUsbStateChanged(boolean connected, String status);
+        void onUsbStateChanged(boolean connected, String status, long transportGeneration);
         void onUsbLog(String message);
         /** Runs on the service RX worker. The byte array is owned by the listener. */
         void onUsbData(byte[] data, long rxRequestQueuedNs, long rxTimestampNs,
-                       long rxQueueEnqueueNs, long rxQueueDequeueNs, long rxQueueResidenceNs);
+                       long rxQueueEnqueueNs, long rxQueueDequeueNs, long rxQueueResidenceNs, long transportGeneration);
         void onUsbRxReturn(int byteCount, long durationNs);
     }
 
@@ -68,6 +68,7 @@ public final class ImuUsbService extends Service {
     private final AtomicBoolean scanRunning = new AtomicBoolean(false);
     private final AtomicBoolean rxRunning = new AtomicBoolean(false);
     private final AtomicInteger rxGeneration = new AtomicInteger(0);
+    private final UsbTransportGeneration transportGeneration = new UsbTransportGeneration();
     private final Object transportLock = new Object();
 
     private UsbManager usbManager;
@@ -285,6 +286,7 @@ public final class ImuUsbService extends Service {
                         usbManager, device, this::log);
                 transport = opened;
                 activeDevice = device;
+                long generation = transportGeneration.begin();
                 startForegroundCompat();
                 acquireWakeLock();
                 startRxLoop(opened);
@@ -323,6 +325,7 @@ public final class ImuUsbService extends Service {
     }
 
     private void disconnectTransportLocked() {
+        transportGeneration.invalidate();
         rxRunning.set(false);
         rxGeneration.incrementAndGet();
         UsbCdcAcmTransport current = transport;
@@ -345,6 +348,7 @@ public final class ImuUsbService extends Service {
     private void startRxLoop(UsbCdcAcmTransport session) {
         if (!rxRunning.compareAndSet(false, true)) return;
         final int generation = rxGeneration.incrementAndGet();
+        final long transportEpoch = transportGeneration.current();
         usbRxExecutor.execute(() -> {
             byte[] buffer = new byte[512];
             while (rxRunning.get() && generation == rxGeneration.get()
@@ -354,6 +358,7 @@ public final class ImuUsbService extends Service {
                 long durationNs = SystemClock.elapsedRealtimeNanos() - startNs;
 
                 if (generation != rxGeneration.get()
+                        || !transportGeneration.isCurrent(transportEpoch)
                         || session != transport || !session.isOpen()) {
                     break;
                 }
@@ -373,7 +378,7 @@ public final class ImuUsbService extends Service {
                 }
             }
 
-            if (generation == rxGeneration.get()) rxRunning.set(false);
+            if (generation == rxGeneration.get() && transportGeneration.isCurrent(transportEpoch)) rxRunning.set(false);
             log("USB RX worker exited generation=" + generation);
         });
     }
@@ -528,7 +533,7 @@ public final class ImuUsbService extends Service {
         if (current != null) {
             mainHandler.post(() -> {
                 Listener target = listener;
-                if (target == current) target.onUsbStateChanged(connected, status);
+                if (target == current) target.onUsbStateChanged(connected, status, transportGeneration.current());
             });
         }
     }

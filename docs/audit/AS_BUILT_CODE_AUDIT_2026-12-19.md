@@ -1397,7 +1397,7 @@ Najpierw dodać testy reprodukujące aktualne zachowanie i rekomendowane zachowa
 
 ## 33. Wdrożenie ochrony generacji USB i STOP przy zmianie sesji (2026-12-19)
 
-Status implementacji: `IMPLEMENTED`; testy CI dla końcowego commita oczekują na wynik. Nie oznacza to jeszcze weryfikacji na fizycznym Android USB/STM32.
+Status implementacji: `IMPLEMENTED`; Android CI dla aktualnego HEAD zakończone PASS (run `50519531050`). STM32 host/integration tests i pełny build zakończyły się PASS na commitcie `df8c1462` (run `50519384515`); późniejszy HEAD nie zawiera zmian firmware poza dokumentacją/Androidem. Nie oznacza to jeszcze weryfikacji na fizycznym Android USB/STM32.
 
 ### Android
 - Dodano `UsbTransportGeneration`: monotoniczna lokalna generacja transportu, oddzielona od CZAR SESSION_ID.
@@ -1423,7 +1423,48 @@ Granice:
 ### Testy i CI
 - Rozszerzono test dispatchera o odebranie readiness i jednokrotne zgłoszenie zmiany sesji.
 - Test integracyjny korzysta z produkcyjnego dispatcher/controller i fake platform/relay.
-- Końcowy commit tej serii: `cb06ecc5cec929a86a159817204847d976d502e8`; późniejsze zmiany testowe/CI należy uwzględnić przez odczyt bieżącego HEAD.
+- Końcowy commit tej serii firmware: `df8c1462` (testy STM32 run `50519384515`); Android transport-generation został następnie poprawiony do HEAD `385277d77f1b46c30103e17826a823274206d075`.
 - Wcześniejsze runy zakończyły się błędami w trakcie iteracji; nie są dowodem końcowego PASS. W szczególności wykryto i poprawiono: niezmieniony symbol nazwy testu dispatchera oraz brak generacji w początkowym callbacku `setListener()`.
-- Do czasu zakończenia aktualnych workflow status CI pozostaje `UNVERIFIED`.
+- Status CI dla bieżącego HEAD: Android `CONFIRMED` (run `50519531050`). STM32 firmware/integration testy: `CONFIRMED` dla ostatniego commita zawierającego zmiany STM32 (run `50519384515`); brak osobnego uruchomienia STM32 na HEAD wynika z braku zmian pasujących do path filter workflow.
 
+
+
+## 34. Reconciliation CI i granice dowodu na HEAD 2026-12-19
+
+Bieżący HEAD gałęzi `audit/traction-as-built-2026-12-19`: `385277d77f1b46c30103e17826a823274206d075`.
+Gałąź źródłowa `work/traction-bringup-contract-2026-12-18` pozostaje bazą porównania; porównanie wykazuje 73 commity ahead, 0 behind. Zmiany audytowe pozostają na gałęzi audytowej.
+
+### 34.1 CI
+
+- Android workflow run `50519531050`, commit dokładnie `385277d77f1b46c30103e17826a823274206d075`: PASS. Job `android`: setup JDK/SDK/Gradle, CZAR V1 host tests oraz `testDebugUnitTest assembleDebug` zakończone sukcesem.
+- STM32 workflow run `50519384515`, commit `df8c1462`: PASS. Job `build` obejmuje dispatcher, controller, pełny CZAR-to-motion path, adapter, L298N, relay policy/integration tests oraz kompilację i linkowanie STM32F405. Job `static-observer-contract`: PASS.
+- Na HEAD nie ma nowego runu STM32, ponieważ po ostatnim commitcie STM32 zmiany dotyczą Androida/dokumentacji i workflow ma path filters. Nie należy opisywać tego jako ponownego builda firmware na HEAD.
+
+### 34.2 Android test boundary
+
+- Test `UsbTransportGenerationTest` przechodzi w Android CI.
+- Plik testu znajduje się w katalogu `src/test/java/com/example/sondastm32usb/`, ale deklaruje package `com.example.stm32usbprobe`. Gradle/Javac akceptuje deklarację i test działa, lecz ścieżka katalogu nie odpowiada package. To nie jest błąd funkcjonalny wykryty przez CI, ale jest niespójnością organizacyjną do poprawienia przy porządkowaniu testów.
+- Obecny test generacji sprawdza monotoniczność, invalidation i reset dekodera na granicy generacji. Nie jest testem integracyjnym Android UsbRequest ani fizycznego reconnect.
+- TX rozpoczęty przed disconnect pozostaje niejednoznaczny pod względem dostarczenia. Generation token blokuje użycie nowego obiektu transportu przez stary TX, ale nie może cofnąć transferu, który już rozpoczął się na starym połączeniu.
+
+### 34.3 STM32 session rollover test boundary
+
+- Testy dispatchera potwierdzają zgłoszenie zmiany sesji, odebranie readiness i brak ponownego uzbrojenia readiness przez HEARTBEAT nowej sesji.
+- Test integracyjny potwierdza lokalny stop kontrolera i utrzymanie permitu PC1 dla zmiany sesji podczas MOVING.
+- Test integracyjny wywołuje dispatcher/controller wprost na fake platform. Nie przechodzi przez pełny `RobotFirmwareApp_Service()` i rzeczywisty scheduler/TIM2/USB ingress. Integracja zdarzenia w firmware jest zbudowana i firmware linkuje, ale pełna ścieżka app-level pozostaje `UNVERIFIED` testowo.
+- Testy hostowe nie potwierdzają fizycznego zatrzymania silników, reakcji przekaźnika, NC E-STOP ani czasu zatrzymania.
+
+### 34.4 Rozbieżności dokumentacji wymagające dalszego uzgodnienia
+
+- README zawiera starsze akapity mówiące, że adapter nie jest inicjalizowany, L298N/PWM nie są podłączone/uruchomione i kontroler pozostaje stale fail-closed. Są sprzeczne z bieżącym `robot_firmware_app.c` oraz kontraktem BENCH CONTROL V1, które opisują aktywną inicjalizację adaptera, przyłączenie L298N, start PWM carrierów z duty=0 i niezerową konfigurację bench.
+- `docs/PROJECT_STATE_AND_HANDOFF.md` nadal ma snapshot z 2026-12-17 i historyczne statusy. Nie jest wiarygodnym opisem bieżącego HEAD bez nowego snapshotu.
+- ROBOT CONTROL LINK V1 zawiera historyczny opis nieaktywnego watchdog/lease/controller path. Należy zachować historię kontraktu, ale oznaczyć status implementacji w osobnej aktualizacji, bez zmiany zamrożonych pól/wire format.
+- Prawidłowy bieżący opis: firmware ma zintegrowany software motion path i może przyjąć bench ARM po spełnieniu runtime checks; PWM interface jest uruchomiony z duty=0 podczas init. Nie jest to dowód ruchu, kwalifikacji sprzętu ani certyfikowanej funkcji bezpieczeństwa.
+
+### 34.5 Status końcowy
+
+- Android compile/unit tests: `CONFIRMED` dla HEAD.
+- STM32 host tests + pełny firmware build: `CONFIRMED` dla ostatniego commit-a STM32 `df8c1462`; nie ponowione na HEAD, bo brak zmian firmware po tym commicie.
+- Android USB lifecycle na fizycznym telefonie: `UNVERIFIED`.
+- Pełny app-level session rollover przez rzeczywisty scheduler/USB ingress: `UNVERIFIED` testowo.
+- Fizyczne traction, stop distance, relay contact feedback i safety interlocks: `UNVERIFIED` / niecommissioned.

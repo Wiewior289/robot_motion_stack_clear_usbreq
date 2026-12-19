@@ -628,3 +628,81 @@ Status: `IMPLEMENTED` for protocol unit tests; end-to-end retry/loss coverage `U
 - `UNVERIFIED`: late response after Android response timeout is not ACKed by the current correlation callback unless it coincidentally matches the last acknowledged transaction; firmware then relies on retries and eventually exhaustion.
 - `UNVERIFIED`: behavior of a duplicate request arriving after retry exhaustion and cached-slot release.
 - No code changes are made. These findings should be converted into deterministic host tests and explicit failure-state contract decisions before changing the implementation.
+
+
+## 19. Android disconnect/reconnect, decoder continuity and queued control requests
+
+Scope: static source inspection of MainActivity lifecycle, ImuUsbService transport teardown/reopen, CZAR StreamDecoder and Android priority scheduler. No device reconnect test was run.
+
+### 19.1 USB disconnect aborts the waiter, but does not end the application control session
+
+Status: `IMPLEMENTED`; reconnect safety policy `CONTRADICTION` / `UNDEFINED`.
+
+Sources:
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java`
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/ImuUsbService.java`
+
+Observed:
+- On USB state change to disconnected, MainActivity sets `pendingAborted=true` and wakes the thread waiting for the current CZAR response.
+- On service disconnection, the same pending transaction abort is performed.
+- The callback does not set `captureRunning=false`, cancel the heartbeat producer, clear the TX scheduler, rotate `sessionId`, reset the CZAR decoder, or enqueue a guaranteed STOP transaction.
+- ImuUsbService disconnect closes and releases the active transport and RX generation. A later successful open creates a new transport object, but does not itself establish a new CZAR session.
+- MainActivity generates a new random CZAR `sessionId` in `startCapture()`. It does not generate a new one in the USB disconnect/reconnect callback. Therefore reconnect during a still-running capture can continue using the same application session ID.
+- The STM32 dispatcher session is keyed by CZAR session ID. A physical USB reconnect by itself is not a dispatcher session rollover if Android continues using the same ID.
+
+### 19.2 CZAR response decoder is not reset at the transport boundary
+
+Status: `IMPLEMENTED` behavior confirmed; cross-connection parser integrity `CONTRADICTION` with a clean-stream boundary expectation.
+
+Observed:
+- MainActivity owns one long-lived `CzarProtocol.StreamDecoder` instance.
+- `StreamDecoder.reset()` exists and clears the buffered partial-frame size.
+- The inspected MainActivity disconnect, service-disconnect, reconnect and USB data callbacks do not call `decoder.reset()`.
+- StreamDecoder deliberately retains a possible partial MAGIC prefix or incomplete response frame between calls to `feed()`. This is correct for arbitrary USB packet fragmentation within one byte stream.
+- Because transport teardown does not reset that buffer, bytes delivered by a newly opened USB transport can be appended to an incomplete candidate retained from the previous transport. A candidate may then be parsed across two physically distinct USB connection generations.
+- This is a deterministic source-level boundary issue. Whether it can produce a valid false response in practice depends on the exact retained bytes and subsequent stream; no hardware reproduction or targeted unit test was found.
+- Decoder counters also persist across reconnect because reset only clears buffered size. This may be intentional for lifetime diagnostics, but it is not documented as a connection-generation policy.
+
+### 19.3 Queued control requests and STOP across disconnect
+
+Status: `IMPLEMENTED` queue behavior; delivery/recovery semantics `UNDEFINED`.
+
+Observed:
+- `txScheduler.clear()` is called when a new USB capture starts, not from the USB disconnect callback.
+- The TX owner dequeues control entries and executes each transaction serially. A dequeued STOP is no longer in the scheduler's pending STOP slot while the USB transaction is running.
+- A disconnect aborts the current response waiter. The failed transaction is returned to its caller; there is no automatic application-level retransmission of that request using the same CZAR session/sequence.
+- Pending scheduler entries are not explicitly cleared by the disconnect callback. Depending on TX-owner timing, queued entries may remain pending, or the owner may dequeue them while disconnected and report transaction failures. The source does not define a reconnect barrier that discards or revalidates those entries.
+- In particular, a STOP queued near disconnect is not guaranteed by this Android path to survive as an application transaction until reconnect, nor is there an explicit rule to replay it after reconnect. The STM32 response cache only helps when the same request reaches STM32 and its response/ACK exchange is in progress; it cannot recover a request that Android never delivered.
+- A failed `requestMotionStop()` transaction is not equivalent to an acknowledged STOP. The UI/API queue acceptance and USB request completion remain separate from STM32 application status and motion STOPPED feedback.
+
+### 19.4 Session identity and sequence reset behavior
+
+Status: `IMPLEMENTED`.
+
+Observed:
+- `sessionId` is initialized once when MainActivity is constructed and is rotated in `startCapture()`.
+- `sequence` is reset to zero in `startCapture()`; request sequence is allocated for each raw CZAR transaction.
+- Disconnect/reconnect alone does not rotate session or reset sequence. This means the current code does not force the STM32 dispatcher through ResetSession solely because the USB cable was detached and reattached.
+- If a new capture is explicitly started after a disconnect, it rotates session and clears scheduler queues and local pending ACK state. This is different from automatic reconnection while capture remains active.
+- The STM32 session rollover behavior described in section 17 therefore remains relevant: when Android does eventually rotate session, the first recognized control message determines the dispatcher reset path, and the reset can clear a pending STOP or command lease without invoking controller stop.
+
+### 19.5 Required tests / unresolved policy
+
+No code changes are made. Required deterministic tests:
+1. Feed a partial response frame to StreamDecoder, simulate transport generation change, reset/retain according to the chosen contract, then feed bytes from the next generation. Assert no cross-generation frame assembly.
+2. Disconnect while a CZAR request is waiting for response; reconnect without restarting capture. Assert the intended session ID, sequence, decoder and pending transaction state.
+3. Disconnect with STOP in the scheduler pending slot. Assert whether STOP is discarded, retained, or transformed into a fresh-session safety request. The behavior must be explicit, not timing-dependent.
+4. Disconnect after TX owner polls STOP but before response validation. Assert that no UI/API status labels USB completion as accepted or stopped, and define recovery if delivery is ambiguous.
+5. Disconnect while queued SET_MOTION and HEARTBEAT entries exist. Assert no stale command is transmitted after reconnect unless the product contract explicitly permits it.
+6. Reconnect after STM32 accepted a request but Android missed its response. Verify duplicate-request replay, ACK behavior and application command deduplication under the selected session policy.
+
+### 19.6 Audit conclusions
+
+- `CONFIRMED`: USB disconnect aborts the active Android response waiter.
+- `CONFIRMED`: disconnect does not itself rotate CZAR session ID, clear the TX scheduler, reset the response decoder or stop the capture state.
+- `CONFIRMED`: StreamDecoder has a reset method, but no reset call exists in the inspected MainActivity transport lifecycle.
+- `CONTRADICTION`: a clean parser-stream boundary is not enforced across USB transport generations; partial old-stream bytes may be retained and combined with new-stream bytes.
+- `UNDEFINED`: policy for pending STOP/control entries across disconnect and reconnect.
+- `UNDEFINED`: whether automatic reconnect is intended to preserve or replace the CZAR application session.
+- `UNVERIFIED`: actual occurrence of cross-generation frame assembly, request delivery ambiguity and reconnect timing on Android hardware.
+- No code changes are made. A transport-generation boundary and an explicit reconnect/session policy are required before treating USB reconnect as safe continuation of a motion-control session.

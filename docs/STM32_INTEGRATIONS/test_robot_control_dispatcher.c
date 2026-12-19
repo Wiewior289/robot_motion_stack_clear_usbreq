@@ -338,6 +338,60 @@ static void test_stop_idempotency_and_controller_gate(void)
     assert(dispatcher.command_lease_active == 0U);
 }
 
+
+static void test_session_reset_clears_pending_stop_but_preserves_readiness(void)
+{
+    RobotControlDispatcher dispatcher;
+    RobotControlQueuedCommand queued;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+    RobotControlMotionStatus status;
+
+    RobotControlDispatcher_Init(&dispatcher);
+    RobotControlDispatcher_SetMotionControllerReady(&dispatcher, 1U);
+
+    length = encode_heartbeat(payload, 100U, 1U);
+    (void)dispatch(&dispatcher, 0x5101U, 1000U, payload, length, 101U);
+
+    length = encode_command(payload, 102U, 1U,
+                            ROBOT_CONTROL_COMMAND_SET_MOTION,
+                            80, 0, 500U);
+    status = dispatch(&dispatcher, 0x5101U, 1100U, payload, length, 103U);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    assert(dispatcher.set_motion_slot.valid == 1U);
+
+    length = encode_command(payload, 104U, 2U,
+                            ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    status = dispatch(&dispatcher, 0x5101U, 1200U, payload, length, 105U);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    assert(dispatcher.stop_slot.valid == 1U);
+    assert(dispatcher.set_motion_slot.valid == 0U);
+
+    /* A session reset clears the queued STOP but leaves readiness asserted. */
+    RobotControlDispatcher_ResetSession(&dispatcher, 0x5102U);
+    assert(dispatcher.motion_controller_ready == 1U);
+    assert(dispatcher.stop_slot.valid == 0U);
+    assert(dispatcher.set_motion_slot.valid == 0U);
+    assert(dispatcher.command_lease_active == 0U);
+    assert(dispatcher.last_command_valid == 0U);
+    assert(RobotControlDispatcher_IsLinkWatchdogExpired(
+        &dispatcher, 1300U, 100U) == 1U);
+    assert(RobotControlDispatcher_TakeNextCommand(
+        &dispatcher, &queued) == 0U);
+
+    /* First heartbeat in the new session restores link liveness. */
+    length = encode_heartbeat(payload, 106U, 1U);
+    status = dispatch(&dispatcher, 0x5102U, 1400U, payload, length, 107U);
+    assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_NONE);
+    assert(dispatcher.heartbeat_seen == 1U);
+    assert(dispatcher.motion_controller_ready == 1U);
+    assert(dispatcher.command_lease_active == 0U);
+    assert(RobotControlDispatcher_IsLinkWatchdogExpired(
+        &dispatcher, 1401U, 100U) == 0U);
+    assert(RobotControlDispatcher_TakeNextCommand(
+        &dispatcher, &queued) == 0U);
+}
+
 int main(void)
 {
     test_heartbeat_watchdog_and_session_reset();
@@ -345,6 +399,7 @@ int main(void)
     test_drive_preset_enters_bounded_motion_slot();
     test_motion_status_snapshot();
     test_stop_idempotency_and_controller_gate();
+    test_session_reset_clears_pending_stop_but_preserves_readiness();
     puts("ROBOT CONTROL dispatcher tests: PASS");
     return 0;
 }

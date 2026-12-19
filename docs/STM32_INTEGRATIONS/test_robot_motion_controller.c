@@ -456,7 +456,7 @@ static void test_zeroed_profile_initializes_but_cannot_arm(void)
     RobotControlDispatcher dispatcher;
     FakePlatform fake;
     RobotMotionControllerConfig config = {
-        0U, 0U, 0U, 0, 0, 0, 0, 0
+        0U, 0U, 0U, 0, 0, 0, 0, 0, 0U
     };
 
     memset(&fake, 0, sizeof(fake));

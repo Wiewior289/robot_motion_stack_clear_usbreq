@@ -257,3 +257,27 @@ below and at the threshold; a value that is merely validated but not applied is 
 
 
 The PI test is compiled with UndefinedBehaviorSanitizer and includes an extreme-but-valid public configuration to check that integral time scaling does not overflow signed 64-bit arithmetic before division.
+
+
+## STM32 relay-permit policy host test
+
+The HAL-independent relay policy is shared by the firmware application glue and this host test.
+The test injects fake enable/disable operations and verifies the event mapping: accepted ARM
+enables; explicit DISARM and controller FAULT disable; STOP, link-watchdog expiry, command-lease
+expiry, scheduler overrun and rejected ARM keep the existing permit request unchanged.
+
+Run:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror -pedantic \
+  -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+  integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_relay_permit_policy.c \
+  docs/STM32_INTEGRATIONS/test_robot_relay_permit_policy.c \
+  -o /tmp/test_robot_relay_permit_policy
+/tmp/test_robot_relay_permit_policy
+```
+
+Expected output: `ROBOT RELAY PERMIT POLICY tests: PASS`.
+
+This verifies software policy and injected callback dispatch only. It does not read PC1, relay
+contacts, coil current or motor power, and is not a physical E-STOP test.

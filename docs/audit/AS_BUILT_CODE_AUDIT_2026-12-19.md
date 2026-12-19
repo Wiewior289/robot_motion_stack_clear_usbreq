@@ -1242,3 +1242,30 @@ For the current indoor bench platform, the safer testable default is to stop on 
 4. Verify command ID replay history resets across sessions, while stale/duplicate command IDs within one session remain rejected or replayed according to the existing contract.
 
 No production code was changed for this finding. The proposed stop-on-session-change behavior is not yet implemented. Host CI for the positive CZAR motion-path test is separately pending after its include dependency correction; no physical stop behavior is inferred.
+
+
+## 31. Dispatcher session-reset regression test (2026-12-19)
+
+Status: test source added; CI execution pending at time of this entry.
+
+Added to `docs/STM32_INTEGRATIONS/test_robot_control_dispatcher.c`:
+`test_session_reset_clears_pending_stop_but_preserves_readiness()`.
+
+The regression test uses the production dispatcher and Control Link C codec. It exercises this sequence:
+
+1. Set dispatcher motion readiness.
+2. Establish heartbeat in session A.
+3. Queue SET_MOTION, then queue P0 STOP before the controller takes it.
+4. Reset dispatcher to session B.
+5. Assert that STOP and SET_MOTION slots are cleared, command lease/replay state is cleared, but `motion_controller_ready` remains set.
+6. Assert watchdog is expired immediately after reset and no queued command remains.
+7. Send first HEARTBEAT in session B and assert link watchdog becomes live again while readiness remains set and no new motion command/lease exists.
+
+This test makes the section 17/30 reset behavior executable and protects against accidental reinterpretation of dispatcher reset as an implicit STOP.
+
+Evidence boundary:
+- The test confirms dispatcher state transitions only. It does not instantiate or stop a live Motion Controller and does not prove a physical motor stop.
+- The separate full firmware motion-path test confirms normal command/controller flow, but this new test does not yet combine active MOVING state with a session rollover.
+- The product policy for session changes remains unresolved. The test deliberately records current behavior rather than implementing a stop-on-session-change policy.
+
+The test is compiled by the STM32 firmware workflow's existing dispatcher host-test step. Mark execution `UNVERIFIED` until the run for this commit completes successfully.

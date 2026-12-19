@@ -53,6 +53,9 @@ void RobotControlDispatcher_ResetSession(RobotControlDispatcher *dispatcher,
         return;
 
     controller_ready = dispatcher->motion_controller_ready;
+    if ((dispatcher->session_valid != 0U) &&
+        (dispatcher->session_id != session_id))
+        dispatcher->session_change_pending = 1U;
     clear_command_slots(dispatcher);
     dispatcher->session_id = session_id;
     dispatcher->session_valid = 1U;
@@ -67,7 +70,20 @@ void RobotControlDispatcher_ResetSession(RobotControlDispatcher *dispatcher,
     dispatcher->command_lease_start_us = 0U;
     dispatcher->command_lease_duration_us = 0U;
     dispatcher->command_lease_active = 0U;
-    dispatcher->motion_controller_ready = controller_ready;
+    /* A new session must not inherit permission to enqueue motion. */
+    dispatcher->motion_controller_ready =
+        (dispatcher->session_change_pending != 0U) ? 0U : controller_ready;
+}
+
+
+uint8_t RobotControlDispatcher_TakeSessionChange(
+    RobotControlDispatcher *dispatcher)
+{
+    uint8_t pending;
+    if (dispatcher == NULL) return 0U;
+    pending = dispatcher->session_change_pending;
+    dispatcher->session_change_pending = 0U;
+    return pending;
 }
 
 void RobotControlDispatcher_SetMotionStatus(

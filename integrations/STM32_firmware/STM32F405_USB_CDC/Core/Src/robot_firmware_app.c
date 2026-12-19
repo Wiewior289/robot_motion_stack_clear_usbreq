@@ -1,10 +1,15 @@
 #include "robot_firmware_app.h"
 
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+#include "tim.h"
+#include "usbd_cdc_if.h"
+#else
 #include "main.h"
 #include "i2c.h"
 #include "tim.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
+#endif
 #include "czar_protocol.h"
 #include "robot_motion_bench.h"
 #include "robot_motion_controller.h"
@@ -23,7 +28,9 @@
 
 #include <string.h>
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 extern USBD_HandleTypeDef hUsbDeviceFS;
+#endif
 
 #define CZAR_RX_CHUNK_SIZE 256U
 
@@ -316,7 +323,12 @@ static uint32_t MotionBench_NowUs(void *context)
 static uint8_t MotionBench_ScheduleLed(void *context, uint8_t action)
 {
   (void)context;
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+  (void)action;
+  return 0U;
+#else
   return RobotMotionLed_Schedule(action, TIM2->CNT);
+#endif
 }
 
 static void MotionBench_TraceDetector(void *context,
@@ -1134,7 +1146,9 @@ void RobotFirmwareApp_Service(void)
     RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);
 
     /* Advance LED pulse timing without blocking the USB service loop. */
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     RobotMotionLed_Service(TIM2->CNT);
+#endif
 
     /* Retire a completed IN transfer and service any pending application response. */
     CZAR_TxPump();
@@ -1166,8 +1180,10 @@ void RobotFirmwareApp_Service(void)
     RobotMotionLed_Service(TIM2->CNT);
 
     /* Independent, non-blocking diagnostic observer service. */
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     LCD_ObserveSources();
     LCDRenderer_Service(HAL_GetTick());
     LCD2004_Service();
+#endif
     (void)RobotServiceTimingProbe_End(&service_timing_probe, TIM2->CNT);
 }

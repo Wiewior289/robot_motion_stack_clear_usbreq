@@ -224,8 +224,9 @@ static void test_scheduler_overrun_keeps_permit_but_fault_disables(void)
         &policy, ROBOT_RELAY_POLICY_SCHEDULER_OVERRUN) == 1U);
     assert(r.permit == 1U && r.disable_count == 0U);
 
-    p.feedback.fault_flags = 0x04U;
-    RobotMotionController_Step(&c, 2100U);
+    /* Missing stop confirmation past the configured timeout latches FAULT. */
+    p.feedback.stopped = 0U;
+    RobotMotionController_Step(&c, 1002001U);
     assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_FAULT);
     assert(RobotRelayPermitPolicy_Apply(&policy, ROBOT_RELAY_POLICY_FAULT) == 1U);
     assert(r.permit == 0U && r.disable_count == 1U);

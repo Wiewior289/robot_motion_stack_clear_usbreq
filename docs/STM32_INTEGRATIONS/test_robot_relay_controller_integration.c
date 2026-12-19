@@ -234,12 +234,57 @@ static void test_scheduler_overrun_keeps_permit_but_fault_disables(void)
     assert(r.permit == 0U && r.disable_count == 1U);
 }
 
+
+static void test_session_rollover_requests_local_stop_and_keeps_permit(void)
+{
+    RobotMotionController c;
+    RobotControlDispatcher d;
+    FakePlatform p;
+    FakeRelay r;
+    RobotRelayPermitPolicy policy;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    uint8_t response[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t n, response_length = 0U;
+    uint8_t handled = 0U;
+
+    setup(&c, &d, &p, &r, &policy);
+    n = encode_motion(payload, 2U, 1U, ROBOT_CONTROL_COMMAND_SET_MOTION, 500U);
+    feed(&d, 2000U, payload, n);
+    RobotMotionController_Step(&c, 2000U);
+    assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_MOVING);
+
+    n = encode_heartbeat(payload, 3U, 1U);
+    assert(RobotControlDispatcher_Process(
+        &d, 0x5678U, 3000U, payload, n, 4U,
+        response, sizeof(response), &response_length, &handled) ==
+        ROBOT_MOTION_STATUS_OK);
+    assert(handled == 1U);
+    assert(d.motion_controller_ready == 0U);
+    assert(d.session_change_pending == 1U);
+    assert(RobotMotionController_Arm(&c, 3001U) == 0U);
+
+    assert(RobotControlDispatcher_TakeSessionChange(&d) == 1U);
+    RobotMotionController_StopForSessionChange(&c, 3100U);
+    RobotMotionController_Step(&c, 3100U);
+    assert(p.stop_count == 1U);
+    assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(c.armed == 0U);
+    assert(d.motion_controller_ready == 0U);
+    assert(r.permit == 1U && r.disable_count == 0U);
+
+    p.feedback.stopped = 1U;
+    RobotMotionController_Step(&c, 3200U);
+    assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(r.permit == 1U && r.disable_count == 0U);
+}
+
 int main(void)
 {
     test_p0_stop_keeps_permit();
     test_watchdog_stop_keeps_permit();
     test_lease_expiry_keeps_armed_and_permit();
     test_scheduler_overrun_keeps_permit_but_fault_disables();
+    test_session_rollover_requests_local_stop_and_keeps_permit();
     puts("ROBOT RELAY CONTROLLER INTEGRATION tests: PASS");
     return 0;
 }

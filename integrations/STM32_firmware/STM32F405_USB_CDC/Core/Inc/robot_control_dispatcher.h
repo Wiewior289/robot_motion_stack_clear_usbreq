@@ -28,6 +28,7 @@ typedef struct
 {
     uint32_t session_id;
     uint8_t session_valid;
+    uint8_t session_change_pending;
 
     uint32_t last_heartbeat_counter;
     uint32_t last_heartbeat_us;
@@ -53,6 +54,9 @@ typedef struct
 void RobotControlDispatcher_Init(RobotControlDispatcher *dispatcher);
 void RobotControlDispatcher_ResetSession(RobotControlDispatcher *dispatcher,
                                          uint32_t session_id);
+uint8_t RobotControlDispatcher_TakeSessionChange(
+    RobotControlDispatcher *dispatcher);
+
 void RobotControlDispatcher_SetMotionControllerReady(
     RobotControlDispatcher *dispatcher, uint8_t ready);
 void RobotControlDispatcher_SetMotionStatus(

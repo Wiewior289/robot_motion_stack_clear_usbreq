@@ -131,7 +131,8 @@ uint8_t RobotMotionController_ArmWithReason(
         reason = ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN;
     else if (controller->feedback.fault_flags != 0U)
         reason = ROBOT_MOTION_ARM_REASON_PLATFORM_FAULT;
-    else if (controller->feedback.stopped == 0U)
+    else if ((controller->feedback.stopped == 0U) &&
+             (controller->config.bench_allow_initial_arm_without_stop_proof == 0U))
         reason = ROBOT_MOTION_ARM_REASON_NOT_STOPPED;
     else if (RobotControlDispatcher_IsLinkWatchdogExpired(
                  controller->dispatcher, now_us,

@@ -13,6 +13,7 @@
 #include "robot_service_timing_probe.h"
 #include "robot_control_scheduler.h"
 #include "robot_estop_relay.h"
+#include "robot_relay_permit_policy.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
 #include "lcd2004_driver.h"
@@ -110,6 +111,27 @@ static RobotWheelEncoder wheel_encoder;
 static RobotServiceTimingProbe service_timing_probe;
 static RobotControlScheduler motion_control_scheduler;
 static uint8_t motion_scheduler_fault_handled;
+
+static uint8_t FirmwareRelayPermitEnable(void *context)
+{
+  (void)context;
+  return RobotEstopRelay_RequestPermit(1U, 1U);
+}
+
+static void FirmwareRelayPermitDisable(void *context)
+{
+  (void)context;
+  RobotEstopRelay_Disable();
+}
+
+static const RobotRelayPermitOps firmware_relay_permit_ops = {
+    FirmwareRelayPermitEnable,
+    FirmwareRelayPermitDisable
+};
+static const RobotRelayPermitPolicy firmware_relay_permit_policy = {
+    &firmware_relay_permit_ops,
+    NULL
+};
 
 /* Initial bench tick profile, based on the 2026-12-17 service timing capture.
  * Re-evaluate under concurrent Android IMU/USB load before physical motion. */
@@ -833,7 +855,9 @@ static uint8_t FirmwareBenchControl(
              * the controller accepts. PC1 is a request, never contact feedback.
              * The physical NC E-STOP remains the independent coil-power break.
              */
-            if (RobotEstopRelay_RequestPermit(1U, 1U) == 0U)
+            if (RobotRelayPermitPolicy_Apply(
+                    &firmware_relay_permit_policy,
+                    ROBOT_RELAY_POLICY_ARM_ACCEPTED) == 0U)
             {
                 RobotMotionController_Disarm(controller, now_us);
                 accepted = 0U;
@@ -844,7 +868,8 @@ static uint8_t FirmwareBenchControl(
     else if (operation == 2U) /* DISARM */
     {
         RobotMotionController_Disarm(controller, now_us);
-        RobotEstopRelay_Disable();
+        (void)RobotRelayPermitPolicy_Apply(
+            &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_DISARM);
         accepted = 1U;
     }
     else
@@ -1028,7 +1053,8 @@ void RobotFirmwareApp_Service(void)
       if (RobotMotionController_GetState(&motion_controller) ==
           ROBOT_MOTION_CONTROLLER_FAULT)
       {
-        RobotEstopRelay_Disable();
+        (void)RobotRelayPermitPolicy_Apply(
+            &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_FAULT);
       }
     }
 

@@ -28,7 +28,7 @@ typedef enum
 
 typedef struct
 {
-    void (*enable)(void *context);
+    uint8_t (*enable)(void *context);
     void (*disable)(void *context);
 } RobotRelayPermitOps;
 

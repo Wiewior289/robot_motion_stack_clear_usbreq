@@ -17,6 +17,7 @@ typedef struct {
     RobotMotionBench *bench;
     uint32_t now_us, accepted, rejected;
     uint8_t last_status;
+    RobotMotionController *controller;
 } CallbackContext;
 
 static RobotMotionPlatformResult fake_read(void *context, RobotMotionPlatformFeedback *out)
@@ -121,7 +122,8 @@ static size_t make_arm_payload(uint8_t *payload, uint32_t message_id,
     payload[16U] = operation;
     return 20U;
 }
-\nstatic void test_czar_to_controller_fail_closed(void)
+
+static void test_czar_to_controller_fail_closed(void)
 {
     CzarParser parser; RobotMotionBench bench; RobotMotionController controller;
     RobotMotionControllerConfig config={0}; FakePlatform fake={0U}; CallbackContext cb;
@@ -217,7 +219,8 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
     assert(controller.state==ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
     assert(controller.stop_request_active==0U);
 }
-\nstatic void test_bad_crc_is_returned_as_transport_error_without_application_dispatch(void)
+
+static void test_bad_crc_is_returned_as_transport_error_without_application_dispatch(void)
 {
     CzarParser parser; RobotMotionBench bench; CallbackContext cb;
     uint8_t app[ROBOT_MOTION_MAX_MESSAGE_SIZE];
@@ -242,7 +245,8 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
 }
 int main(void)
 {
-    test_czar_to_controller_fail_closed();\n    test_positive_czar_arm_motion_and_stop_path();
+    test_czar_to_controller_fail_closed();
+    test_positive_czar_arm_motion_and_stop_path();
     test_bad_crc_is_returned_as_transport_error_without_application_dispatch();
     puts("ROBOT FIRMWARE MOTION PATH tests: PASS");
     return 0;

@@ -24,6 +24,22 @@
 
 This snapshot supersedes older status sentences below where they describe the earlier pre-binding/pre-readout state. Historical implementation chronology is retained for traceability; the latest source state is described here and in the current contracts.
 
+## STM32 traction runtime integration (2026-12-19)
+
+Branch: `work/traction-bringup-contract-2026-12-18`.
+
+The firmware runtime now performs the following at initialization:
+
+- Starts the existing TIM5 CH1/CH2 single-edge capture owner.
+- Initializes `RobotStm32VacuumPlatformAdapter` with that live encoder owner.
+- Uses the measured BB-8H drive-wheel axis spacing of **235 mm**; wheel pulse geometry remains 720 selected-edge counts/revolution and 191640 µm nominal circumference.
+- Initializes `RobotL298nDrive` on TIM1_CH1 (left / PA8) and TIM3_CH2 (right / PA7), with PB12–PB15 direction GPIOs, attaches it to the adapter and starts both PWM channels at zero duty.
+- On every fixed-phase motion tick, refreshes the atomic left/right encoder snapshot and speed estimates, including while in standby. When a valid target exists, the same tick runs the adapter's single-cycle startup/PI/output service.
+
+The startup/PI/quiet/reversal values are currently carried over from the existing host-test bench fixture: startup duty 200‰, first-edge and period timeouts 50 ms, estimator edge age 100 ms, stop qualifier 10 mm/s + 50 ms quiet floor, 50 ms reversal deadtime, PI Kp=1.0/Ki=0, maximum wheel speed 500 mm/s and maximum duty 1000‰. These are provisional bring-up values, not production-qualified motor constants. They must be recorded as such in any hardware test report.
+
+Important boundary: controller configuration remains zero and the platform feedback callback still reports readiness/interlock/stopped as false. Therefore Android ARM/motion remains fail-closed. The adapter and estimator are integrated into the live firmware path, but this commit does not claim that a physical motion command can yet pass ARM or that motors have moved. The next closure is the bench ARM/initial stopped-state bootstrap policy, not another encoder or adapter implementation.
+
 ## Android bench-test integration snapshot (2026-12-18)
 
 Implementation branch: `work/android-bench-tabs-recorder-2026-12-18`.

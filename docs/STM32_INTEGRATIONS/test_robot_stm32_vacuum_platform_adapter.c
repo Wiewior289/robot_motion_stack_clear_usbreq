@@ -723,7 +723,7 @@ static void test_stale_pi_duty_expires_to_l298n_coast(void)
 }
 
 
-static void test_motion_platform_ops_bridge_is_fail_closed(void)
+static void test_motion_platform_ops_bridge_readiness_and_stop_feedback(void)
 {
     RobotWheelEncoder encoder;
     RobotL298nDrive drive;
@@ -802,12 +802,16 @@ static void test_motion_platform_ops_bridge_is_fail_closed(void)
     assert(adapter.control.target_wheel_speed_mm_s[1] == 0);
     assert(adapter.control.control_valid == 0U);
 
-    /* Stop request is not a physical stopped-state assertion. */
+    /*
+     * A stop request coasts the outputs but does not itself prove the wheels
+     * quiet. The live adapter remains ready and software interlocks remain
+     * closed; the encoder quiet qualifier must still complete.
+     */
     assert(ops->read_feedback(&adapter, &motion_feedback) ==
            ROBOT_MOTION_PLATFORM_OK);
     assert(motion_feedback.stopped == 0U);
-    assert(motion_feedback.platform_ready == 0U);
-    assert(motion_feedback.interlocks_ok == 0U);
+    assert(motion_feedback.platform_ready == 1U);
+    assert(motion_feedback.interlocks_ok == 1U);
 }
 
 

@@ -641,7 +641,8 @@ RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
         ((adapter->drive_attached != 0U) &&
          (adapter->drive_started != 0U)) ? 1U : 0U;
     out_feedback->interlocks_ok =
-        ((adapter->output_fault == 0U) &&
+        ((out_feedback->platform_ready != 0U) &&
+         (adapter->output_fault == 0U) &&
          (adapter->traction_fault_latched == 0U)) ? 1U : 0U;
     left_stopped = (adapter->output_sequence[ROBOT_WHEEL_ENCODER_LEFT].ever_applied == 0U) ?
         1U : adapter_wheel_quiet_qualified(

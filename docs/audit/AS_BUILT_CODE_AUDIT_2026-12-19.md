@@ -1020,3 +1020,53 @@ Required tests:
 11. Confirm PC13 remains unused by runtime ARM until a separate local-input policy is explicitly implemented.
 
 No code was modified for this section. No physical relay or motor behavior is claimed.
+
+
+## 25. Agreed STOP / DISARM / lease / scheduler relay semantics (2026-12-19)
+
+Status: `POLICY_DECIDED` (user decision recorded; implementation and tests not yet changed).
+
+The following policy decisions were explicitly made for the current indoor vacuum/test platform. They are decisions about intended software semantics, not evidence that the implementation already satisfies them.
+
+| Event | Agreed policy | PC1 / relay-permit expectation |
+|---|---|---|
+| P0 STOP | Controlled stop. It must not implicitly become DISARM. | Leave PC1 permit request active. |
+| Link watchdog expiry | Behave as STOP, not DISARM. The platform may later add a product-specific delayed transition to DISARM after a configurable time X while waiting for possible command/link resumption. | Leave PC1 permit request active during the STOP/wait period. Delayed DISARM is future mower policy, not part of this decision's current implementation. |
+| Command lease expiry | Stop the active motion command but remain armed. A new valid command may be accepted without a new ARM, subject to the remaining controller/dispatcher rules. | Leave PC1 permit request active. |
+| Scheduler overrun | Do not force PC1 LOW solely because an overrun occurred. | PC1 LOW only if the controller enters FAULT and the application executes the FAULT relay-disable path. |
+
+### 25.1 Semantic distinction
+
+- STOP means terminate motion through the controlled local stop path while retaining the relay permit request.
+- DISARM means revoke the armed permission and explicitly request PC1 LOW.
+- Lease expiry ends the current command lease and stops motion; it does not revoke the armed state.
+- Scheduler overrun is a timing fault condition. Under the agreed policy it does not, by itself, revoke PC1; a resulting FAULT does.
+
+The link-watchdog implementation currently clears `controller.armed` and `dispatcher.motion_controller_ready` while beginning a stop to SAFE_STANDBY, but does not directly disable PC1. Therefore the agreed "watchdog behaves as STOP" policy is specifically about not issuing the DISARM/relay-disable action and retaining PC1 permit; it does not mean that the existing controller's internal `armed` flag remains set. This distinction must remain explicit in future contracts and tests.
+
+The lease-expiry implementation currently stops to STOPPED without clearing `armed` or dispatcher readiness. This matches the agreed armed-state policy at source level, but needs a targeted test that checks the full transition and subsequent command acceptance.
+
+The scheduler-overrun path currently calls controller DISARM, but does not directly disable PC1. Under this policy, that is acceptable only if the stop completes without FAULT; if FAULT is entered, the application FAULT path must request PC1 LOW. The name DISARM in the controller call must not be used to imply that the relay permit was actually revoked in this branch.
+
+### 25.2 Required tests derived from the decisions
+
+1. P0 STOP while PC1 is requested HIGH: controller executes controlled stop; PC1 request remains HIGH.
+2. Link watchdog expiry while PC1 is requested HIGH: controller executes controlled stop to SAFE_STANDBY; PC1 request remains HIGH.
+3. Lease expiry while MOVING: controlled stop reaches STOPPED; controller remains armed and ready; PC1 request remains HIGH; a subsequent valid command is accepted without another ARM, if all other prerequisites remain valid.
+4. Scheduler overrun followed by successful stop without FAULT: PC1 request remains HIGH.
+5. Scheduler overrun followed by FAULT: application FAULT handling requests PC1 LOW.
+6. Explicit BENCH_CONTROL DISARM: controller disarms and PC1 request becomes LOW. This remains distinct from STOP and lease expiry.
+
+### 25.3 PWM initialization wording clarification
+
+The boot transition in section 24 uses "drive initialized / PWM carrier starts at zero duty". This must not be interpreted as the motors having started or as proof of applied motor torque.
+
+The source-level meaning is:
+- timer/PWM channel initialization and start calls are made;
+- the initial compare/duty value is zero;
+- the L298N control interface is initialized and attached to the traction adapter;
+- zero duty means no commanded drive output at that point. The motors are expected to remain stationary.
+
+Use the precise description **"PWM interface started with zero duty; traction output initialized but no drive command applied"**. The runtime flag `drive_started` indicates software/platform initialization success, not wheel motion, motor rotation or physical drive-stage validation.
+
+No source code or runtime contract was modified by recording this policy. The next implementation step is to add a HAL-independent application-policy seam and tests for the transitions above, then reconcile the live protocol/handoff contracts. Do not silently change the current firmware until those tests expose the exact delta.

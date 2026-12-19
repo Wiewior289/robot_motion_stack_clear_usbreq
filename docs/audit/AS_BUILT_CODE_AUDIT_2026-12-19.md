@@ -385,3 +385,80 @@ These are current constants, not measured safe/functional limits. The wheel geom
 - `UNDEFINED`: behavior/acceptance policy for a previously energized wheel that has never generated an encoder edge when stop proof is requested. Current qualifier returns UNKNOWN; the higher-level safety consequence must be checked in controller stop path and hardware test plan.
 - Threshold tuning is intentionally deferred. First collect real pulse-period distributions, startup edge latency, coast-down pulse tails, and wheel-specific behavior for straight drive, pivot/turn and return-to-zero maneuvers. Only then revise constants and contracts with measured evidence.
 
+
+
+## 16. Reversal deadtime, stop completion and traction fault propagation
+
+Scope: exact runtime value/callsite, local stop path, traction-service failure behavior and corresponding host-test coverage. This is static source/test inspection only; no physical motor or encoder test is claimed.
+
+### 16.1 Reversal deadtime: exact runtime binding
+
+Status: `IMPLEMENTED`; physical suitability `UNVERIFIED`.
+
+Sources:
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_traction_service.c`
+- `docs/STM32_INTEGRATIONS/test_robot_wheel_output_sequencer.c`
+
+Observed:
+- Runtime calls `RobotStm32VacuumPlatformAdapter_AttachDrive(..., 50000U)`. The as-built reversal deadtime is therefore **50,000 us (50 ms)**.
+- `AttachDrive()` rejects zero and values above `INT32_MAX`, then stores the supplied value in `adapter->reversal_deadtime_us`.
+- Both output paths pass this stored value into `RobotWheelOutputSequencer_Step()`.
+- First-ever energization does not wait for reversal deadtime.
+- On a sign reversal, the sequencer requests COAST first. The adapter executes `RobotL298nDrive_Coast()`, confirms coast and records the coast timestamp. Opposite direction is not applied until both the elapsed deadtime and the wheel quiet qualifier are true.
+- If the requested sign changes while waiting, the sequencer uses the latest requested sign; the host test covers this behavior.
+- The 50 ms value is a configured bench/bring-up value, not a measured motor/chassis requirement.
+
+### 16.2 STOP request and completion
+
+Status: `IMPLEMENTED`; encoder-derived physical stop inference `UNVERIFIED`.
+
+Observed:
+- Controller `begin_stop()` calls the platform `request_stop` callback synchronously. Callback failure enters controller FAULT.
+- Adapter `RequestStop()` clears body and wheel targets, marks the control output invalid, resets per-wheel control/startup state, and calls `RobotL298nDrive_Stop()` when the drive is started. The L298N stop path is expected by the adapter to coast both outputs; a driver failure latches output fault and returns platform error.
+- The request callback does not itself declare the wheels stopped. Controller enters STOPPING and waits for a later `read_feedback()` result with `stopped != 0`.
+- Adapter stop feedback uses the wheel quiet qualifier for each wheel whose output was ever applied. A wheel never energized is treated as stopped. A previously energized wheel without encoder edge history cannot be qualified by this mechanism.
+- If a valid feedback read reports not-stopped until `stop_timeout_us`, controller enters FAULT. If feedback reads fail while STOPPING, controller also enters FAULT once the configured timeout has elapsed; before that, the current Step returns without treating the missing snapshot as stop confirmation.
+- Runtime controller stop timeout is **1,000,000 us (1 s)**. The controller source also requires nonzero stop timeout for ARM.
+- The adapter header comment says readiness/interlocks/stopped remain false until physical contracts are implemented and commissioned. This is inconsistent with the current callback and its host test: after AttachDrive+StartDrive, the callback reports `platform_ready=1` and `interlocks_ok=1`; `stopped` is then derived from the software encoder quiet qualifier / never-energized rule. This is a genuine `CONTRADICTION` between the header's broad statement and the current implementation/test. It does not establish that a physical NC E-STOP input is absent or ineffective; this callback simply does not report such a contact.
+- `interlocks_ok` in this callback is computed from drive attached/started and software output/traction fault latches. It is not physical safety-interlock feedback.
+
+### 16.3 Traction service failure and retry/latch behavior
+
+Status: `IMPLEMENTED`; hardware reaction and stopping time `UNVERIFIED`.
+
+Observed:
+- `latch_traction_fault()` permanently sets `traction_fault_latched`, invalidates control output, zeroes both wheel duty commands, marks both wheel modes FAULT, cancels startup acquisition for both wheels and resets both PI states.
+- If the drive is started, it immediately calls `RobotL298nDrive_Stop()`. On success it confirms coast for both output sequencers and sets both applied-direction trackers to coast. If the driver stop fails, `output_fault` is also latched.
+- The service has no automatic retry/recovery path after the traction fault latch. Future service calls reject immediately while the latch is set. Recovery/reset behavior is not established by this inspected service path.
+- Fault triggers include feedback snapshot failure, invalid service/PI timing interval, active closed-loop feedback loss, loss of a READY wheel while its peer is still acquiring, startup first-edge or pulse-period timeout, invalid startup arguments, shared handoff failure, PI update failure and output sequencing/driver failures.
+- A zero-target wheel is excluded from active feedback gating. A nonzero-target wheel in STARTUP can wait for acquisition, subject to the configured startup timeouts. Once CLOSED_LOOP, invalid active-wheel feedback latches the common two-wheel fault; source comment explicitly says there is no open-loop retry.
+- Firmware calls the traction service only when target_valid is set, and currently ignores its return value. The fault is nevertheless latched inside the adapter. On the next controller tick, adapter feedback read returns an error when the traction/output latch is set; if the controller is armed, `RobotMotionController_Step()` enters controller FAULT. This is a source-derived propagation path, not a measured response-time guarantee.
+- Controller FAULT invokes a best-effort platform stop and the firmware loop disables the PC1 relay permit when it observes controller FAULT. Relay command state remains distinct from physical contact feedback.
+
+### 16.4 Existing host-test evidence
+
+Status: `CONFIRMED` for the specific host-test assertions; hardware behavior remains `UNVERIFIED`.
+
+Inspected tests:
+- `test_robot_wheel_output_sequencer.c`: first start bypasses reversal wait; reversal requires coast confirmation, deadtime and quiet qualification; latest requested sign wins during wait; coast/same-direction behavior; uint32 wrap and invalid inputs.
+- `test_robot_stm32_vacuum_platform_adapter.c`: nonblocking L298N reversal; no-edge history does not authorize reversal; L298N output/coast/PWM failures latch faults; motion-platform bridge readiness/stop feedback; single-cycle startup/shared handoff/common fault.
+- `test_robot_motion_controller.c`: STOP callback is invoked before feedback is consulted; stop-feedback loss times out to FAULT; fault latch blocks re-arm; uncommissioned profile blocks ARM; platform failure latches controller fault.
+
+Coverage boundaries:
+- Host tests use fake timer/snapshot/driver behavior. They do not measure physical coast-down, encoder pulse tails, motor direction, wheel inertia, braking distance, L298N thermal/current behavior or actual relay/contact timing.
+- The adapter bridge test specifically verifies that RequestStop coasts outputs while `stopped` remains false, and that platform_ready/interlocks_ok are true after drive start. This is the test evidence supporting the header contradiction above.
+- Existing sequencer tests prove the software gate ordering at selected synthetic timestamps. They do not validate that 50 ms is sufficient for the real chassis.
+- No automatic recovery after a latched traction fault was found in the inspected service path. Whether recovery is intended to require reboot, explicit reinitialization or a future dedicated reset procedure remains `UNDEFINED`.
+
+### 16.5 Audit conclusions / open items
+
+- `IMPLEMENTED`: runtime reversal deadtime is 50 ms, passed from firmware app into adapter and consumed by both wheel output sequencers.
+- `IMPLEMENTED`: STOP immediately invalidates targets and requests L298N coast, then controller waits for adapter stopped feedback or enters FAULT on timeout.
+- `IMPLEMENTED`: traction service faults are latched, both wheel outputs are commanded to stop, and no open-loop retry is attempted after closed-loop feedback loss.
+- `CONTRADICTION`: adapter header's claim that readiness/interlocks/stopped remain false until physical commissioning conflicts with current callback/test behavior. Correct documentation semantics must distinguish software drive readiness, software fault interlocks and encoder-derived quiet inference from physical safety-chain feedback.
+- `UNVERIFIED`: actual stop latency and coast-down pulse tail under battery/load/surface conditions.
+- `UNVERIFIED`: whether the 50 ms reversal deadtime and current quiet qualifier are suitable for the real drivetrain.
+- `UNDEFINED`: explicit operator/service recovery procedure after traction/output fault latch.
+- No threshold changes are proposed. Calibration remains deferred until instrumented hardware tests.

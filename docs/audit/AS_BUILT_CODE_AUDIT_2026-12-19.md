@@ -927,3 +927,13 @@ Verification boundary:
 - The two commits recorded in this audit pass change documentation only. No firmware or Android source was changed, and no new hardware test was run.
 
 No source code was modified for these sections.
+
+
+### CI follow-up after section 23 was written
+
+A subsequent Actions read showed:
+- Run 628, commit `c51aa68deaa31fe10b1e48a98a9609d7e7dd5831`: completed `success`.
+- Run 629, commit `2ce6bf1f4e469f5c2ce97e160843546dfc798640`: `in_progress`.
+- Run 630, commit `40129ae3f4ef161177b5fc6b2c398996799d3a58`: `queued`.
+
+All three commits in this continuation are documentation-only. No STM32 workflow push run is expected for this audit branch because the branch is absent from that workflow's push allowlist.

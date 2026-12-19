@@ -109,7 +109,6 @@ static void submit_and_process(CzarParser *parser, RobotMotionBench *bench,
     assert(RobotMotionBench_ProcessWithTrace(bench, fake_clock, NULL,
                                              &cb->now_us, NULL, NULL) == 1U);
     assert(RobotMotionBench_IsProcessed(bench) != 0U);
-    RobotMotionBench_Complete(bench);
 }
 static size_t make_arm_payload(uint8_t *payload, uint32_t message_id,
                                uint32_t request_id, uint8_t operation)
@@ -181,12 +180,14 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
     assert(RobotControlLinkV1_EncodeHeartbeat(&heartbeat,app,sizeof(app),&n)==ROBOT_MOTION_STATUS_OK);
     submit_and_process(&parser,&bench,&cb,app,n,1000U);
     assert(bench.control_dispatcher.heartbeat_seen==1U);
+    RobotMotionBench_Complete(&bench);
 
     n=make_arm_payload(app,2U,10U,1U);
     submit_and_process(&parser,&bench,&cb,app,n,1100U);
     assert(bench.response_payload_len==32U && bench.response_payload[21U]==1U);
     assert(controller.armed==1U && controller.state==ROBOT_MOTION_CONTROLLER_READY);
     assert(bench.control_dispatcher.motion_controller_ready==1U);
+    RobotMotionBench_Complete(&bench);
 
     n=make_command_id(app,41U,ROBOT_CONTROL_COMMAND_SET_MOTION);
     submit_and_process(&parser,&bench,&cb,app,n,1200U);
@@ -194,6 +195,7 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
     assert(RobotControlLinkV1_DecodeMotionStatus(bench.response_payload,
            bench.response_payload_len,&motion_status)==ROBOT_MOTION_STATUS_OK);
     assert(motion_status.command_result==ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    RobotMotionBench_Complete(&bench);
 
     fake.stopped=0U;
     RobotMotionController_Step(&controller,1300U);
@@ -208,10 +210,12 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
            bench.response_payload_len,&motion_status)==ROBOT_MOTION_STATUS_OK);
     assert(motion_status.motion_state==ROBOT_CONTROL_STATE_MOVING);
     assert(motion_status.active_command_id==41U);
+    RobotMotionBench_Complete(&bench);
 
     n=make_command_id(app,42U,ROBOT_CONTROL_COMMAND_STOP);
     submit_and_process(&parser,&bench,&cb,app,n,1500U);
     assert(bench.control_dispatcher.stop_slot.valid==1U);
+    RobotMotionBench_Complete(&bench);
     RobotMotionController_Step(&controller,1600U);
     assert(fake.stop_count==1U && controller.state==ROBOT_MOTION_CONTROLLER_STOPPING);
     assert(controller.armed==0U);

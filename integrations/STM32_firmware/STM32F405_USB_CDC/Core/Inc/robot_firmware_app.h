@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "robot_service_timing_probe.h"
+#include "robot_motion_controller.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,6 +19,15 @@ void RobotFirmwareApp_Service(void);
 uint8_t RobotFirmwareApp_GetServiceTimingSnapshot(
     RobotServiceTimingProbeSnapshot *out_snapshot);
 uint8_t RobotFirmwareApp_ResetServiceTimingSnapshot(void);
+
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+uint8_t RobotFirmwareApp_HostTestInit(
+    const RobotMotionPlatformOps *platform_ops, void *platform_context);
+RobotMotionControllerState RobotFirmwareApp_HostTestGetMotionState(void);
+uint8_t RobotFirmwareApp_HostTestIsArmed(void);
+uint8_t RobotFirmwareApp_HostTestGetRelayPermit(void);
+uint8_t RobotFirmwareApp_HostTestGetStopActive(void);
+#endif
 
 #ifdef __cplusplus
 }

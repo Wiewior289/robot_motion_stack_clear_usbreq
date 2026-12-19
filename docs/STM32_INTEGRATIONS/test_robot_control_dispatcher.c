@@ -339,7 +339,7 @@ static void test_stop_idempotency_and_controller_gate(void)
 }
 
 
-static void test_session_reset_clears_pending_stop_but_preserves_readiness(void)
+static void test_session_reset_invalidates_readiness_and_latches_stop_event(void)
 {
     RobotControlDispatcher dispatcher;
     RobotControlQueuedCommand queued;
@@ -367,9 +367,12 @@ static void test_session_reset_clears_pending_stop_but_preserves_readiness(void)
     assert(dispatcher.stop_slot.valid == 1U);
     assert(dispatcher.set_motion_slot.valid == 0U);
 
-    /* A session reset clears the queued STOP but leaves readiness asserted. */
+    /* A session reset clears stale slots and revokes readiness until local stop. */
     RobotControlDispatcher_ResetSession(&dispatcher, 0x5102U);
-    assert(dispatcher.motion_controller_ready == 1U);
+    assert(dispatcher.motion_controller_ready == 0U);
+    assert(dispatcher.session_change_pending == 1U);
+    assert(RobotControlDispatcher_TakeSessionChange(&dispatcher) == 1U);
+    assert(RobotControlDispatcher_TakeSessionChange(&dispatcher) == 0U);
     assert(dispatcher.stop_slot.valid == 0U);
     assert(dispatcher.set_motion_slot.valid == 0U);
     assert(dispatcher.command_lease_active == 0U);
@@ -384,7 +387,7 @@ static void test_session_reset_clears_pending_stop_but_preserves_readiness(void)
     status = dispatch(&dispatcher, 0x5102U, 1400U, payload, length, 107U);
     assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_NONE);
     assert(dispatcher.heartbeat_seen == 1U);
-    assert(dispatcher.motion_controller_ready == 1U);
+    assert(dispatcher.motion_controller_ready == 0U);
     assert(dispatcher.command_lease_active == 0U);
     assert(RobotControlDispatcher_IsLinkWatchdogExpired(
         &dispatcher, 1401U, 100U) == 0U);

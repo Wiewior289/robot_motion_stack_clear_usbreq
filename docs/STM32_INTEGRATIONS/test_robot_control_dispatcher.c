@@ -328,10 +328,10 @@ static void test_stop_idempotency_and_controller_gate(void)
     assert(queued.command.command_id == 3U);
 
     /* Disabling the controller clears queued work and the command lease. */
-    length = encode_command(payload, 38U, 3U,
+    length = encode_command(payload, 40U, 4U,
                             ROBOT_CONTROL_COMMAND_SET_MOTION,
                             100, 0, 100U);
-    status = dispatch(&dispatcher, 0xB1U, 300U, payload, length, 39U);
+    status = dispatch(&dispatcher, 0xB1U, 300U, payload, length, 41U);
     assert(status.command_result == ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
     RobotControlDispatcher_SetMotionControllerReady(&dispatcher, 0U);
     assert(dispatcher.set_motion_slot.valid == 0U);

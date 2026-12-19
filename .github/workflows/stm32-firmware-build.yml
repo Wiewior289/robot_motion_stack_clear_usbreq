@@ -165,7 +165,7 @@ jobs:
             -o "$RUNNER_TEMP/test_robot_control_scheduler"
           "$RUNNER_TEMP/test_robot_control_scheduler"
 
-      - name: Full CZAR to Motion Controller fail-closed host test
+      - name: Full CZAR to Motion Controller fail-closed and positive-path host tests
         run: |
           cc -std=c99 -Wall -Wextra -pedantic \
             -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \

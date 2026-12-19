@@ -36,7 +36,7 @@ uint8_t RobotRelayPermitPolicy_Apply(
     {
         if (policy->ops->enable == 0)
             return 0U;
-        policy->ops->enable(policy->context);
+        return policy->ops->enable(policy->context);
     }
     else if (action == ROBOT_RELAY_POLICY_DISABLE)
     {

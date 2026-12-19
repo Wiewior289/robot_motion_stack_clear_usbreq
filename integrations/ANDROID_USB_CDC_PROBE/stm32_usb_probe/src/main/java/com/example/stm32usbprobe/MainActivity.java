@@ -97,7 +97,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             usbService = local.getService();
             usbService.setListener(new ImuUsbService.Listener() {
                 @Override public void onUsbStateChanged(boolean connected, String status, long transportGeneration) {
-                    if (connected && transportGeneration < activeTransportGeneration) return;
+                    if (transportGeneration < activeTransportGeneration) return;
                     activeTransportGeneration = transportGeneration;
                     lastTransport = status;
                     decoder.reset();
@@ -106,6 +106,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                             pendingAborted = true;
                             pendingLock.notifyAll();
                         }
+                        cancelHeartbeatProducer();
+                        syntheticGeneratorRunning.set(false);
+                        sampleQueue.clear();
+                        txScheduler.clear();
+                        abortPendingTransaction();
                         if (captureRunning.get()) stopCapture();
                         synchronized (pendingLock) {
                             lastAckValid = false;

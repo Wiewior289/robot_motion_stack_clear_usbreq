@@ -120,7 +120,7 @@ static void setup(RobotMotionController *controller,
                   FakePlatform *fake)
 {
     RobotMotionControllerConfig config = {
-        500000U, 500000U, 1000U, 500, 1500, 250, 200, 800
+        500000U, 500000U, 1000U, 500, 1500, 250, 200, 800, 0U
     };
     memset(fake, 0, sizeof(*fake));
     fake->feedback.feedback_valid = 1U;
@@ -146,7 +146,7 @@ static void test_stop_is_processed_while_disarmed(void)
     RobotControlDispatcher dispatcher;
     FakePlatform fake;
     RobotMotionControllerConfig config = {
-        0U, 0U, 0U, 0, 0, 0, 0, 0
+        0U, 0U, 0U, 0, 0, 0, 0, 0, 0U
     };
     uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
     size_t length;
@@ -390,7 +390,7 @@ static void test_uncommissioned_profile_blocks_arm(void)
     RobotControlDispatcher dispatcher;
     FakePlatform fake;
     RobotMotionControllerConfig config = {
-        500000U, 500000U, 1000U, 500, 1500, 0, 200, 800
+        500000U, 500000U, 1000U, 500, 1500, 0, 200, 800, 0U
     };
 
     memset(&fake, 0, sizeof(fake));
@@ -413,6 +413,41 @@ static void test_uncommissioned_profile_blocks_arm(void)
         assert(reason == ROBOT_MOTION_ARM_REASON_BAD_CONFIGURATION);
     }
     assert(dispatcher.motion_controller_ready == 0U);
+}
+
+static void test_bench_profile_allows_initial_arm_without_stop_proof(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    RobotMotionControllerConfig config = {
+        1500000U, 1000000U, 500U, 120, 600, 100, 100, 400, 1U
+    };
+
+    memset(&fake, 0, sizeof(fake));
+    fake.feedback.feedback_valid = 1U;
+    fake.feedback.platform_ready = 1U;
+    fake.feedback.interlocks_ok = 1U;
+    fake.feedback.stopped = 0U; /* No encoder history at stationary boot. */
+    RobotControlDispatcher_Init(&dispatcher);
+    assert(RobotMotionController_Init(
+        &controller, &dispatcher, &fake_ops, &fake, &config) == 1U);
+    {
+        uint8_t heartbeat[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+        size_t length = make_heartbeat(heartbeat, 1U, 1U);
+        feed(&dispatcher, 0x1234U, 1000U, heartbeat, length);
+    }
+
+    {
+        RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
+        assert(RobotMotionController_ArmWithReason(
+            &controller, 1000U, &reason) == 1U);
+        assert(reason == ROBOT_MOTION_ARM_REASON_NONE);
+    }
+    assert(controller.armed == 1U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_READY);
+    assert(dispatcher.motion_controller_ready == 1U);
 }
 
 static void test_zeroed_profile_initializes_but_cannot_arm(void)
@@ -473,6 +508,7 @@ int main(void)
     test_fault_latches_and_blocks_rearm();
     test_drive_presets_resolve_from_stm32_profile();
     test_uncommissioned_profile_blocks_arm();
+    test_bench_profile_allows_initial_arm_without_stop_proof();
     test_zeroed_profile_initializes_but_cannot_arm();
     test_platform_failure_latches_fault();
     puts("ROBOT MOTION controller tests: PASS");

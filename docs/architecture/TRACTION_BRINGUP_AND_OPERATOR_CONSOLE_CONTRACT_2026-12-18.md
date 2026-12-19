@@ -161,6 +161,21 @@ PC13 remains available as a local input/alternative where practical; it must not
 
 STM32 remains authoritative: the Android ARM control is only a request. STM32 performs local readiness/interlock/fault checks and returns the actual ARM_STATE and reason for rejection.
 
+### Implemented supervised bench ARM profile (2026-12-19)
+
+The first physical bring-up profile uses these explicit controller limits: 1.5 s link watchdog, 1.0 s stop timeout, 500 ms maximum command lease, 120 mm/s maximum linear speed, 600 mrad/s maximum angular speed, and 100 mm/s forward/reverse presets with 400 mrad/s turn preset.
+
+The stationary-at-boot case needs special treatment: a single-channel optical encoder has no edge history before the first movement, so it cannot produce an encoder-derived stopped proof while the wheel is stationary. The controller therefore has one explicit bench-only setting, `bench_allow_initial_arm_without_stop_proof`, enabled in this supervised profile. It applies only to initial ARM before any wheel output has ever been applied. It does not fabricate encoder speed or weaken the stop qualifier after motion.
+
+Adapter feedback now reports:
+- capture snapshot validity independently of per-wheel speed-estimate validity;
+- platform readiness only when the adapter is initialized and both L298N PWM channels are started;
+- software interlock status only while no adapter/output fault is latched;
+- stopped after prior wheel actuation only when each previously driven wheel passes the existing encoder-derived coast/quiet qualifier. A wheel that never received output is treated as not having a motion stop to complete.
+
+On accepted ARM, firmware requests the existing PC1 relay permit. PC1 is only a permit request; there is no auxiliary contact feedback. The physical NC E-STOP loop remains the independent coil-power interruption. DISARM drops the permit, and a latched controller/scheduler fault drops it as well. The profile is for supervised bench testing only; it is not production safety qualification and does not claim relay-contact or welded-contact detection.
+
+
 ### Proposed state outline for agreement
 
 ```text

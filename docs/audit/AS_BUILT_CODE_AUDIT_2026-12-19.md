@@ -706,3 +706,115 @@ No code changes are made. Required deterministic tests:
 - `UNDEFINED`: whether automatic reconnect is intended to preserve or replace the CZAR application session.
 - `UNVERIFIED`: actual occurrence of cross-generation frame assembly, request delivery ambiguity and reconnect timing on Android hardware.
 - No code changes are made. A transport-generation boundary and an explicit reconnect/session policy are required before treating USB reconnect as safe continuation of a motion-control session.
+
+
+## 20. ARM/DISARM, bench control and relay-permit path
+
+Status: `IMPLEMENTED` for the software command path; physical E-STOP/contact feedback and INA226 supervision remain `DOCUMENTED_ONLY` / `UNVERIFIED`.
+
+Sources inspected:
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java`
+- `modules/robot_motion_payload/src/main/java/io/github/wiewior289/robotmotion/protocol/BenchControlV1.java`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_estop_relay.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/gpio.c`
+- `integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_estop_relay.h`
+- `docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md`
+- `docs/architecture/ROBOT_TEST_PLATFORM_HARDWARE.md`
+- `protocol/ROBOT_CONTROL_LINK_V1.md`
+- `docs/STM32_INTEGRATIONS/test_robot_motion_controller.c`
+- `docs/STM32_INTEGRATIONS/test_robot_stm32_vacuum_platform_adapter.c`
+
+### Android command path
+
+Observed:
+- Android manual console exposes separate ARM, DISARM and P0 STOP controls.
+- ARM queues a HEARTBEAT and starts the heartbeat producer before queuing BENCH_CONTROL ARM.
+- ARM/DISARM are encoded by `BenchControlV1` as application message type 0x19, with operation 1/2, request ID and message ID correlation.
+- P0 STOP is a separate MOTION_COMMAND/STOP path. It is not encoded as DISARM.
+- Android decodes BENCH_CONTROL_RESPONSE and displays accepted/rejected, controller state, armed flag, reason and fault flags.
+- Android does not write PC1 or directly switch the relay.
+
+### STM32 bench handler and controller
+
+Observed:
+- Application router classifies BENCH_CONTROL_COMMAND as a distinct route.
+- `RobotMotionBench_ProcessWithTrace()` validates the 20-byte request and calls the registered control handler for operation 1 (ARM) or 2 (DISARM).
+- `FirmwareBenchControl()` is registered against the live `motion_controller`.
+- ARM calls `RobotMotionController_ArmWithReason()`. The controller checks initialized/fault/stop state, nonzero and internally consistent configuration, readable feedback, platform_ready, interlocks_ok, platform fault flags, stopped (subject to the initial bench exception), and link watchdog.
+- If controller ARM succeeds, the handler calls `RobotEstopRelay_RequestPermit(1U, 1U)`. These arguments are constants, not independently sampled local-arm or physical-interlock inputs.
+- If relay permit request fails, the handler disarms the controller and returns an interlock-open reason.
+- DISARM calls `RobotMotionController_Disarm()`, then `RobotEstopRelay_Disable()`, and reports accepted.
+- The controller's DISARM clears armed/readiness and requests local stop when READY or MOVING. If already STOPPING, it preserves the stop sequence and changes its terminal state to SAFE_STANDBY.
+- The live firmware app initializes the vacuum adapter and L298N drive, starts PWM carriers at zero, initializes the controller with a nonzero bench profile and registers the bench handler. This differs from older documentation that describes the adapter as uninitialized and controller readiness as permanently false; that older status is stale relative to this branch snapshot.
+
+### Local ARM input
+
+Observed:
+- CubeMX GPIO config sets PC13 / LOCAL_ARM_BTN as GPIO input with pull-down.
+- The inspected runtime initialization and ARM handler do not read PC13 or debounce it.
+- ARM arrives from Android over USB and the relay handler is passed `local_arm_valid=1U` as a constant.
+- Therefore the current implementation has no verified local-button authorization in the ARM path. PC13 is allocated/configured but not integrated into the decision.
+
+### Relay output and physical E-STOP boundary
+
+Observed:
+- `RobotEstopRelay_Init()` calls Disable; Disable writes PC1 / ESTOP_RELAY_EN LOW and clears a software request flag.
+- RequestPermit rejects unless both arguments are nonzero; otherwise it writes PC1 HIGH and records `relay_permit_requested=1`.
+- The module header explicitly says PC1 is an external relay-coil-driver logic request, LOW=de-energized, HIGH=request permit; physical NC E-STOP must interrupt coil power independently. The module has no contact feedback and is not a certified safety function.
+- The firmware app disables the relay on controller FAULT.
+- No call from STOP, link-watchdog expiry or command-lease expiry directly disables the relay. These paths request local motion stop. Scheduler overrun calls controller DISARM and local Step, but does not itself call relay Disable; relay disable occurs if controller subsequently reports FAULT.
+- DISARM through BENCH_CONTROL explicitly disables PC1.
+- The GPIO configuration initializes PC1 LOW before configuring it as push-pull output.
+
+### INA226 post-relay bus-voltage observation
+
+Hardware documentation states the intended topology:
+- Both INA226 VBUS inputs are intended to observe the common MAINBOARD bus downstream of the relay NO contact.
+- Both INA226 VCC/I2C logic supplies are intended to remain on always-on STM32 board VCC, independent of the switched MAINBOARD battery rail and USB-C connector VBUS.
+- The documentation explicitly distinguishes post-relay bus voltage from mechanical relay auxiliary-contact feedback. Bus voltage can indicate that the monitored rail remains energized after an OFF request, but cannot prove relay armature/contact position.
+- Capacitance, discharge time, alternate supplies, backfeed paths, exact VBUS node, sensor validity/age and VCC independence require physical verification before thresholds or welded-contact diagnosis.
+- The firmware source tree inspected for this audit contains no INA226 acquisition driver. Therefore no runtime voltage check, voltage-based relay interlock, stuck-contact detector or telemetry path is established by current code.
+
+Inference boundary:
+- If the intended post-relay VBUS wiring and always-on INA226 supply are physically confirmed, a valid low VBUS reading can report that the monitored downstream rail has fallen below the measured range. It does not uniquely identify why the rail fell, and a missing/unpowered sensor must not be interpreted as a valid zero.
+- No claim is made that the physical E-STOP circuit is absent or ineffective. The code simply does not receive independent NC-contact or relay-contact feedback in the inspected path.
+
+### STOP / DISARM / watchdog behavior distinction
+
+| Trigger | Controller behavior found in source | Relay PC1 behavior found in source |
+|---|---|---|
+| Application P0 STOP | Queues/consumes STOP and begins local stop toward SAFE_STANDBY | No direct Disable call |
+| BENCH_CONTROL DISARM | Clears armed/readiness; requests or preserves local stop toward SAFE_STANDBY | Disable called directly by handler |
+| Link watchdog expiry | Begins local stop toward SAFE_STANDBY | No direct Disable call |
+| Command lease expiry | Begins local stop toward STOPPED | No direct Disable call |
+| Scheduler overrun | Calls controller DISARM and local Step; scheduler fault remains latched | No direct Disable call unless controller enters FAULT |
+| Controller FAULT | Fault state remains latched | Application service calls Disable |
+| Physical NC E-STOP opening | Relay coil supply is intended to be interrupted independently of MCU | Physical relay de-energization is intended; MCU has no contact-state feedback |
+
+This difference is implemented in the inspected source. Whether the relay should remain energized after STOP/watchdog/lease expiry is a product-level safety decision not resolved by this code inspection.
+
+### Test coverage and gaps
+
+Observed:
+- Controller host tests cover STOP while disarmed, STOP preemption of active motion, DISARM during STOPPING, stop-feedback timeout to FAULT, command lease expiry, link-watchdog stop to SAFE_STANDBY and fault-latched re-arm rejection.
+- Adapter host tests cover software feedback/readiness and stop qualification, but do not validate physical relay contacts, NC E-STOP continuity, actual GPIO timing, INA226 bus voltage or motor power interruption.
+- No inspected test drives the actual PC1 relay GPIO and validates electrical relay/contact behavior.
+- No inspected test proves PC13 is required for ARM.
+- No INA226 runtime driver or hardware test was found in the inspected firmware source.
+
+### Findings / classifications
+
+1. `IMPLEMENTED`: Android BENCH_CONTROL ARM/DISARM to STM32 handler and controller calls.
+2. `IMPLEMENTED`: PC1 relay request module and direct Disable on BENCH_CONTROL DISARM / controller FAULT.
+3. `CONTRADICTION`: current ARM handler passes constant true values to `RobotEstopRelay_RequestPermit()`, while the relay API names them `local_arm_valid` and `safety_interlocks_ok`. No local PC13 state or physical NC-contact feedback is sampled in this path.
+4. `IMPLEMENTED`: STOP, DISARM, link watchdog and command lease expiry have distinct controller state/stop reasons.
+5. `IMPLEMENTED`: STOP, link watchdog and lease expiry do not directly revoke relay permit; DISARM and controller FAULT do. Product-level intent for relay state after ordinary STOP/watchdog remains `UNDEFINED`.
+6. `DOCUMENTED_ONLY`: post-relay INA226 VBUS supervision topology.
+7. `UNVERIFIED`: physical NC E-STOP interruption, relay contact opening under actual battery load, downstream bus discharge and any alternate/backfeed paths.
+8. `UNVERIFIED`: electrical behavior on relay-module power loss, USB VBUS removal and MCU reset while the relay is energized.
+
+No source code was modified during this section. This entry records static source/documentation findings only; no physical commissioning or hardware test is claimed.

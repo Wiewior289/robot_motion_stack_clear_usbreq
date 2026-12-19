@@ -1090,7 +1090,6 @@ void RobotFirmwareApp_Service(void)
         RobotMotionController_Step(&motion_controller, control_now_us);
 
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&
             (motion_platform_adapter.drive_started != 0U) &&
             (motion_platform_adapter.control.target_valid != 0U))
@@ -1098,7 +1097,6 @@ void RobotFirmwareApp_Service(void)
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
         }
-#endif
 #endif
 
         tick = RobotControlScheduler_Complete(
@@ -1112,6 +1110,7 @@ void RobotFirmwareApp_Service(void)
         RobotMotionController_Disarm(&motion_controller, TIM2->CNT);
         RobotMotionController_Step(&motion_controller, TIM2->CNT);
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&
             (motion_platform_adapter.drive_started != 0U) &&
             (motion_platform_adapter.control.target_valid != 0U))
@@ -1119,6 +1118,7 @@ void RobotFirmwareApp_Service(void)
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
         }
+#endif
       }
 
       /* A latched controller/scheduler fault revokes the relay permit. */

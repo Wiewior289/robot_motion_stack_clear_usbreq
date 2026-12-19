@@ -1205,3 +1205,40 @@ The workflow step label was updated to describe both fail-closed and positive-pa
 ### Verification boundary
 
 The source changes are committed, but no matching GitHub Actions run has yet been returned for the latest test/workflow commits. Therefore the new test is not marked PASS and the positive path remains `UNVERIFIED` until a matching workflow run completes successfully. No physical traction behavior is inferred.
+
+
+
+## 30. Session rollover: source-level confirmation and unresolved motion-continuity hazard (2026-12-19)
+
+Status: `CONFIRMED` for the described source behavior; runtime transition coverage remains `UNVERIFIED`.
+
+A follow-up inspection of `robot_control_dispatcher.c` confirms the section 17 finding:
+
+- `RobotControlDispatcher_ResetSession()` clears STOP and SET_MOTION slots, heartbeat history, command replay history and command lease.
+- It explicitly preserves `motion_controller_ready`.
+- It does not notify or stop `RobotMotionController`, and does not change controller state or revoke its `armed` field.
+- A HEARTBEAT received in the new session resets session state and immediately establishes a fresh heartbeat timestamp/counter.
+- With no active command lease after reset, `RobotControlDispatcher_IsCommandLeaseExpired()` returns false.
+- The controller's link watchdog can therefore become satisfied by the first new-session HEARTBEAT while the old controller state is still MOVING. The reset itself does not force a stop.
+
+This is not merely a missing test: it is a source-level continuity property. A new transport/session identity does not currently imply a motion stop or a new ARM boundary. It can allow the pre-session motion state to persist across a session rollover if the first accepted message is a valid HEARTBEAT and the controller remains armed/ready.
+
+A separate, related effect is also confirmed: a pending STOP slot is cleared by `ResetSession()`. Whether the controller has already consumed the STOP determines whether a stop request survives. If STOP is still only queued in the dispatcher, the reset removes it. No session-reset hook in the inspected dispatcher invokes the controller stop path.
+
+### Required disposition
+
+Do not silently treat session rollover as safe-stop behavior. Before product use, the contract must choose one explicit policy:
+
+1. **Stop-on-session-change:** session change triggers a local controller stop/disarm independently of the first new-session payload; or
+2. **Session continuity:** motion may continue across a session change, but this must be an explicit, justified and tested policy with an authenticated/authorized session transition boundary.
+
+For the current indoor bench platform, the safer testable default is to stop on session change and require a fresh ARM before accepting new motion. This is a recommendation, not an implemented behavior or user-approved policy change.
+
+### Minimum regression tests
+
+1. While MOVING with a live lease, change CZAR session and send HEARTBEAT first. Assert the selected stop/continuity policy.
+2. While MOVING, queue P0 STOP but do not call controller Step; change session. Assert STOP is not silently lost.
+3. After session change, send SET_MOTION as the first message without HEARTBEAT. Assert watchdog/lease ordering and that no stale motion is applied.
+4. Verify command ID replay history resets across sessions, while stale/duplicate command IDs within one session remain rejected or replayed according to the existing contract.
+
+No production code was changed for this finding. The proposed stop-on-session-change behavior is not yet implemented. Host CI for the positive CZAR motion-path test is separately pending after its include dependency correction; no physical stop behavior is inferred.

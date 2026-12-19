@@ -1281,3 +1281,115 @@ Corrected in commit `5298ad4`:
 - Added the local invocation and evidence boundary to `tests/README.md`.
 
 The workflow run for this wiring/test change is required before marking the regression executed. The Android workflow is not evidence for this C dispatcher test.
+
+
+
+## 32. Rekomendowany kontrakt odzyskiwania po utracie USB i zmianie sesji (2026-12-19)
+
+Status: `RECOMMENDATION`; decyzja architektoniczna do przyjęcia przed implementacją. Bez zmian w kodzie produkcyjnym.
+
+### 32.1 Dlaczego potrzebne są dwie niezależne generacje
+
+Obecny Android Service ma licznik `rxGeneration`, który odcina stary worker RX od nowej instancji transportu. To zabezpiecza część ścieżki odbiorczej, ale nie jest pełnym identyfikatorem generacji całej transakcji:
+- TX caller pobiera bieżący `transport` i wywołuje `send()`; brak wspólnego tokenu generacji przenoszonego przez cały cykl producent → scheduler → TX owner → odpowiedź;
+- `MainActivity` posiada długowieczny `StreamDecoder`; jego `reset()` istnieje, ale nie jest wywoływany w ścieżce disconnect;
+- callback `onUsbData()` nie przekazuje identyfikatora generacji do Activity;
+- disconnect ustawia `pendingAborted` i budzi oczekującego klienta, ale sam ten sygnał nie kończy wszystkich producentów i nie dowodzi anulowania transferu OUT, który już wystartował;
+- po timeout rozpoczętego OUT bufor/request pozostają własnością transportu do completion/cancel. Wynik timeoutu nie dowodzi, że STM32 nie otrzymał bajtów;
+- CZAR SESSION_ID jest identyfikatorem sesji protokołu, a nie generacją fizycznego obiektu USB.
+
+Dlatego należy rozdzielić:
+1. **transportGeneration** — lokalny, monotoniczny identyfikator każdej instancji/epoki połączenia USB w Android Service;
+2. **czarSessionId** — istniejący 32-bitowy identyfikator sesji protokołu CZAR, generowany ponownie dla nowej sesji aplikacyjnej.
+
+Nie zmieniać formatu zamrożonego CZAR V1. transportGeneration pozostaje metadanymi lokalnymi Androida.
+
+### 32.2 Normatywny przebieg disconnect
+
+Po wykryciu detach, fatalnego błędu requestWait, overflow lub zamknięcia transportu:
+1. Atomowo unieważnić aktualną transportGeneration przed zwalnianiem zasobów.
+2. Przełączyć stan linku na `DISCONNECTED/INVALID`; nie przedstawiać poprzedniego stanu STM32 jako aktualnego.
+3. Zatrzymać producentów IMU, heartbeat, testów automatycznych i komend ruchu dla tej generacji. Zablokować przyjmowanie nowych TX.
+4. Oznaczyć wszystkie transakcje oczekujące jako przerwane z przyczyną `TRANSPORT_LOST`. Wyczyścić niewysłane kolejki i ACK-retry starej generacji.
+5. Rozpocząć zamykanie transportu. Dla OUT już rozpoczętego zachować dotychczasowe zasady własności bufora i requestu aż do zakończenia/cancel; nie udawać, że timeout cofnął transfer.
+6. Zresetować parser strumienia i całą korelację odpowiedzi starej generacji. Spóźnione callbacki i odpowiedzi muszą być ignorowane na podstawie transportGeneration, nie tylko porównania SESSION_ID/SEQUENCE.
+7. Nie wysyłać STOP jako jedynej reakcji na fizyczny disconnect: nie ma wtedy kanału, którym można zagwarantować jego dostarczenie. Oczekiwanym zabezpieczeniem ruchu jest lokalny watchdog STM32.
+
+STOP wywołany przez użytkownika tuż przed utratą linku pozostaje stanem `STOP_REQUESTED_UNCONFIRMED`, dopóki STM32 nie dostarczy późniejszego, skorelowanego potwierdzenia stanu. Nie wolno zamienić go w `STOPPED` na podstawie USB OUT completion ani lokalnego timeoutu.
+
+### 32.3 Normatywny przebieg reconnect
+
+Nowa instancja USB:
+1. Otrzymuje nowy transportGeneration; stary nigdy nie jest reaktywowany.
+2. Otwiera CDC i uruchamia RX/TX dopiero dla tej generacji.
+3. Resetuje StreamDecoder, pending transaction, response ACK retry, sequence/replay cache po stronie Androida oraz stan parsera aplikacyjnego.
+4. Generuje nowy czarSessionId i zeruje sequence dla nowej sesji.
+5. Wykonuje synchronizację wyłącznie odczytową: heartbeat/status/diagnostyka zgodnie z dostępnymi komunikatami i ich rzeczywistą implementacją. Nie wysyła automatycznie ARM, SET_MOTION ani odtworzenia komend sprzed disconnect.
+6. Pokazuje stan kontrolera uzyskany z aktualnej odpowiedzi STM32. Do czasu poprawnej odpowiedzi stan jest `UNKNOWN`, nie `STOPPED`.
+7. Ruch może być ponownie zainicjowany dopiero po spełnieniu wymagań świeżej sesji i jawnej decyzji operatora. Brak dowodu zatrzymania blokuje wznowienie.
+
+Nowy SESSION_ID nie jest mechanizmem uwierzytelniania. Nie należy traktować losowego 32-bitowego identyfikatora jako kontroli dostępu ani dowodu, że poprzedni właściciel sesji przestał działać.
+
+### 32.4 Rekomendowana reakcja STM32 na zmianę sesji
+
+Rekomendowany wybór dla obecnej platformy indoor/test: **STOP-on-session-change**, bez automatycznego DISARM/wyłączenia PC1. To utrzymuje odrębność uzgodnionej semantyki PC1:
+- zmiana sesji wywołuje lokalny kontrolowany STOP;
+- nie jest sama w sobie E-STOP;
+- nie wyłącza PC1 tylko z powodu zmiany sesji;
+- nie może pozostawić starego celu ruchu aktywnego;
+- nowa sesja nie może przywrócić starego ruchu przez samo HEARTBEAT.
+
+Ważne: nie wystarczy wywołać obecnego `RobotControlDispatcher_ResetSession()`, ponieważ funkcja czyści slot STOP/SET_MOTION i lease, zachowuje `motion_controller_ready` i nie zatrzymuje Motion Controller. Wymagana jest jedna jawna operacja na granicy aplikacji/firmware, wykonywana w deterministycznym kontekście:
+- wykrycie zmiany sesji;
+- unieważnienie starych komend i replay state;
+- przekazanie zdarzenia do Motion Controller / lokalnego stop path;
+- utrzymanie blokady przyjmowania SET_MOTION i ARM do zakończenia lokalnego stopu;
+- potwierdzenie stanu zatrzymania przez istniejący feedback kwalifikujący, a nie przez samo przyjęcie żądania;
+- dopiero potem ustanowienie nowej sesji sterującej i wymaganie świeżego ARM.
+
+Nie wykonywać długich operacji ani oczekiwania na fizyczne zatrzymanie w parserze USB/ISR. Granica sesji ma zgłosić zdarzenie; lokalny scheduler/controller ma wykonać stop w swoim cyklu.
+
+Jeżeli stop nie uzyska wymaganego feedbacku przed istniejącym limitem, wejść w FAULT według istniejącej polityki. Nie definiować tu nowych czasów ani progów. PC1 zachowuje obecną politykę FAULT/DISARM, a nie nową specjalną ścieżkę.
+
+### 32.5 Rozróżnienie poziomów potwierdzenia
+
+Android UI i log muszą odróżniać co najmniej:
+- `TX_QUEUED`: lokalnie umieszczono żądanie w kolejce;
+- `USB_OUT_COMPLETED`: zakończył się transfer OUT, bez dowodu interpretacji przez STM32;
+- `CZAR_RESPONSE_VALIDATED`: odpowiedź transportowa ma poprawny CRC i korelację sesja/sekwencja;
+- `APPLICATION_ACCEPTED/REJECTED`: aplikacyjny wynik komendy z MOTION_STATUS;
+- `CONTROLLER_STOPPING/STOPPED/FAULT`: stan kontrolera zgłoszony przez STM32, przy czym STOPPED wymaga istniejącego lokalnego feedbacku.
+
+Po utracie linku każda rozpoczęta komenda ruchu ma wynik niejednoznaczny, jeśli nie otrzymano aplikacyjnego wyniku. Nie wolno jej automatycznie retransmitować w nowej sesji. Dla komend nieidempotentnych obowiązuje ten sam zakaz; dla STOP można ponowić żądanie dopiero w nowej, zsynchronizowanej sesji, ale nadal nie jest ono dowodem zatrzymania bez odpowiedzi STM32.
+
+### 32.6 Wymagane testy przed implementacją/akceptacją
+
+Android JVM/instrumentation tests z kontrolowanym fake transportem:
+1. Disconnect przed rozpoczęciem OUT: żądanie usunięte z kolejki i zakończone jako przerwane.
+2. Disconnect po rozpoczęciu OUT, przed completion: stary request zachowuje własność bufora; completion nie może zatwierdzić transakcji nowej generacji.
+3. Spóźniony RX/response starej generacji po reconnect: odrzucony przed korelacją i przed przekazaniem do parsera aplikacyjnego.
+4. Fragment CZAR MAGIC/header z generacji A + bajty generacji B: nigdy nie tworzą wspólnej ramki; decoder resetowany na granicy generacji.
+5. Disconnect podczas oczekiwania na response i podczas ACK retry: waiter zwolniony, stare ACK nie trafia do nowej kolejki.
+6. Reconnect: nowy transportGeneration i SESSION_ID; brak automatycznego ARM/SET_MOTION/odtwarzania starej kolejki.
+7. Activity detach/rebind bez fizycznego disconnect: nie tworzy nowej sesji transportowej ani nie resetuje działającego streamu.
+
+STM32 host integration tests:
+1. Zmiana SESSION_ID podczas MOVING z aktywnym lease wywołuje dokładnie jeden lokalny STOP.
+2. HEARTBEAT jako pierwsza wiadomość nowej sesji nie przywraca starego ruchu.
+3. STOP oczekujący w dispatcherze nie znika bez wywołania lokalnego stop path przy zmianie sesji.
+4. SET_MOTION przed zakończeniem stopu jest odrzucany.
+5. Nowy ARM przed potwierdzonym STOPPED jest odrzucany; po STOPPED może być przyjęty zgodnie z normalnymi warunkami ARM.
+6. Stop timeout/utrata feedbacku prowadzi do FAULT; relay permit zachowuje już zdefiniowaną politykę.
+7. Duplikaty/stare odpowiedzi i command ID z poprzedniej sesji nie są akceptowane jako odpowiedzi nowej sesji.
+
+### 32.7 Granica tej rekomendacji
+
+To rekomendacja architektoniczna oparta na aktualnym kodzie i kontraktach, nie opis istniejącego zachowania. Nie zmienia:
+- zamrożonego formatu CZAR V1;
+- priorytetów STOP/sterowanie/telemetria;
+- uzgodnionej polityki PC1 dla STOP, watchdog, lease, scheduler overrun, DISARM i FAULT;
+- sprzętowego watchdog/stop path;
+- aktualnych limitów i timingów;
+- fizycznej interpretacji USB OUT completion.
+
+Najpierw dodać testy reprodukujące aktualne zachowanie i rekomendowane zachowanie w oddzielnych przypadkach. Następnie wprowadzać małe zmiany w STM32 i Androidzie, każdą z testem regresyjnym. Nie łączyć tej pracy z refaktoryzacją protokołu ani zmianą parametrów ruchu.

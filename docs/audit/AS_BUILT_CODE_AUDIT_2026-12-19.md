@@ -1113,3 +1113,23 @@ The STM32 firmware workflow now compiles and runs `test_robot_relay_permit_polic
 The audit branch is not in the STM32 workflow's push allowlist, so this edit alone does not guarantee an automatic run. The test and target build must be observed in an eligible workflow run or PR before marking them passed.
 
 No motor-control algorithm, PWM configuration, controller state machine, relay electrical implementation or hardware safety circuit was changed by this seam.
+
+
+## 27. Controller + relay policy transition integration test (2026-12-19)
+
+Status: `IMPLEMENTED`; CI result pending at commit time.
+
+Added `docs/STM32_INTEGRATIONS/test_robot_relay_controller_integration.c`. It links the production
+`robot_motion_controller.c`, `robot_control_dispatcher.c`, `robot_control_link_v1.c` and the
+same `robot_relay_permit_policy.c` used by firmware. Fake platform and relay callbacks provide
+observable host-side outputs.
+
+Covered transitions:
+1. P0 STOP: controller enters local STOPPING path; relay policy KEEP preserves permit request.
+2. Link watchdog: controller performs stop to SAFE_STANDBY; relay policy KEEP preserves permit request. Current controller semantics clear `armed` and dispatcher readiness on this event; PC1 permit remains requested. This test makes that distinction explicit.
+3. Command lease expiry: controller reaches STOPPED while `armed`, dispatcher readiness and relay permit remain set.
+4. Scheduler overrun: controller DISARM/stop path is exercised while scheduler-overrun policy keeps permit; a subsequent controller FAULT causes policy DISABLE.
+
+The test does not yet verify re-acceptance of a new motion command after lease expiry, nor full application glue invocation. It verifies the current controller/policy composition at host level, not HAL GPIO or physical relay state.
+
+The CI workflow includes this test and is enabled for the audit branch. Results must be read from the matching commit's STM32 workflow run before marking it `CONFIRMED`.

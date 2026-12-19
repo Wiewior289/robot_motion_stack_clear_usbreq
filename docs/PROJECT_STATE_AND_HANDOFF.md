@@ -1697,3 +1697,15 @@ CI for commit `1fad2c794e42c0ac088188baf75510c67e793488` was queued at last insp
 - Android build/unit tests: run 610.
 
 Do not treat this as physical qualification. Before first motion, verify the actual relay NC loop and L298N wiring, keep the chassis mechanically constrained/wheels lifted, use a current-limited 14.4 V motor supply, and verify STOP/E-STOP reachability. First command should use the minimum supported speed/short lease; capture both encoder pulse streams and confirm the controller reaches encoder-qualified stopped after release. No automatic rearm/restart is permitted.
+
+
+## Current audit branch snapshot (2026-12-19)
+
+- Branch: `audit/traction-as-built-2026-12-19`; HEAD at snapshot: `662e9b11b6619cd22260f5496f82d5cb5ba55f81` (audit reconciliation documentation commit).
+- The source branch `work/traction-bringup-contract-2026-12-18` is the comparison base and is not modified by the audit work.
+- Android build/unit tests PASS on prior code HEAD `385277d77f1b46c30103e17826a823274206d075`, run `50519531050`.
+- STM32 host/integration tests and full STM32F405 firmware build PASS on last STM32-code commit `df8c1462`, run `50519384515`. No STM32 source changes followed that commit; later changes were Android/docs, so the STM32 workflow did not rerun on the later HEAD.
+- Current firmware has an integrated software motion path: adapter init, L298N attach, PWM carrier start at zero duty, nonzero bench controller configuration and fixed-phase motion scheduler. This is not physical motor commissioning or proof of stop performance.
+- Session rollover now invalidates old dispatcher readiness and schedules local stop through the motion scheduler. Host integration coverage uses production dispatcher/controller with fake platform; full app-service/USB ingress integration remains unverified.
+- Android USB transport generation blocks stale callbacks/TX from crossing into a new transport object and resets the stream decoder on transport change. JVM tests pass; Android USB detach/reconnect behavior on physical hardware remains unverified.
+- Read `docs/audit/AS_BUILT_CODE_AUDIT_2026-12-19.md` sections 33-34 for exact evidence and remaining boundaries. Historical snapshots above this section are retained as history and must not be treated as current HEAD state.

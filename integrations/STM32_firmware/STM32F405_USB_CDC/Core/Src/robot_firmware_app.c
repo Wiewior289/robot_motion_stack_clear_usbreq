@@ -117,12 +117,42 @@ static uint8_t motion_scheduler_fault_handled;
 #define MOTION_CONTROL_MAX_LATENESS_US       250UL
 
 /*
- * Runtime binding only. The platform adapter is deliberately NOT initialized:
- * no production wheel geometry/estimator/startup/stop limits are commissioned,
- * and the L298N driver/PWM are not attached or started.
+ * Vacuum-platform traction runtime.
+ *
+ * Geometry is taken from the physical BB-8H base measurement: 235 mm between
+ * drive-wheel axes. Wheel pulse geometry is the documented 720 selected-edge
+ * counts/revolution and 191640 um circumference (61 mm nominal wheel).
+ *
+ * The remaining startup/PI/quiet values below are the existing host-test bench
+ * fixture carried into the first supervised bring-up profile. They are NOT
+ * production-qualified motor constants. The output driver starts at zero duty.
  */
 static RobotStm32VacuumPlatformAdapter motion_platform_adapter;
+static RobotL298nDrive traction_drive;
 static RobotMotionController motion_controller;
+static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
+    .wheel = {
+        [ROBOT_WHEEL_ENCODER_LEFT] = {720U, 191640U, 100000U},
+        [ROBOT_WHEEL_ENCODER_RIGHT] = {720U, 191640U, 100000U}
+    },
+    .differential_drive = {
+        .track_width_mm = 235U,
+        .max_wheel_speed_mm_s = 500,
+        .max_pwm_permille = 1000U,
+        .kp_q8 = 256U,
+        .ki_q8 = 0U,
+        .integral_limit_permille = 500,
+        .max_update_interval_us = 100000U
+    },
+    .stop = {
+        {720U, 191640U, 10U, 50000U},
+        {720U, 191640U, 10U, 50000U}
+    },
+    .startup = {
+        {200U, 50000U, 50000U},
+        {200U, 50000U, 50000U}
+    }
+};
 static const RobotMotionControllerConfig motion_controller_config = {0};
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
@@ -857,11 +887,35 @@ void RobotFirmwareApp_Init(void)
   }
 
   /*
-   * Close the software ownership chain while preserving the physical gate.
-   * Zero controller limits intentionally make local ARM impossible until a
-   * commissioned configuration is supplied. The platform adapter remains
-   * uninitialized, so its callbacks cannot report valid readiness/interlocks
-   * or accept a body-velocity target. No L298N/PWM initialization occurs here.
+   * Bind the live TIM5 capture owner to the production adapter and L298N.
+   * StartZero starts both PWM carriers with compare=0; it does not command
+   * wheel torque. Physical movement still requires an accepted motion target.
+   */
+  if (RobotStm32VacuumPlatformAdapter_Init(
+          &motion_platform_adapter, &wheel_encoder, &traction_config) == 0U)
+  {
+    Error_Handler();
+  }
+  if (RobotL298nDrive_Init(
+          &traction_drive,
+          &htim1, TIM_CHANNEL_1,
+          &htim3, TIM_CHANNEL_2,
+          0U, 0U) != ROBOT_L298N_OK)
+  {
+    Error_Handler();
+  }
+  if ((RobotStm32VacuumPlatformAdapter_AttachDrive(
+           &motion_platform_adapter, &traction_drive, 50000U) == 0U) ||
+      (RobotStm32VacuumPlatformAdapter_StartDrive(
+           &motion_platform_adapter) == 0U))
+  {
+    Error_Handler();
+  }
+
+  /*
+   * Controller policy remains fail-closed until its ARM/stop/interlock
+   * configuration is commissioned. Encoder estimation and the adapter output
+   * service are now part of the actual fixed-phase firmware runtime.
    */
   if (RobotMotionController_Init(
           &motion_controller,
@@ -907,10 +961,18 @@ void RobotFirmwareApp_Service(void)
 
       if (tick == ROBOT_CONTROL_SCHEDULER_DUE)
       {
+        /*
+         * Refresh the atomic encoder pair and both speed estimates on every
+         * motion tick, including standby. The traction service then consumes
+         * the same live capture owner whenever a valid target is active.
+         */
+        (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+            &motion_platform_adapter);
         RobotMotionController_Step(&motion_controller, control_now_us);
 
         if ((motion_platform_adapter.initialized != 0U) &&
-            (motion_platform_adapter.drive_started != 0U))
+            (motion_platform_adapter.drive_started != 0U) &&
+            (motion_platform_adapter.control.target_valid != 0U))
         {
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
@@ -928,7 +990,8 @@ void RobotFirmwareApp_Service(void)
         RobotMotionController_Step(&motion_controller, TIM2->CNT);
 
         if ((motion_platform_adapter.initialized != 0U) &&
-            (motion_platform_adapter.drive_started != 0U))
+            (motion_platform_adapter.drive_started != 0U) &&
+            (motion_platform_adapter.control.target_valid != 0U))
         {
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);

@@ -1,5 +1,12 @@
 #include "robot_firmware_app.h"
 
+#include "czar_protocol.h"
+#include "robot_motion_bench.h"
+#include "robot_motion_controller.h"
+#include "robot_service_timing_probe.h"
+#include "robot_control_scheduler.h"
+#include "robot_relay_permit_policy.h"
+
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 #include "tim.h"
 #include "usbd_cdc_if.h"
@@ -9,22 +16,16 @@
 #include "tim.h"
 #include "usb_device.h"
 #include "usbd_cdc_if.h"
-#endif
-#include "czar_protocol.h"
-#include "robot_motion_bench.h"
-#include "robot_motion_controller.h"
 #include "robot_stm32_vacuum_platform_adapter.h"
 #include "robot_wheel_encoder.h"
-#include "robot_service_timing_probe.h"
-#include "robot_control_scheduler.h"
 #include "robot_estop_relay.h"
-#include "robot_relay_permit_policy.h"
 #include "robot_motion_led.h"
 #include "lcd2004_board_config.h"
 #include "lcd2004_driver.h"
 #include "lcd_diagnostic.h"
 #include "lcd_renderer.h"
 #include "i2c_async_transport.h"
+#endif
 
 #include <string.h>
 
@@ -114,7 +115,9 @@ static CzarParser czar_parser;
 static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 
 static RobotMotionBench motion_bench;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 static RobotWheelEncoder wheel_encoder;
+#endif
 static RobotServiceTimingProbe service_timing_probe;
 static RobotControlScheduler motion_control_scheduler;
 static uint8_t motion_scheduler_fault_handled;
@@ -170,9 +173,10 @@ static const RobotRelayPermitPolicy firmware_relay_permit_policy = {
  * fixture carried into the first supervised bring-up profile. They are NOT
  * production-qualified motor constants. The output driver starts at zero duty.
  */
+static RobotMotionController motion_controller;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 static RobotStm32VacuumPlatformAdapter motion_platform_adapter;
 static RobotL298nDrive traction_drive;
-static RobotMotionController motion_controller;
 static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
     .wheel = {
         [ROBOT_WHEEL_ENCODER_LEFT] = {720U, 191640U, 100000U},
@@ -207,6 +211,7 @@ static const RobotMotionControllerConfig motion_controller_config = {
     .preset_turn_rate_mrad_s = 400,
     .bench_allow_initial_arm_without_stop_proof = 1U
 };
+#endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
 static uint32_t czar_pending_rx_us = 0U;
@@ -220,6 +225,7 @@ static uint8_t czar_queued_payload[CZAR_MAX_PAYLOAD_SIZE];
 static uint32_t czar_queued_rx_us = 0U;
 static uint8_t czar_queued_request_valid = 0U;
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 #define LCD_SNAPSHOT_PERIOD_MS 100U
 static uint32_t lcd_last_snapshot_ms;
 static uint32_t lcd_local_event_id;
@@ -227,6 +233,7 @@ static uint8_t lcd_previous_link_state = 0xFFU;
 static uint32_t lcd_observed_command_session;
 static uint32_t lcd_observed_command_id;
 static uint8_t lcd_observed_command_valid;
+#endif
 
 static void CZAR_OnFrame(void *context, const CzarRequest *request);
 static void CZAR_TxPump(void);
@@ -239,6 +246,19 @@ static void LCD_PublishEvent(uint16_t event_type,
                              uint32_t argument1);
 static void LCD_ObserveSources(void);
 
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+static void LCD_PublishEvent(uint16_t event_type, uint32_t event_id,
+                             uint16_t source, uint32_t argument0,
+                             uint32_t argument1)
+{
+  (void)event_type;
+  (void)event_id;
+  (void)source;
+  (void)argument0;
+  (void)argument1;
+}
+static void LCD_ObserveSources(void) { }
+#else
 static void LCD_PublishEvent(uint16_t event_type,
                              uint32_t event_id,
                              uint16_t source,
@@ -313,6 +333,7 @@ static void LCD_ObserveSources(void)
 
   LCD_DiagnosticPublishSnapshot(&snapshot);
 }
+#endif /* ROBOT_FIRMWARE_APP_HOST_TEST */
 
 static uint32_t MotionBench_NowUs(void *context)
 {
@@ -842,7 +863,9 @@ static uint8_t FirmwareBenchControl(
     RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
     uint8_t accepted = 0U;
     uint32_t request_id = 0U;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     LcdDiagnosticEvent lcd_event;
+#endif
 
     if (motion_bench.request_payload_len >= 20U)
         request_id = (uint32_t)motion_bench.request_payload[12U] |
@@ -860,6 +883,7 @@ static uint8_t FirmwareBenchControl(
             *out_armed = 0U;
         if (out_fault_flags != NULL)
             *out_fault_flags = 0x80000000UL;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         (void)memset(&lcd_event, 0, sizeof(lcd_event));
         lcd_event.event_type = LCD_DIAG_EVENT_BENCH_CONTROL_REJECTED;
         lcd_event.source = operation;
@@ -867,6 +891,7 @@ static uint8_t FirmwareBenchControl(
         lcd_event.argument1 = (uint32_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
         lcd_event.argument2 = 0x80000000UL;
         LCD_DiagnosticPublishEvent(&lcd_event);
+#endif
         return 0U;
     }
 
@@ -912,6 +937,7 @@ static uint8_t FirmwareBenchControl(
     if (out_fault_flags != NULL)
         *out_fault_flags = RobotMotionController_GetFaultFlags(controller);
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     (void)memset(&lcd_event, 0, sizeof(lcd_event));
     lcd_event.event_type = (accepted != 0U) ?
         LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED :
@@ -923,6 +949,7 @@ static uint8_t FirmwareBenchControl(
         ((uint32_t)(controller->armed != 0U) << 11);
     lcd_event.argument2 = RobotMotionController_GetFaultFlags(controller);
     LCD_DiagnosticPublishEvent(&lcd_event);
+#endif
     return accepted;
 }
 
@@ -932,6 +959,17 @@ uint8_t RobotFirmwareApp_HostTestInit(
     const RobotMotionPlatformOps *platform_ops, void *platform_context)
 {
   RobotFirmwareApp_PreInit();
+  czar_tx_length = 0U;
+  czar_pending_rx_us = 0U;
+  czar_tx_session_id = 0U;
+  czar_tx_sequence = 0U;
+  czar_tx_last_complete_us = 0U;
+  czar_tx_retry_count = 0U;
+  czar_tx_state = CZAR_TX_IDLE;
+  (void)memset(&czar_queued_request, 0, sizeof(czar_queued_request));
+  (void)memset(czar_queued_payload, 0, sizeof(czar_queued_payload));
+  czar_queued_rx_us = 0U;
+  czar_queued_request_valid = 0U;
   RobotServiceTimingProbe_Init(&service_timing_probe);
   RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
   if (RobotControlScheduler_Init(&motion_control_scheduler, TIM2->CNT,
@@ -970,6 +1008,32 @@ uint8_t RobotFirmwareApp_HostTestGetStopActive(void)
 {
   return motion_controller.stop_request_active;
 }
+
+uint8_t RobotFirmwareApp_HostTestGetMotionControllerReady(void)
+{
+  return motion_bench.control_dispatcher.motion_controller_ready;
+}
+
+uint8_t RobotFirmwareApp_HostTestGetStopSlotValid(void)
+{
+  return motion_bench.control_dispatcher.stop_slot.valid;
+}
+
+uint8_t RobotFirmwareApp_HostTestGetSessionChangePending(void)
+{
+  return motion_bench.control_dispatcher.session_change_pending;
+}
+
+uint8_t RobotFirmwareApp_HostTestFeedCzarBytes(const uint8_t *bytes,
+                                               uint16_t length)
+{
+  uint32_t before;
+  if ((bytes == NULL) || (length == 0U))
+    return 0U;
+  before = czar_parser.dispatched_frame_count;
+  CzarParser_Feed(&czar_parser, bytes, length, CZAR_OnFrame, NULL);
+  return (czar_parser.dispatched_frame_count != before) ? 1U : 0U;
+}
 #endif
 
 void RobotFirmwareApp_PreInit(void)
@@ -980,6 +1044,7 @@ void RobotFirmwareApp_PreInit(void)
   
 }
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 void RobotFirmwareApp_Init(void)
 {
 
@@ -1063,6 +1128,13 @@ void RobotFirmwareApp_Init(void)
   (void)LCD2004_BoardInit();
   
 }
+
+#else
+void RobotFirmwareApp_Init(void)
+{
+  RobotFirmwareApp_PreInit();
+}
+#endif /* ROBOT_FIRMWARE_APP_HOST_TEST */
 
 void RobotFirmwareApp_Service(void)
 {
@@ -1177,7 +1249,9 @@ void RobotFirmwareApp_Service(void)
 
     /* Submit or retry a pending response without blocking RX. */
     CZAR_TxPump();
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     RobotMotionLed_Service(TIM2->CNT);
+#endif
 
     /* Independent, non-blocking diagnostic observer service. */
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST

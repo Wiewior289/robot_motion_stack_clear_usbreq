@@ -45,12 +45,22 @@ Append-only. Each entry records a repository change and its validation boundary.
 
 ## 2026-12-20 — DOC-005 — Hardware-map reconciliation
 
-- Commit: pending in this entry; see the resulting branch history.
+- Commit: 16c9f4bb9b468e65d24b786da3131bc6b5f3e949.
 - Added verified PA0/PA1, PA7/PA8, PB12–PB15, PC0/PC1/PC2/PC6/PC13, PB10/PB11 and PA11/PA12 allocation to the dated vacuum hardware contract.
 - Explicitly recorded PC13 as allocated but not sampled/debounced by the inspected firmware runtime.
 - Updated safety/current-state records. Android BENCH_CONTROL remains the implemented bench ARM/DISARM path.
 - Validation: compared the new table with Old/docs/architecture/NOTATKA_STM32_HARDWARE.md; searched firmware app, main, adapter and relay sources for PC13/GPIO_PIN_13/read calls.
 - Scope: documentation only.
+
+## 2026-12-20 — DOC-006 — Final tree audit
+
+- Source baseline: 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2; validated documentation head: 16c9f4bb9b468e65d24b786da3131bc6b5f3e949.
+- Final tree comparison: 68 Markdown path/content changes; zero non-Markdown path changes; zero changed non-Markdown source files under integrations/, modules/, tests/ or android/.
+- All five golden-vector blobs are byte-identical by SHA to the source baseline.
+- 24 historical docs under Old/docs/; no docs/_buffer_2026-12-20 path remains.
+- Reviewed active README/contracts/protocol links and archived local links; no broken targets in the reviewed set.
+- Android check on 16c9f4bb was QUEUED at the time of this log entry. Prior documentation-only commit bf221365 had Android CI PASS (run 50625005871). No STM32 hardware test was run as part of this cleanup.
+- Result: documentation tree validated; CI for exact HEAD pending.
 
 ## Status vocabulary
 

@@ -263,7 +263,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private View testPageView;
     private volatile List<String> lastRunRamRows = Collections.emptyList();
     private final List<String> autoRunProfiles = Arrays.asList(
-            "STATIONARY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED");
+            "STATIONARY", "YAW_ONLY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED");
     private volatile boolean autoRunActive;
     private boolean autoRunUsb;
     private int autoRunIndex;

@@ -32,6 +32,7 @@ ARM is an explicit bench operator request. STM32 checks controller initializatio
 When ARM is accepted, the current firmware invokes the relay-permit policy, which requests PC1 through RobotEstopRelay_RequestPermit(). PC1 is a logic request, not relay-contact feedback. DISARM and FAULT use their defined relay policy paths.
 
 The current adapter's interlocks_ok is software-derived from drive attachment/start state and absence of adapter/traction output faults. The firmware relay-enable callback currently supplies constant true arguments to RobotEstopRelay_RequestPermit(1,1). The inspected code does not establish a physical E-STOP/contact feedback chain in this callback. Do not describe this software predicate as verified physical interlock status.
+The board's PC13 LOCAL_ARM_BTN is assigned as a GPIO input in the hardware map, but the inspected application runtime has no PC13 sampling/debounce/ARM state-machine path. Android BENCH_CONTROL is the implemented bench ARM/DISARM interface; PC13 must not be presented as an implemented local ARM path.
 
 The physical normally-closed E-STOP path is independent of Android command handling and firmware control. The exact physical contact/load behavior and any complementary feedback must be verified against the actual relay/module and wiring. PC1 HIGH must never be treated as proof that the relay contact changed state or that MAINBOARD power is present/absent.
 

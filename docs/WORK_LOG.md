@@ -43,6 +43,15 @@ Append-only. Each entry records a repository change and its validation boundary.
 - Scope: documentation paths only.
 - Result: ARCHIVED; final tree/ref/CI validation remains.
 
+## 2026-12-20 — DOC-005 — Hardware-map reconciliation
+
+- Commit: pending in this entry; see the resulting branch history.
+- Added verified PA0/PA1, PA7/PA8, PB12–PB15, PC0/PC1/PC2/PC6/PC13, PB10/PB11 and PA11/PA12 allocation to the dated vacuum hardware contract.
+- Explicitly recorded PC13 as allocated but not sampled/debounced by the inspected firmware runtime.
+- Updated safety/current-state records. Android BENCH_CONTROL remains the implemented bench ARM/DISARM path.
+- Validation: compared the new table with Old/docs/architecture/NOTATKA_STM32_HARDWARE.md; searched firmware app, main, adapter and relay sources for PC13/GPIO_PIN_13/read calls.
+- Scope: documentation only.
+
 ## Status vocabulary
 
 PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecuted test PASS. Add a new entry for every subsequent cleanup commit; do not rewrite previous entries.

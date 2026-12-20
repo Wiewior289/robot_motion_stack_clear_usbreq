@@ -30,10 +30,10 @@
 
 ## Phase 3 — Validate documentation-only commit
 
-- [ ] Verify all new files exist and all archived docs exist under Old/.
-- [ ] Verify buffer is absent and no executable source/generated code/hardware configuration changed.
-- [ ] Verify protocol byte layouts and literal golden-vector files are unchanged.
-- [ ] Search for broken references to moved paths.
+- [x] Verify all new files exist and all archived docs exist under Old/.
+- [x] Verify buffer is absent and no executable source/generated code/hardware configuration changed.
+- [x] Verify protocol byte layouts and literal golden-vector files are unchanged (all five golden-vector blobs retain their original SHA).
+- [x] Search active README/contracts/current-state/protocol links and archived relative links to moved paths; no broken targets found in the reviewed set.
 - [ ] Check CI for exact resulting HEAD; do not infer from prior commits.
 - [ ] Record final commit hashes and validation results in WORK_LOG and TEST_EVIDENCE.
 

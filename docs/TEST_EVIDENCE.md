@@ -22,6 +22,12 @@ The test source and workflow configuration must be inspected for the exact targe
 
 The Android UsbTransportGeneration test covers monotonic begin/invalidation and decoder reset across a generation boundary. It is not an Android UsbRequest hardware integration test.
 
+## Documentation-cleanup CI evidence
+
+| Evidence ID | Layer | Commit | Result | What it establishes | What it does not establish |
+|---|---|---|---|---|---|
+| CI-DOCS-2026-12-20 | Android workflow after documentation-only archive commit | bf22136529f4a23d6a23632a9d5d2b3935ab7890 | PASS, run 50625005871 | The Android workflow passed for this exact documentation-only commit | Not a firmware build or physical hardware test; later documentation-only commits are separate commits |
+
 ## Physical/on-target evidence
 
 | Evidence | Status | Boundary |

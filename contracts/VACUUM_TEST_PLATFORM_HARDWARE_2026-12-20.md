@@ -20,6 +20,29 @@ The current hardware allocation and power topology are based on the existing tes
 
 The current source profile uses 235 mm track width, 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference. These are configuration/source values and must be checked against the actual chassis and wheel before treating them as commissioned calibration.
 
+## 2A. GPIO and timer allocation
+
+The accepted board map records the following logical allocation:
+
+| Pin | Peripheral / mode | Assignment |
+|---|---|---|
+| PA0 | TIM5_CH1 input capture | Left wheel optical encoder |
+| PA1 | TIM5_CH2 input capture | Right wheel optical encoder |
+| PA8 | TIM1_CH1 PWM | L298N ENA |
+| PA7 | TIM3_CH2 PWM | L298N ENB |
+| PB12–PB15 | GPIO outputs | L298N IN1–IN4 |
+| PC0 | GPIO output | MOSFET channel 2, both side brushes in parallel |
+| PC1 | GPIO output | ESTOP_RELAY_EN, direct logic request to relay-module S; safe default LOW |
+| PC2 | GPIO output | MOSFET channel 1, main brush |
+| PC6 | TIM8_CH1 PWM | MOSFET channel 3, vacuum motor |
+| PC13 | GPIO input, pull-down | LOCAL_ARM_BTN, onboard WeAct USER KEY; active HIGH |
+| PB10 / PB11 | I2C2 SCL / SDA | Shared I2C bus |
+| PA11 / PA12 | USB OTG FS DM / DP | USB CDC |
+
+The board note identifies the PC13 button path as the WeAct USER KEY connected through R5=330 Ω to VDD33. It is an ARM request input, not an E-STOP input and does not directly drive the relay. The inspected firmware runtime files contain no PC13/GPIO_PIN_13 read, debounce or local ARM state-machine path. Treat PC13 as allocated in the board configuration but NOT IMPLEMENTED in the current runtime. Android BENCH_CONTROL is the currently implemented bench ARM/DISARM request path.
+
+The wheel sensor output is recorded as active-low with an external 4.7 kΩ pull-up to 3.3 V; the hardware note selects falling-edge capture. Confirm the cable-to-header wiring and input polarity on the assembled board before applying motor power.
+
 ## 3. Other actuators and power monitoring
 
 The owner-defined logical output allocation is:

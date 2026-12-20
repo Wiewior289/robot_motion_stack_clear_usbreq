@@ -45,6 +45,7 @@ The UsbTransportGeneration host test covers begin/invalidation and decoder reset
 ## 5. Confirmed safety limitation
 
 The production relay-enable callback currently calls RobotEstopRelay_RequestPermit(1U, 1U). The adapter's interlocks_ok is computed from drive attachment/start and software output/traction fault flags. The inspected path therefore does not demonstrate independent physical E-STOP or interlock input validation.
+The board map assigns PC13 as LOCAL_ARM_BTN, but the inspected application runtime does not read or debounce PC13; the local ARM button path is mapped but NOT IMPLEMENTED in the current runtime. Android BENCH_CONTROL is the implemented bench ARM/DISARM path.
 
 The accepted ARM handler applies the relay-permit policy after controller acceptance. PC1 is a request output, not contact feedback. The physical NC E-STOP power break is a separate hardware path and has not been physically qualified in the evidence reviewed here.
 

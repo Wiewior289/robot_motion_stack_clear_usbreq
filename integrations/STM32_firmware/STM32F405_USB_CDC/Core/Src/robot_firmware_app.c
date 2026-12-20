@@ -6,6 +6,7 @@
 #include "robot_service_timing_probe.h"
 #include "robot_control_scheduler.h"
 #include "robot_relay_permit_policy.h"
+#include "lcd_diagnostic.h"
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 #include "tim.h"
@@ -199,7 +200,6 @@ static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
         {200U, 50000U, 50000U},
         {200U, 50000U, 50000U}
     }
-};
 };
 #endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */
 
@@ -984,8 +984,7 @@ uint8_t RobotFirmwareApp_HostTestInit(
           &motion_bench.control_dispatcher, platform_ops, platform_context,
           &motion_controller_config) == 0U)
     return 0U;
-  RobotControlDispatcher_SetMotionControllerReady(
-      &motion_bench.control_dispatcher, 1U);
+  /* Controller readiness remains revoked until explicit BENCH_CONTROL ARM. */
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
   return 1U;

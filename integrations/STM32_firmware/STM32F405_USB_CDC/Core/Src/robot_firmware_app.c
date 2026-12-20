@@ -200,6 +200,9 @@ static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
         {200U, 50000U, 50000U}
     }
 };
+};
+#endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */
+
 static const RobotMotionControllerConfig motion_controller_config = {
     .link_watchdog_timeout_us = 1500000U,
     .stop_timeout_us = 1000000U,
@@ -211,7 +214,6 @@ static const RobotMotionControllerConfig motion_controller_config = {
     .preset_turn_rate_mrad_s = 400,
     .bench_allow_initial_arm_without_stop_proof = 1U
 };
-#endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */
 static uint8_t czar_tx_buffer[CZAR_RESPONSE_MAX_FRAME_SIZE];
 static uint16_t czar_tx_length = 0U;
 static uint32_t czar_pending_rx_us = 0U;

@@ -65,3 +65,13 @@ Append-only. Each entry records a repository change and its validation boundary.
 ## Status vocabulary
 
 PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecuted test PASS. Add a new entry for every subsequent cleanup commit; do not rewrite previous entries.
+
+## 2026-12-20 — IMU-001 — Confirmed classifier and synthetic-source defects
+
+- Branch inspected: `audit/traction-as-built-2026-12-19`.
+- Source HEAD inspected: `570d770a525c73e5ef139d37d2166f891653c63b`.
+- Confirmed in `MainActivity.java::startSyntheticGenerator()`: all synthetic profiles receive a changing Z-axis quaternion; `STATIONARY` simultaneously emits zero gyro and constant gravity acceleration. The source also omits `TYPE_LINEAR_ACCELERATION` and `TYPE_GRAVITY` registration/emission.
+- Confirmed in `robot_motion_detector_v2.c`: quaternion TILT activation uses full-orientation dot product; gyro TILT magnitude integrates all three axes. Neither path separates yaw from gravity-direction tilt.
+- Recorded findings and required regression coverage in `docs/CURRENT_STATE_2026-12-20.md` and `docs/TEST_EVIDENCE.md`.
+- No source implementation changed in this entry. The existing CI PASS does not cover these semantic defects.
+- Status: DOCUMENTED / IMPLEMENTATION REQUIRED.

@@ -75,3 +75,15 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Recorded findings and required regression coverage in `docs/CURRENT_STATE_2026-12-20.md` and `docs/TEST_EVIDENCE.md`.
 - No source implementation changed in this entry. The existing CI PASS does not cover these semantic defects.
 - Status: DOCUMENTED / IMPLEMENTATION REQUIRED.
+
+## 2026-12-20 — SESSION-001 — Firmware-service session rollover completion
+
+- Branch: `audit/traction-as-built-2026-12-19`.
+- Validated implementation/test commit: `6bfd3b907eec446e81a4b225e2a3618b846741d4`.
+- Added a host seam for the production `RobotFirmwareApp_Service()` runtime. The integration test supplies CZAR frames through the CDC receive stub; it does not call the parser or dispatcher directly.
+- Added `docs/STM32_INTEGRATIONS/test_robot_firmware_session_rollover.c` and wired it into `.github/workflows/stm32-firmware-build.yml`.
+- Test coverage: movement active during session rollover; local STOP initiation; HEARTBEAT and BENCH_CONTROL ARM do not restore authority while STOPPING; P0 STOP remains serviced during an active stop; a second session rollover preserves the active stop; delayed old-session SET_MOTION is rejected; SAFE_STANDBY requires fake platform stopped feedback; first-ARM exception cannot be reused after stop/session change.
+- Corrected the bench initial ARM bypass: `bench_allow_initial_arm_without_stop_proof` now seeds a one-shot runtime state. First accepted ARM, STOP initiation, DISARM and session rollover consume it.
+- CI: STM32 PASS, run `50630268598`; Android PASS, run `50630268677`; both for the exact commit above. STM32 run includes full firmware compile/link and the new runtime session-rollover test.
+- Evidence boundary: the platform interface is faked. No physical USB detach, motor deceleration, encoder quiet, stop distance, relay contact or E-STOP test was performed.
+- Status: HOST_TESTED / CI_CONFIRMED; PHYSICAL STOP UNVERIFIED.

@@ -51,3 +51,14 @@ Use only:
 - NOT APPLICABLE where the test does not apply to the selected profile.
 
 Never infer physical stop, relay position, contact interruption, current protection or motor movement from a source-code flag or host-test fake.
+
+## IMU classifier and synthetic-source findings — 2026-12-20
+
+| Evidence ID | Layer | Status | Confirmed finding | Required validation |
+|---|---|---|---|---|
+| IMU-SYNTH-001 | Android synthetic test source | CONFIRMED SOURCE DEFECT | `STATIONARY` emits a time-varying Z quaternion while acceleration and gyro remain stationary; synthetic profiles omit `TYPE_LINEAR_ACCELERATION` and `TYPE_GRAVITY`. | Add physically coherent per-profile records; prove stationary quaternion is constant; exercise the V2 primary stream. |
+| IMU-TILT-001 | STM32 quaternion classifier | CONFIRMED SOURCE DEFECT | Full quaternion dot-product threshold activates TILT without separating yaw from gravity-direction change. | Pure Z rotation must not assert TILT; X/Y tilt and lift/tip must be detected; mixed rotations must retain correct gravity-direction metric. |
+| IMU-TILT-002 | STM32 gyro classifier | CONFIRMED SOURCE DEFECT | Integrated angle magnitude includes X/Y/Z, so yaw contributes to TILT. | Pure Z rate must not assert TILT; X/Y tilt-rate integration must remain functional and bounded across timestamp gaps. |
+| IMU-V2-SOURCE-001 | Android sensor registration | CONFIRMED COVERAGE GAP | Current USB probe registers uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector, not the V2 primary linear-acceleration stream or gravity stream. | Register supported virtual sensors and log availability/fallback explicitly; test devices where either virtual sensor is unavailable. |
+
+These findings invalidate the affected synthetic-run evidence as qualification of TILT or as coverage of the V2 primary acceleration path. Existing event counts remain observations of the old test configuration only; they must not be used to claim reliable TILT or IMPACT classification. No physical safety qualification is implied.

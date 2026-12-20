@@ -110,5 +110,5 @@ explicit synchronization/offset model.
 ## Related implementation notes
 
 - [Android USB CDC queueing and latency](ANDROID_USB_CDC_QUEUE_LATENCY.md)
-- [Android IMU pipeline](ANDROID_IMU_PIPELINE.md)
+- [Android IMU pipeline](../../../docs/architecture/ANDROID_IMU_PIPELINE.md)
 - [STM32 control stack architecture and integration order](STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md)

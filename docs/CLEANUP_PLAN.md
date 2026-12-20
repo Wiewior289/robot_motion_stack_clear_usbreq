@@ -14,10 +14,10 @@
 
 - [x] Move 23 stale/overlapping status and architecture documents to docs/_buffer_2026-12-20/ without editing their contents.
 - [x] Add the 2026-12-19 as-built audit to the buffer as a historical snapshot.
-- [ ] Review buffered documents against the new canonical contracts.
-- [ ] Reconcile all inbound and internal Markdown links.
-- [ ] Move reviewed historical originals from the buffer to Old/ while preserving their relative repository structure.
-- [ ] Keep historical documents intact; use an archive index rather than deleting them.
+- [x] Review buffered documents against the new canonical contracts.
+- [x] Reconcile active inbound links and identified internal relative links.
+- [x] Move reviewed historical originals from the buffer to Old/ while preserving their relative repository structure.
+- [x] Keep historical documents intact; add Old/README.md as archive index.
 
 ## Phase 2 — Establish canonical contracts and records
 
@@ -27,12 +27,12 @@
 - [x] Move owner decisions to docs/decisions/ and distinguish them from as-built reports.
 - [x] Reconcile README and protocol index against canonical structure.
 - [x] Correct BENCH_CONTROL_V1 implementation/safety wording without changing any wire fields or golden vectors.
-- [ ] Complete archive/index and reference validation.
 
 ## Phase 3 — Validate documentation-only commit
 
-- [ ] Verify all new files exist and old docs exist under Old/.
-- [ ] Verify no executable source, generated code, protocol byte layout or hardware config changed.
+- [ ] Verify all new files exist and all archived docs exist under Old/.
+- [ ] Verify buffer is absent and no executable source/generated code/hardware configuration changed.
+- [ ] Verify protocol byte layouts and literal golden-vector files are unchanged.
 - [ ] Search for broken references to moved paths.
 - [ ] Check CI for exact resulting HEAD; do not infer from prior commits.
 - [ ] Record final commit hashes and validation results in WORK_LOG and TEST_EVIDENCE.

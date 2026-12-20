@@ -22,14 +22,26 @@ Append-only. Each entry records a repository change and its validation boundary.
 - Corrected BENCH_CONTROL_V1's inaccurate claim that accepted ARM does not request PC1. No wire fields, IDs or golden-vector bytes changed.
 - Scope: documentation only.
 - Validation: reviewed branch-specific source for firmware runtime, dispatcher/controller/adapter, Android USB/session and bench-control paths.
-- Result: COMMITTED; reference scan in progress.
+- Result: COMMITTED.
 
 ## 2026-12-20 — DOC-003 — Link reconciliation and decisions taxonomy
 
-- The owner safety-decision record is moved from docs/audit/ to docs/decisions/ without content edits.
-- The 2026-12-19 as-built audit is retained as a historical snapshot in the staging buffer pending move to Old/audits/.
-- Relative links to staged architecture documents are being reconciled before archival.
-- No implementation source was modified.
+- Commit: f8ac09d6050c9b35e8500b421d51c58caff1dbc7
+- Moved owner safety decisions from docs/audit/ to docs/decisions/ without content edits.
+- Moved the 2026-12-19 as-built audit into the temporary buffer as a historical snapshot.
+- Reconciled active links from Android IMU and ROBOT CONTROL LINK to new canonical contracts.
+- Scope: documentation only; protocol bytes and executable source unchanged.
+- Result: READY FOR ARCHIVE.
+
+## 2026-12-20 — DOC-004 — Archive historical snapshots
+
+- The 24 historical documents in docs/_buffer_2026-12-20/ were moved to Old/docs/ while preserving their repository-relative subdirectory structure.
+- Added Old/README.md with source and archive rules.
+- Temporary buffer README was removed; the buffer directory is now empty/absent.
+- One relative link inside the archived Robot Motion Data Path document was adjusted to continue pointing to the still-current Android IMU pipeline document.
+- Validation: link review of the 24 buffered documents and active incoming references before archive.
+- Scope: documentation paths only.
+- Result: ARCHIVED; final tree/ref/CI validation remains.
 
 ## Status vocabulary
 

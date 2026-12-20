@@ -162,7 +162,10 @@ static void test_p0_stop_keeps_permit(void)
     assert(r.permit == 1U && r.disable_count == 0U);
     p.feedback.stopped = 1U;
     RobotMotionController_Step(&c, 2200U);
-    assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(RobotMotionController_GetState(&c) == ROBOT_MOTION_CONTROLLER_STOPPED);
+    assert(c.armed == 1U);
+    assert(d.motion_controller_ready == 1U);
+    assert(r.permit == 1U && r.disable_count == 0U);
 }
 
 static void test_watchdog_stop_keeps_permit(void)

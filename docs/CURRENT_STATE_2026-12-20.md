@@ -92,3 +92,17 @@ The adapter's stopped indication uses initial zero-output state and then encoder
 - [Repository audit](REPOSITORY_AUDIT_2026-12-20.md)
 - [Product safety decisions, owner-provided](decisions/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md)
 - [Protocol contract index](../protocol/README.md)
+
+## Confirmed IMU findings — 2026-12-20
+
+The following defects were confirmed by inspection of the current branch source and are open implementation work. They are not merely hypotheses or threshold-tuning suggestions.
+
+1. **Synthetic generator inconsistency (CONFIRMED):** `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/src/main/java/com/example/stm32usbprobe/MainActivity.java`, `startSyntheticGenerator()`, emits a continuously changing Z-axis quaternion (`phase = 2π·0.7·t`) for every profile, including `STATIONARY`, while that profile emits zero gyro and a constant +Z gravity acceleration. Those records do not describe one physical motion. The synthetic source also omits `TYPE_LINEAR_ACCELERATION` and `TYPE_GRAVITY`, so the current run does not exercise the V2 primary acceleration stream.
+
+2. **Quaternion TILT includes yaw (CONFIRMED):** `robot_motion_detector_v2.c::process_rotation_vector()` gates TILT using the absolute dot product of the full current/reference quaternions. The dominant-axis metric is calculated only after this gate and therefore does not exclude Z/yaw from activation.
+
+3. **Gyroscope TILT includes yaw (CONFIRMED):** `process_gyroscope()` integrates X/Y/Z and compares the full three-axis integrated-angle magnitude against the TILT threshold. A yaw-only turn can therefore contribute to TILT.
+
+4. **V2 test-source coverage mismatch (CONFIRMED):** `protocol/ROBOT_MOTION_RESULT_V2.md` defines `TYPE_LINEAR_ACCELERATION` as the primary classification signal and `TYPE_GRAVITY` as the raw-acceleration compatibility aid. The USB probe registration/generator currently uses uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector only. The V2 primary path is not exercised by these synthetic USB profiles.
+
+**Required correction and regression coverage:** make synthetic samples physically coherent per profile; emit the V2 primary linear-acceleration stream and gravity stream; make TILT represent change in gravity direction relative to the platform (roll/pitch), not arbitrary orientation change; prevent yaw-only gyro integration from asserting TILT; test stationary, pure Z rotation, X/Y tilt, lift/tip and mixed rotations. Do not change thresholds to hide these defects. Do not treat TILT as a safety-qualified signal until physical trace validation is complete.

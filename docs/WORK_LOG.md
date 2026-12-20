@@ -102,9 +102,9 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 
 ## 2026-12-20 — STOP-IMU-001 validation closure
 
-- Final fix branch HEAD: `0dcfbee7332a1a8e2c173da260692d569ac2b024`; base audit branch remains unchanged.
+- Validated source/test commit: `0dcfbee7332a1a8e2c173da260692d569ac2b024`; documentation-closure commit follows it. Base audit branch and `main` remain unchanged.
 - STM32 CI: PASS, run `50662837317`. All host tests passed, including Robot Motion Detector V2 yaw/gravity tests, controller STOP/feedback tests, complete CZAR-to-Motion Controller path, full RobotFirmwareApp_Service() session rollover, relay controller/policy and traction tests. Static observer contract passed; STM32F405 firmware compile/link and artifact upload passed.
-- Android CI: PASS, run `50662837331`. Android unit tests/build passed for final HEAD, including the coherent synthetic generator and automatic `YAW_ONLY` profile.
+- Android CI: PASS, run `50662837331`. Android unit tests/build passed for source/test commit `0dcfbee`, including the coherent synthetic generator and automatic `YAW_ONLY` profile.
 - Corrected STOP semantics: P0 STOP while armed retains ARM/readiness, completes at feedback-qualified STOPPED and never resumes movement without a fresh SET_MOTION. DISARM, session rollover, watchdog expiry and FAULT remain authority-revoking paths.
 - Corrected TILT math: quaternion path uses sensor-frame gravity direction; gyro path propagates gravity with `dg/dt = -omega × g`. Raw three-channel sensor profile and existing baseline/window/latch/rearm are retained. No eight-sector XY classification was included.
 - Physical validation was NOT RUN: real wheel movement/direction, physical deceleration/stop time-distance, encoder quiet cross-check, target-phone IMU traces, USB detach, relay contacts and NC E-STOP remain UNVERIFIED.

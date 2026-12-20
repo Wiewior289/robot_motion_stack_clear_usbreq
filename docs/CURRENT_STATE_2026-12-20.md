@@ -13,7 +13,7 @@ This is the current state digest. It supersedes the older handoff and 2026-12-17
 
 ## Fix branch validation addendum — 2026-12-20
 
-The separate branch `fix/stop-authority-imu-tilt-2026-12-20` is at `0dcfbee7332a1a8e2c173da260692d569ac2b024`. Its STOP/ARM/DISARM and IMU TILT changes passed STM32 host tests, static observer checks, full STM32F405 compile/link and Android unit/build CI:
+The separate branch `fix/stop-authority-imu-tilt-2026-12-20` has a documentation-closure HEAD after the validated source/test commit `0dcfbee7332a1a8e2c173da260692d569ac2b024`. The source/test commit's STOP/ARM/DISARM and IMU TILT changes passed STM32 host tests, static observer checks, full STM32F405 compile/link and Android unit/build CI:
 - STM32: PASS, run `50662837317`.
 - Android: PASS, run `50662837331`.
 
@@ -110,11 +110,11 @@ The adapter's stopped indication uses initial zero-output state and then encoder
 
 The following defects were confirmed on the audit base. The separate fix branch above corrects the software defects and has CI-confirmed host/build coverage; physical validation remains open.
 
-1. **Synthetic generator inconsistency on the audit base (CONFIRMED):** the base branch emitted a changing Z quaternion for every profile, including `STATIONARY`, while acceleration and gyro described a stationary device. The separate fix branch replaces this with physically coherent rigid-body profiles, including `YAW_ONLY`; it deliberately retains the selected raw three-channel profile and does not add `TYPE_LINEAR_ACCELERATION` or `TYPE_GRAVITY`. Android compile/unit-test CI PASS on final fix-branch HEAD; no physical synthetic-profile run is claimed.
+1. **Synthetic generator inconsistency on the audit base (CONFIRMED):** the base branch emitted a changing Z quaternion for every profile, including `STATIONARY`, while acceleration and gyro described a stationary device. The separate fix branch replaces this with physically coherent rigid-body profiles, including `YAW_ONLY`; it deliberately retains the selected raw three-channel profile and does not add `TYPE_LINEAR_ACCELERATION` or `TYPE_GRAVITY`. Android compile/unit-test CI PASS for validated source/test commit `0dcfbee`; no physical synthetic-profile run is claimed.
 
-2. **Quaternion TILT included yaw on the audit base (CONFIRMED):** `process_rotation_vector()` gated TILT using the full current/reference quaternion dot product. The separate fix branch changes activation and axis metrics to use gravity direction expressed in sensor coordinates, so rotation about gravity does not activate TILT. STM32 host detector tests and full firmware CI PASS on final fix-branch HEAD; physical trace validation remains open.
+2. **Quaternion TILT included yaw on the audit base (CONFIRMED):** `process_rotation_vector()` gated TILT using the full current/reference quaternion dot product. The separate fix branch changes activation and axis metrics to use gravity direction expressed in sensor coordinates, so rotation about gravity does not activate TILT. STM32 host detector tests and full firmware CI PASS for validated source/test commit `0dcfbee`; physical trace validation remains open.
 
-3. **Gyroscope TILT included yaw on the audit base (CONFIRMED):** `process_gyroscope()` integrated all three angular-rate axes into one angle magnitude. The separate fix branch propagates the gravity direction with `dg/dt = -omega × g`; the rate component parallel to gravity is therefore excluded from TILT. CI is pending.
+3. **Gyroscope TILT included yaw on the audit base (CONFIRMED):** `process_gyroscope()` integrated all three angular-rate axes into one angle magnitude. The separate fix branch propagates the gravity direction with `dg/dt = -omega × g`; the rate component parallel to gravity is therefore excluded from TILT. STM32 host detector tests and full firmware CI PASS for validated source/test commit `0dcfbee`; physical trace validation remains open.
 
 4. **Selected raw IMU profile (OWNER-CHOSEN, NOT A DEFECT):** the USB probe intentionally registers uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector only. The detector uses its raw-accelerometer compatibility path and the fixed startup gravity reference. The optional direct `TYPE_LINEAR_ACCELERATION` / `TYPE_GRAVITY` path is not part of this selected profile and is not to be added as part of the TILT correction.
 

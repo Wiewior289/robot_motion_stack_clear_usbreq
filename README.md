@@ -6,11 +6,12 @@ Modular Android + STM32 motion-control workspace for an indoor vacuum test platf
 
 1. Read [Current repository state](docs/CURRENT_STATE_2026-12-20.md).
 2. Read the [canonical contract index](contracts/README.md).
-3. Read [test and measurement evidence](docs/TEST_EVIDENCE.md).
-4. Read the [repository audit](docs/REPOSITORY_AUDIT_2026-12-20.md).
-5. Check [cleanup plan](docs/CLEANUP_PLAN.md) and [work log](docs/WORK_LOG.md) before changing files.
+3. Read [owner decisions](docs/decisions/README.md).
+4. Read [test and measurement evidence](docs/TEST_EVIDENCE.md).
+5. Read the [repository audit](docs/REPOSITORY_AUDIT_2026-12-20.md).
+6. Check [cleanup plan](docs/CLEANUP_PLAN.md) and [work log](docs/WORK_LOG.md) before changing files.
 
-The previous handoff, repository audits and superseded architecture descriptions are retained under Old/ after the documentation reconciliation. A backup branch preserves the pre-cleanup repository state.
+The previous handoff, repository audits and superseded architecture descriptions are retained under Old/ after documentation reconciliation. A backup branch preserves the pre-cleanup repository state.
 
 ## Repository boundaries
 

@@ -6,27 +6,28 @@
 
 - [x] Confirm target branch and exact source HEAD.
 - [x] Create backup branch before edits.
-- [x] Inspect recursive repository tree and the main README/documentation indexes.
+- [x] Inspect recursive repository tree and main README/documentation indexes.
 - [x] Inspect current firmware motion/session runtime and corresponding Android USB/control path.
-- [x] Inspect the protocol index and confirm versioned protocol/golden-vector paths remain canonical.
+- [x] Inspect protocol index and confirm versioned protocol/golden-vector paths remain canonical.
 
 ## Phase 1 — Buffer superseded documents
 
 - [x] Move 23 stale/overlapping status and architecture documents to docs/_buffer_2026-12-20/ without editing their contents.
-- [ ] Review the buffered set against the new canonical contracts.
-- [ ] Map every inbound Markdown/path reference and update canonical links.
+- [x] Add the 2026-12-19 as-built audit to the buffer as a historical snapshot.
+- [ ] Review buffered documents against the new canonical contracts.
+- [ ] Reconcile all inbound and internal Markdown links.
 - [ ] Move reviewed historical originals from the buffer to Old/ while preserving their relative repository structure.
-- [ ] Keep historical documents intact; use explicit supersession markers/index rather than deletion.
+- [ ] Keep historical documents intact; use an archive index rather than deleting them.
 
 ## Phase 2 — Establish canonical contracts and records
 
 - [x] Create contracts/README.md and five dated system/hardware contracts.
-- [x] Create CURRENT_STATE_2026-12-20.md.
-- [x] Create REPOSITORY_AUDIT_2026-12-20.md.
-- [x] Create TEST_EVIDENCE.md and WORK_LOG.md.
-- [ ] Reconcile README and protocol index against canonical structure.
-- [ ] Correct BENCH_CONTROL_V1 implementation/safety wording without changing any wire fields or golden vectors.
-- [ ] Add a dated decision index and record unresolved/contradictory items.
+- [x] Create CURRENT_STATE_2026-12-20.md and REPOSITORY_AUDIT_2026-12-20.md.
+- [x] Create TEST_EVIDENCE.md, WORK_LOG.md and CLEANUP_PLAN.md.
+- [x] Move owner decisions to docs/decisions/ and distinguish them from as-built reports.
+- [x] Reconcile README and protocol index against canonical structure.
+- [x] Correct BENCH_CONTROL_V1 implementation/safety wording without changing any wire fields or golden vectors.
+- [ ] Complete archive/index and reference validation.
 
 ## Phase 3 — Validate documentation-only commit
 
@@ -34,7 +35,7 @@
 - [ ] Verify no executable source, generated code, protocol byte layout or hardware config changed.
 - [ ] Search for broken references to moved paths.
 - [ ] Check CI for exact resulting HEAD; do not infer from prior commits.
-- [ ] Record commit hashes and validation results in WORK_LOG and TEST_EVIDENCE.
+- [ ] Record final commit hashes and validation results in WORK_LOG and TEST_EVIDENCE.
 
 ## Phase 4 — Later cleanup (not authorized by this documentation-only phase)
 

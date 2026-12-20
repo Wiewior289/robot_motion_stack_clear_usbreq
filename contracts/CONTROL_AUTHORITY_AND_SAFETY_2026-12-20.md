@@ -43,7 +43,7 @@ This is not independent rotor sensing. A single-channel encoder can miss motion,
 
 ## 6. Product profiles
 
-The vacuum/test platform and mower use different event responses and power architecture. Follow [system and product profile boundaries](SYSTEM_BOUNDARIES_AND_PRODUCT_PROFILES_2026-12-20.md) and the owner decision record. Do not import mower E-STOP policy into the indoor test rig without the explicit product-profile decision, or export the test-rig relay implementation as mower safety architecture.
+The vacuum/test platform and mower use different event responses and power architecture. Follow [system and product profile boundaries](SYSTEM_BOUNDARIES_AND_PRODUCT_PROFILES_2026-12-20.md) and the [owner decision record](../docs/decisions/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md). Do not import mower E-STOP policy into the indoor test rig without the explicit product-profile decision, or export the test-rig relay implementation as mower safety architecture.
 
 ## 7. Open safety gates
 

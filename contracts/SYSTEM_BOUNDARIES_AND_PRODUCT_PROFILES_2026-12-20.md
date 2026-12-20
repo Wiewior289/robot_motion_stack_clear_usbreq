@@ -44,7 +44,7 @@ No current-trip threshold, debounce, retry count or protection time is defined b
 
 ## 5. Product-specific event policy
 
-The current owner decisions are recorded in [Product safety policy decisions](../docs/audit/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md). The following distinction is normative:
+The current owner decisions are recorded in [Product safety policy decisions](../docs/decisions/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md). The following distinction is normative:
 
 | Event | Vacuum/test platform | Mower |
 |---|---|---|

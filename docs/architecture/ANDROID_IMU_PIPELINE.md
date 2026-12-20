@@ -96,5 +96,5 @@ adb pull /sdcard/Android/data/io.github.wiewior289.robotmotion.motionprobe/files
   own the USB CDC control path. ROBOT MOTION payload V1 Java/C codecs and the separate
   ANDROID_USB_CDC_PROBE -> STM32 CZAR/IMU diagnostic integration are implemented.
 - This module deliberately has no CZAR or USB transport dependency; see
-  `docs/architecture/ROBOT_MOTION_DATA_PATH.md` for the integrated path.
+  `../../contracts/ANDROID_STM32_TRANSPORT_AND_SESSION_2026-12-20.md` for the integrated path.
 - JNI/NDK. Current acquisition and initial filtering are Java-only.

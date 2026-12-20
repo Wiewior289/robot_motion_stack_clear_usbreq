@@ -90,5 +90,5 @@ The adapter's stopped indication uses initial zero-output state and then encoder
 - [Vacuum test platform hardware](../contracts/VACUUM_TEST_PLATFORM_HARDWARE_2026-12-20.md)
 - [Test evidence](TEST_EVIDENCE.md)
 - [Repository audit](REPOSITORY_AUDIT_2026-12-20.md)
-- [Product safety decisions, owner-provided](audit/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md)
+- [Product safety decisions, owner-provided](decisions/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md)
 - [Protocol contract index](../protocol/README.md)

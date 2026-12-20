@@ -1,40 +1,37 @@
 # robot_motion_stack
 
-A modular Android + STM32 motion-control workspace. The repository keeps independently testable modules separate from hardware-specific applications and firmware integrations.
+Modular Android + STM32 motion-control workspace for an indoor vacuum test platform and a later mower product profile.
 
-## Current state
+## Start here
 
-Before continuing implementation, read [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md) and the [2026-12-17 repository audit](docs/REPOSITORY_AUDIT_2026-12-17.md). The handoff records implementation chronology; the audit digest is the current cross-layer status summary. Keep both synchronized with source, contracts, test results and hardware evidence.
+1. Read [Current repository state](docs/CURRENT_STATE_2026-12-20.md).
+2. Read the [canonical contract index](contracts/README.md).
+3. Read [test and measurement evidence](docs/TEST_EVIDENCE.md).
+4. Read the [repository audit](docs/REPOSITORY_AUDIT_2026-12-20.md).
+5. Check [cleanup plan](docs/CLEANUP_PLAN.md) and [work log](docs/WORK_LOG.md) before changing files.
 
-- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: Android USB Host / CZAR V1 diagnostic application with LINK and TESTS/LOCAL tabs, local and synthetic IMU profiles, automatic five-profile LOCAL/USB suites, bounded RAM/rotating CSV logging, and SERVICE TIMING V1 requests routed through its single TX owner. Traction DRY_RUN is not integrated. STM32 bench-scoped ARM/DISARM request routing and authoritative responses are implemented through the existing CZAR owner; the matching Java codec and manual console are integrated into the same bounded priority scheduler and sole TX owner. The console supports ARM/DISARM, independent P0 STOP, held direction controls with release-to-STOP, velocity/lease controls, heartbeat cadence and link/lease status readouts.
-- `integrations/STM32_firmware/STM32F405_USB_CDC`: STM32F405 USB CDC firmware and frozen CZAR V1 implementation.
-- `modules/android_imu_probe`: Android sensor acquisition, timestamp preservation, per-sensor ring buffers and rolling vector averages.
-- `modules/robot_motion_payload`: pure-Java application payload and control-link codecs; platform telemetry codecs are not implemented yet.
-- `integrations/ANDROID_MOTION_PROBE/app`: standalone Android APK for uncalibrated accelerometer/gyroscope + game-rotation-vector capture and CSV export.
-- `protocol/`: canonical protocol contracts and golden vectors.
-- `info/`: raw hardware observations and sensor logs. These files are retained as evidence, not treated as protocol specifications.
+The previous handoff, repository audits and superseded architecture descriptions are retained under Old/ after the documentation reconciliation. A backup branch preserves the pre-cleanup repository state.
 
-The existing USB and STM32 implementations are preserved as integrations. The IMU capture
-profile is limited to uncalibrated accelerometer/gyroscope channels and the game rotation
-vector. CZAR V1 remains the frozen transport envelope. ROBOT MOTION payload V1 defines the
-common application header and core IMU_BATCH/MOTION_RESULT messages; ROBOT CONTROL LINK V1
-defines control/peripheral messages; PLATFORM TELEMETRY V1 defines the polled traction
-telemetry extension. Core and control-link Java/C codecs are implemented; telemetry codecs
-are not implemented yet. The STM32F405 USB CDC + CZAR + IMU/MOTION_RESULT path has been built,
-flashed and verified on the physical board (2026-12-14); see
-`docs/STM32F405_FIRMWARE_BASELINE_AND_GPIO_MAP.md` for the firmware baseline, current CubeMX
-pin allocation and test-session measurements. ROBOT CONTROL LINK V1 dispatcher groundwork
-exists. The separate BENCH CONTROL V1 extension (0x19/0x1A) routes ARM/DISARM requests through a firmware-owned callback into the Motion Controller and reports its actual state, fault flags and ARM rejection reason; REARM is deliberately unsupported pending fault-clear semantics. A HAL-independent STM32 application-message router validates the common header and request direction before bench dispatch. The vacuum-platform adapter contains atomic encoder feedback projection, differential
-wheel targets, PI primitives, non-blocking L298N coast/quiet/deadtime sequencing and a
-fail-closed `RobotMotionPlatformOps` bridge. The accepted primary design is an adapter-owned
-per-wheel control-mode manager (INACTIVE / STARTUP / CLOSED_LOOP / FAULT) with a shared,
-bumpless startup-to-PI handoff and common post-handoff traction fault. The passive per-wheel
-startup-acquisition helper remains the qualification mechanism. The single-cycle traction service is implemented in
-`robot_stm32_vacuum_traction_service.c` and host-tested. A firmware-owned Motion Controller is bound to the adapter callbacks and stepped from `RobotFirmwareApp_Service()`. The HAL-independent fixed-phase `RobotControlScheduler` is integrated into that service path as a 1,000 µs motion tick with 250 µs maximum start lateness. It paces `RobotMotionController_Step()` and, only when the adapter is initialized and drive is started, the adapter traction cycle. It uses wrap-safe deadlines, execution-time measurement, no catch-up bursts and latched overrun reporting; an overrun causes a one-shot local DISARM/STOP path. These are provisional bench-profile values, not qualified under concurrent Android IMU/USB load. The adapter is now initialized from the live TIM5 capture owner with the measured 235 mm wheel-axis track, 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference. The L298N driver is attached to TIM1_CH1/TIM3_CH2 and both PWM channels are started at zero duty; the fixed-phase motion tick refreshes the atomic encoder snapshot and wheel-speed estimator in standby, then calls the adapter traction service when a valid target exists. Startup/PI/quiet/reversal values are carried from the existing host-test bench fixture as provisional bring-up values, not production-qualified motor constants. The supervised bench profile now supplies bounded controller limits and an explicit initial-ARM exception for the zero-output boot state, because a stationary single-channel encoder has no edge history from which to prove stopped. The adapter reports live capture-snapshot validity, initialized/started drive readiness, software fault/interlock status, and encoder-derived quiet after a wheel has actually been driven. Android ARM is accepted only after the STM32 controller checks the profile, heartbeat, adapter readiness and fault state; successful ARM then requests PC1 relay permit. PC1 is not contact feedback and the physical NC E-STOP remains independent. After motion, STOP completion requires encoder-derived quiet qualification; loss of that evidence times out to FAULT. This is a supervised bench bring-up profile, not a production safety qualification. P0 STOP is accepted independently of readiness and reaches the local controller stop path; with the adapter uninitialized this is a no-output software request, not physical stop evidence. A separate passive service timing probe measures cooperative service execution time and entry interval using TIM2. Its additive SERVICE_TIMING V1 readout (0x17/0x18) uses the existing CZAR response owner; C codec, literal vectors, bench routing and deferred reset are implemented and host-tested. A physical-board snapshot was captured on 2026-12-17: 712,558 completed samples, last/max service execution 79/121 µs, last/max entry interval 81/123 µs, invalid calls 0. The outer USB/IMU/LCD cooperative service continues between motion ticks. Local interlocks, physically qualified stopped-state feedback and hardware commissioning remain incomplete. The software motion path is integrated for supervised bench bring-up; this is not physical traction commissioning.
+## Repository boundaries
+
+- `modules/`: reusable Android IMU acquisition and platform-independent payload codecs.
+- `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe`: Android USB Host/CZAR diagnostic and bench operator application.
+- `integrations/STM32_firmware/STM32F405_USB_CDC`: STM32F405 firmware and target-specific adapters.
+- `protocol/`: canonical versioned wire contracts and literal golden vectors. These paths are stable and must not be changed casually.
+- `contracts/`: current system, control, transport and hardware requirements.
+- `docs/`: current repository state, audits, test evidence, decisions and work history.
+- `tests/`: test strategy and host-test procedures.
+- `Old/`: superseded documents preserved for history, not current runtime authority.
+
+## Current engineering boundary
+
+The current STM32 source has a fixed-phase motion scheduler, initialized vacuum-platform adapter, L298N driver and session-change stop integration. Android contains the USB transport-generation guard and a bench control UI that uses the single application TX owner.
+
+This is supervised software bring-up, not physical commissioning. Motor response, loaded scheduler timing, mechanical stop behavior, physical interlocks, E-STOP contact interruption and mower safety remain separate evidence gates. See the dated current-state and evidence documents rather than inferring readiness from a successful build or an enum.
 
 ## Android build
 
-Open the `android/` directory in Android Studio, or use a local Gradle 9.6.0 installation with JDK 17:
+Use JDK 17 and the Gradle wrapper/configuration under `android/`:
 
 ```sh
 gradle -p android projects
@@ -51,69 +48,21 @@ gradle -p android :motion_probe:assembleDebug
 gradle -p android :usb_probe:assembleDebug
 ```
 
-APK outputs:
-
-- Motion Probe: `integrations/ANDROID_MOTION_PROBE/app/build/outputs/apk/debug/app-debug.apk`
-- USB Probe: `integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/build/outputs/apk/debug/stm32_usb_probe-debug.apk`
-
-The Android build uses compile SDK 36, minimum SDK 24 and Java 11 source compatibility. The build tool itself runs on JDK 17. No NDK is configured yet because the current IMU acquisition/filter path is Java-only; add native code only when a measured requirement justifies JNI/C++.
-
-## STM32 service timing diagnostics
-
-The one-shot Linux client is `tools/robot_service_timing.py`. Install pyserial and run one
-snapshot after a measurement window:
-
-```sh
-python3 -m pip install pyserial
-python3 tools/robot_service_timing.py --port /dev/ttyACM0 --operation snapshot --csv timing.csv
-```
-
-Use `--operation reset` to capture the pre-reset counters, request a deferred reset, then
-verify the reset with one follow-up snapshot. The utility does not poll continuously. On the
-current WeAct STM32F4 CoreBoard V1.1, PA11/PA12 are connected to the USB-C D-/D+ path and CDC
-has been exercised with the Android host. SB3 is unpopulated; VCC is separated from USB-C
-VBUS and reverse-current protection is present. The board can use an external pack/regulator
-supply on VCC while USB CDC remains connected, without feeding the host VBUS. This is a
-board-specific observation, not a generic statement about other STM32 boards. It is also
-separate from the INA226 VBUS sense inputs, whose physical wiring remains unverified. Confirm
-the actual Linux CDC device name before running the utility. The full STM32 build must pass
-before flashing.
-
 ## STM32 build
 
-Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or the Eclipse project in STM32CubeIDE. Android Gradle and STM32CubeIDE are deliberately separate build systems.
+Open `integrations/STM32_firmware/STM32F405_USB_CDC/STM32F405_USB_CDC.ioc` or the Eclipse project in STM32CubeIDE. Android Gradle and STM32CubeIDE are separate build systems. The full STM32 build must pass before flashing.
 
-## Architecture rules
+## Change rules
 
-1. `modules/` contains reusable logic; `integrations/` contains applications and firmware assembled for a concrete target.
-2. Android and STM32 do not share a runtime or build system.
-3. `protocol/CZAR_V1.md` is the canonical CZAR V1 contract. Do not silently change its wire format.
-4. Raw sensor samples retain their Android event timestamp and are stored separately from filtered values.
-5. Requested sensor sampling periods are requests, not timing guarantees. Measure event timestamp deltas and callback latency.
-6. Treat protocol/CZAR_V1.md as the frozen transport contract. Treat protocol/ROBOT_MOTION_PAYLOAD_V1.md as the common header/core-message contract, protocol/ROBOT_CONTROL_LINK_V1.md as the control plane, and protocol/PLATFORM_TELEMETRY_V1.md as the polled telemetry extension. Keep sensor acquisition, application serialization and transport framing separate.
-7. Keep the Java and C codecs independent of USB/CZAR. Both must pass the same literal
-   payload-only golden vectors.
+- Do not change protocol bytes or reserved fields without a versioned contract update and independent literal vectors.
+- Keep Android and STM32 transport ownership separate from application codecs.
+- Keep STOP, DISARM and E-STOP semantically distinct.
+- Treat a single-channel encoder as pulse/period feedback with direction inferred from the applied H-bridge epoch, not quadrature direction sensing.
+- Keep the vacuum DC/L298N platform separate from the mower BLDC platform.
+- INA226 on the test platform is current observation, not the fast primary overcurrent protection path.
+- Separate source implementation, host tests, CI, on-target measurements and commissioning.
+- During documentation cleanup, do not modify executable firmware, Android source, protocol codecs or hardware configuration.
 
-See [Protocol contract index](protocol/README.md), [Project State and Handoff](docs/PROJECT_STATE_AND_HANDOFF.md), [Alpha Viam Rover traction audit](docs/ALPHA_VIAM_ROVER_AUDIT_AND_TRACTION_CONTROL_DESIGN.md), [STM32 control stack architecture and integration order](docs/architecture/STM32_CONTROL_STACK_ARCHITECTURE_AND_INTEGRATION_ORDER.md), [repository layout](docs/architecture/REPOSITORY_LAYOUT.md), [Android IMU pipeline](docs/architecture/ANDROID_IMU_PIPELINE.md), [robot control/link architecture](docs/architecture/ROBOT_CONTROL_LINK_AND_SAFETY.md), [Robot Motion data path](docs/architecture/ROBOT_MOTION_DATA_PATH.md), [application payload V1](protocol/ROBOT_MOTION_PAYLOAD_V1.md), [payload golden vectors](protocol/ROBOT_MOTION_PAYLOAD_V1_GOLDEN_VECTORS.md), [control link V1](protocol/ROBOT_CONTROL_LINK_V1.md), [bench control V1](protocol/BENCH_CONTROL_V1.md), [platform telemetry V1](protocol/PLATFORM_TELEMETRY_V1.md), [telemetry golden vectors](protocol/PLATFORM_TELEMETRY_V1_GOLDEN_VECTORS.md), [STM32 implementation handoff](docs/STM32_INTEGRATIONS/ROBOT_MOTION_PAYLOAD_V1_HANDOFF.md) and the [IMU module contract](modules/android_imu_probe/MODULE_CONTRACT.md).
+## Protocols
 
-
-## Hardware safety and local autonomy
-
-Read [STM32 local autonomy and E-STOP](docs/architecture/STM32_LOCAL_AUTONOMY_AND_ESTOP.md) before connecting actuator power or adding Android command handling. Android sends bounded requests and timestamped observations; STM32 owns command policy, leases, local state machines, motion execution and safe behavior after link loss. The E-STOP architecture uses a de-energize-to-isolate relay contact in the MAINBOARD battery feed. The relay module's coil-driver board receives its +5 V from the Android-host USB VBUS line through the physical NC E-STOP; this is separate from the STM32 board VCC supply and from the 4S1P-powered actuator MOSFET module. STM32 PC1 (3.3 V logic) connects directly to the relay module S input; the module already contains its own NPN low-side coil driver (Q1 marked J3Y), input LED and R1 marked 151 (150 ohm), plus flyback diode D1. Module + receives Android-host USB VBUS +5 V and module - connects to common logic GND. MOSFET-module CH4 is not used for E-STOP. The physical NC E-STOP contact interrupts the relay module's host-side +5 V feed independently of firmware, while STM32 board logic remains powered from its independent VCC supply. The exact board header order must follow the + / - / S markings, not connector orientation. INA226 `0x41` measures main-brush current and `0x44` vacuum current. Both INA226 VBUS inputs are intended to monitor the post-relay MAINBOARD bus. INA226 VCC/I2C remain on the always-on STM32 board VCC logic domain, which is independent of USB-C connector VBUS; the separate INA226 VBUS measurement wiring is not yet commissioned.
-### Latest hardware and perception decisions (2026-12-15)
-
-Both INA226 VBUS inputs are intended to monitor the common MAINBOARD rail downstream of the E-STOP relay contact. INA226 VCC and I2C logic remain powered from the always-on STM32 board VCC supply, independent of USB-C connector VBUS. This is post-relay bus-voltage feedback, not mechanical relay-contact feedback. The WeAct STM32F4 CoreBoard V1.1 USB-C power topology has since been physically clarified by the project owner: SB3 is not populated, board VCC and connector USB VBUS are separated, and the PCB includes reverse-current protection. The intended arrangement is external pack/regulator power on VCC while USB CDC remains connected to the Android host, without backfeed into host VBUS. This statement concerns the STM32 board connector power path only; it does not verify the separate INA226 VBUS sense wiring. Visual odometry is deferred until the Exynos 9810 PCB has its final mechanical mounting and camera angle; hardware/motion fundamentals come first. Vision-derived anomalies require temporal persistence and reference reacquisition/consistency after tracking loss; no frame count or numeric threshold is frozen yet.
-
-The STM32 firmware contains a HAL-independent, age-qualified wheel-speed estimator,
-atomic left/right TIM5 snapshot, per-wheel direction epochs, startup acquisition helper,
-non-blocking output sequencer and L298N driver. The adapter now has a source-level,
-single-cycle traction service with per-wheel modes, independent startup acquisition,
-active-wheel feedback gating, shared feed-forward + PI handoff and common post-handoff
-feedback fault. Host-test fixtures and CI steps have been added for the service and real
-L298N driver; check the current workflow result before assigning HOST_TESTED. The adapter callbacks are bound to a firmware-owned `RobotMotionController` through `RobotMotionPlatformOps`, and the controller is stepped by the fixed-phase `RobotControlScheduler` from `RobotFirmwareApp_Service()`. The current bench firmware initializes the adapter, attaches the L298N driver and starts PWM carriers at zero duty; the controller has a nonzero supervised bench configuration and the dispatcher/ARM path is integrated. These are software bring-up capabilities, not proof of physical motor operation or commissioned safety. Physical stop qualification, independent interlocks and hardware commissioning remain incomplete; missing encoder pulses are not proof of a physical stopped-state.
-
-
-
-### Historical wheel-control and P0 STOP notes (2026-12-15 to 2026-12-18)
-
-The following earlier handoff descriptions are retained as history, but their statements that the adapter is uninitialized, the L298N/PWM is unattached, or the controller is permanently fail-closed are superseded by the 2026-12-19 audit snapshot. Current source initializes the adapter, attaches the L298N driver, starts PWM carriers at zero duty, configures the bench Motion Controller and runs its fixed-phase scheduler. P0 STOP remains independent of dispatcher readiness and enters the local controller stop path. Physical stop qualification, independent interlocks, motor behavior and hardware commissioning remain unverified. See `docs/audit/AS_BUILT_CODE_AUDIT_2026-12-19.md` sections 33-34.
+Start with [Protocol contract index](protocol/README.md). CZAR V1 remains the frozen transport envelope; application message families and golden vectors are defined by their versioned files under `protocol/`.

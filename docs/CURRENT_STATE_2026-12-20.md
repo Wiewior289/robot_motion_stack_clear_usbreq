@@ -1,0 +1,94 @@
+# Current repository state — 2026-12-20
+
+**Repository:** Wiewior289/robot_motion_stack_clear_usbreq  
+**Working branch:** audit/traction-as-built-2026-12-19  
+**Source inspection baseline:** 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2  
+**Documentation staging commit:** dfe0fac4b0ee722a6b534ba7128f772bb711cfea  
+**Mode:** DOCUMENTATION-ONLY / NO IMPLEMENTATION
+
+This is the current state digest. It supersedes the older handoff and 2026-12-17 audit snapshots. It does not replace wire contracts, product-owner decisions or test fixtures.
+
+## Executive state
+
+The repository contains an integrated Android USB Host/CZAR diagnostic and bench-control application, plus STM32F405 firmware with an initialized vacuum-platform traction adapter, L298N output driver, fixed-phase scheduler and session-change stop handling.
+
+This is a supervised software bring-up profile, not a commissioned physical robot. No physical motion, loaded timing, mechanical stop, E-STOP contact, relay feedback or mower safety qualification is established by the source inspection.
+
+## Android
+
+**Implemented in inspected source:**
+- USB CDC transport is owned by ImuUsbService; the application uses one TX owner and a bounded priority scheduler.
+- Manual direction commands, bounded motion commands, P0 STOP, heartbeat and BENCH_CONTROL ARM/DISARM are routed through that TX owner.
+- BENCH_CONTROL response parsing correlates application message ID and request ID and displays the returned controller state/result.
+- Local and synthetic IMU capture, batching, CSV logging, response tracing and configuration transactions exist.
+- transportGeneration is independent of CZAR SESSION_ID; RX callbacks carry the generation, stale callbacks are rejected, and decoder/queues/producers/pending transactions are reset/aborted on transport state changes.
+
+**Evidence boundary:** Android CI passed on source-inspection commit 8b012205 (run 50621655507). A second Android check for that same commit was in progress when inspected (run 50624254373). These are compile/unit-test evidence, not physical USB reconnect evidence.
+
+## STM32F405
+
+**Implemented in inspected source:**
+- TIM5 wheel capture initialization.
+- Vacuum adapter initialization and L298N driver attachment.
+- L298N PWM carriers start at zero duty.
+- Motion Controller uses a nonzero supervised bench configuration.
+- Fixed-phase motion scheduler runs from RobotFirmwareApp_Service() with 1,000 µs period and 250 µs maximum start lateness.
+- On a due tick: encoder feedback is refreshed, pending session change is consumed, StopForSessionChange() is invoked, controller Step runs, then traction service runs when a target is valid.
+- P0 STOP is handled before normal readiness/feedback checks.
+- Controller/adapter stop is feedback-qualified in software; timeout or feedback failure can transition to FAULT.
+
+**Not proven by source or host tests:** actual motor movement/direction, loaded wheel response, real current behavior, physical zero speed, stopping distance/time, physical E-STOP interruption, relay contact position, independent interlock sensing or hardware fault reaction.
+
+## Bench values found in source
+
+The current firmware source contains the following initial bench profile, not production-qualified constants:
+
+| Parameter | Source value |
+|---|---:|
+| Wheel-axis track | 235 mm |
+| Selected encoder edges | 720 / revolution |
+| Nominal circumference | 191640 µm |
+| Maximum wheel speed | 500 mm/s |
+| Maximum PWM | 1000 permille |
+| Startup duty | 200 permille |
+| First-edge timeout | 50,000 µs |
+| Period timeout | 50,000 µs |
+| Reversal deadtime | 50,000 µs |
+| Control tick | 1,000 µs |
+| Maximum tick start lateness | 250 µs |
+| Controller watchdog | 1,500,000 µs |
+| Controller STOP timeout | 1,000,000 µs |
+| Command validity ceiling | 500 ms |
+| Initial zero-output ARM exception | enabled by explicit bench config |
+
+Do not reuse these as production mower values without measurement and review.
+
+## Safety boundary
+
+ARM is implemented as a bench request, and accepted ARM invokes the relay-permit policy. The production relay callback supplies constant true arguments to RobotEstopRelay_RequestPermit(1,1). Adapter interlocks_ok is software-derived from drive readiness and adapter/traction fault flags; it is not physical E-STOP/contact feedback. PC1 is a request output, not contact feedback.
+
+The adapter's stopped indication uses initial zero-output state and then encoder-derived quiet qualification. It is not redundant physical rotor sensing.
+
+## Current known gaps
+
+1. Physical USB detach/reconnect, stale callbacks and OUT-in-flight behavior on the target Android device.
+2. App-level session-rollover integration test through the full RobotFirmwareApp_Service() path; the existing host integration uses a fake platform.
+3. Physical motor direction, startup duty/current, encoder scale and loaded traction behavior.
+4. Scheduler/service timing under simultaneous USB CDC, IMU, heartbeat, operator and LCD traffic.
+5. Independent physical interlock inputs and their fail-state semantics.
+6. Physical NC E-STOP interruption, relay/contact feedback and post-relay bus-voltage behavior.
+7. Actual stop time/distance and encoder-quiet qualifier validation against independent measurement.
+8. Event Procedure Engine and production telemetry runtime remain separate future work; do not infer them from diagnostic/event observer code.
+
+## Canonical references
+
+- [Contract index](../contracts/README.md)
+- [System boundaries and product profiles](../contracts/SYSTEM_BOUNDARIES_AND_PRODUCT_PROFILES_2026-12-20.md)
+- [Motion control and traction](../contracts/MOTION_CONTROL_AND_TRACTION_2026-12-20.md)
+- [Control authority and safety](../contracts/CONTROL_AUTHORITY_AND_SAFETY_2026-12-20.md)
+- [Android–STM32 transport and session](../contracts/ANDROID_STM32_TRANSPORT_AND_SESSION_2026-12-20.md)
+- [Vacuum test platform hardware](../contracts/VACUUM_TEST_PLATFORM_HARDWARE_2026-12-20.md)
+- [Test evidence](TEST_EVIDENCE.md)
+- [Repository audit](REPOSITORY_AUDIT_2026-12-20.md)
+- [Product safety decisions, owner-provided](audit/PRODUCT_SAFETY_POLICY_DECISIONS_2026-12-19.md)
+- [Protocol contract index](../protocol/README.md)

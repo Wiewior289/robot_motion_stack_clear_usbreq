@@ -1,0 +1,47 @@
+# Test and measurement evidence register
+
+**Last reconciled:** 2026-12-20  
+**Rule:** evidence is scoped to an exact commit, test seam and hardware setup. A pass at one layer does not imply pass at another.
+
+## CI / host evidence
+
+| Evidence ID | Layer | Commit | Result | What it establishes | What it does not establish |
+|---|---|---|---|---|---|
+| CI-STM32-2026-12-19 | STM32 host tests + firmware build + static observer contract | df8c1462 (full SHA recorded in historical audit) | PASS, workflow run 50519384515 | Build/test success for the STM32 changes in that commit | Not a fresh build of the 2026-12-20 HEAD; no physical motor or safety verification |
+| CI-ANDROID-2026-12-19 | Android unit tests/build | 385277d77f1b46c30103e17826a823274206d075 | PASS, run 50519531050 | Android CI for that exact commit | Not physical detach/reconnect behavior |
+| CI-ANDROID-2026-12-20-A | Android unit tests/build | 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2 | PASS, run 50621655507 | Android CI for the source-inspection baseline | Not physical USB or actuator behavior |
+| CI-ANDROID-2026-12-20-B | Android | 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2 | IN PROGRESS at inspection, run 50624254373 | A second check was running | No conclusion until it completes |
+
+The current cleanup commits are documentation-only. They do not establish a new STM32 firmware build. Check the workflow status by exact HEAD before using CI as evidence.
+
+## Host-test coverage visible in repository
+
+The test inventory describes separate host tests for wheel-speed estimation, direction epochs, adapter service, reversal sequencing, stop qualification, startup acquisition, differential-drive PI, L298N driver behavior, relay-permit policy, controller/relay transitions, full CZAR-to-motion path and dispatcher session reset.
+
+The test source and workflow configuration must be inspected for the exact target commit before classifying a test as CI_CONFIRMED. Presence of a test source is not evidence that it passed.
+
+The Android UsbTransportGeneration test covers monotonic begin/invalidation and decoder reset across a generation boundary. It is not an Android UsbRequest hardware integration test.
+
+## Physical/on-target evidence
+
+| Evidence | Status | Boundary |
+|---|---|---|
+| STM32F405 firmware was previously built/flashed and the diagnostic path exercised on a physical board | HISTORICAL ON-TARGET evidence; exact scope is in archived hardware baseline | Does not prove current traction motion or E-STOP behavior |
+| TIM2 service timing snapshot on 2026-12-17: 712,558 samples; last/max execution 79/121 µs; last/max entry interval 81/123 µs; invalid calls 0 | ON-TARGET MEASURED for the earlier cooperative service baseline | Not measured under active Android IMU/USB saturation and not a qualification of the 1 ms motion tick |
+| Physical Android detach/reconnect on target phone | NOT RUN / UNVERIFIED | Includes callback generation behavior and UsbRequest OUT-in-flight edge |
+| Actual motor startup/direction/closed-loop operation on vacuum chassis | NOT RUN / UNVERIFIED in evidence inspected here | Requires controlled current-limited mechanical test |
+| Physical stop time/distance and encoder quiet cross-check | NOT RUN / UNVERIFIED | Must compare encoder-derived stop state with independent measurement |
+| NC E-STOP power interruption and relay contacts under actual load | NOT RUN / UNVERIFIED | Needs real wiring/contact/load validation |
+| Independent interlock input path and relay/contact feedback | NOT IMPLEMENTED or UNVERIFIED in inspected application path | Software flags/PC1 do not replace physical input evidence |
+| Current protection thresholds/response | NOT DEFINED for the current test platform | INA226 is observation, not fast primary protection |
+
+## Evidence status rules
+
+Use only:
+- PASS / FAIL for an executed test with a reproducible procedure;
+- NOT RUN where no execution evidence exists;
+- BLOCKED with the specific blocker;
+- UNVERIFIED where the code or hardware evidence is insufficient;
+- NOT APPLICABLE where the test does not apply to the selected profile.
+
+Never infer physical stop, relay position, contact interruption, current protection or motor movement from a source-code flag or host-test fake.

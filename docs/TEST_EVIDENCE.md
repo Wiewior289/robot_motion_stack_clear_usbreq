@@ -12,7 +12,10 @@
 | CI-ANDROID-2026-12-20-A | Android unit tests/build | 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2 | PASS, run 50621655507 | Android CI for the source-inspection baseline | Not physical USB or actuator behavior |
 | CI-ANDROID-2026-12-20-B | Android | 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2 | IN PROGRESS at inspection, run 50624254373 | A second check was running | No conclusion until it completes |
 
-The current cleanup commits are documentation-only. They do not establish a new STM32 firmware build. Check the workflow status by exact HEAD before using CI as evidence.
+| CI-STM32-SESSION-2026-12-20 | STM32 full host suite + firmware build + static observer contract | 6bfd3b907eec446e81a4b225e2a3618b846741d4 | PASS, run 50630268598 | Includes the new full RobotFirmwareApp_Service() session-rollover integration test and STM32F405 firmware compile/link | Fake platform only; does not prove physical USB detach, motor stop, E-STOP or loaded timing |
+| CI-ANDROID-SESSION-2026-12-20 | Android unit tests/build | 6bfd3b907eec446e81a4b225e2a3618b846741d4 | PASS, run 50630268677 | Android build and unit tests for the same repository commit | Not physical detach/reconnect behavior |
+
+The session-rollover commit above includes implementation changes. Later documentation-only commits do not change its source/test result; CI evidence remains attached to the exact source commit.
 
 ## Host-test coverage visible in repository
 
@@ -21,6 +24,8 @@ The test inventory describes separate host tests for wheel-speed estimation, dir
 The test source and workflow configuration must be inspected for the exact target commit before classifying a test as CI_CONFIRMED. Presence of a test source is not evidence that it passed.
 
 The Android UsbTransportGeneration test covers monotonic begin/invalidation and decoder reset across a generation boundary. It is not an Android UsbRequest hardware integration test.
+
+The STM32 session-rollover host test is `docs/STM32_INTEGRATIONS/test_robot_firmware_session_rollover.c`. It feeds framed CZAR bytes through the stubbed CDC_Read() interface; the real RobotFirmwareApp_Service(), parser, RobotMotionBench, dispatcher, 1 ms scheduler and Motion Controller execute. The fake platform controls stopped feedback. This is HOST_TESTED/CI_CONFIRMED software behavior, not ON_TARGET_MEASURED physical stop behavior.
 
 ## Documentation-cleanup CI evidence
 
@@ -34,6 +39,7 @@ The Android UsbTransportGeneration test covers monotonic begin/invalidation and 
 |---|---|---|
 | STM32F405 firmware was previously built/flashed and the diagnostic path exercised on a physical board | HISTORICAL ON-TARGET evidence; exact scope is in archived hardware baseline | Does not prove current traction motion or E-STOP behavior |
 | TIM2 service timing snapshot on 2026-12-17: 712,558 samples; last/max execution 79/121 µs; last/max entry interval 81/123 µs; invalid calls 0 | ON-TARGET MEASURED for the earlier cooperative service baseline | Not measured under active Android IMU/USB saturation and not a qualification of the 1 ms motion tick |
+| STM32 session rollover through RobotFirmwareApp_Service() using fake platform | HOST_TESTED / CI_CONFIRMED, run 50630268598 for commit 6bfd3b907eec446e81a4b225e2a3618b846741d4 | Confirms software state/stop sequencing and feedback gate; does not prove physical motion/stop |
 | Physical Android detach/reconnect on target phone | NOT RUN / UNVERIFIED | Includes callback generation behavior and UsbRequest OUT-in-flight edge |
 | Actual motor startup/direction/closed-loop operation on vacuum chassis | NOT RUN / UNVERIFIED in evidence inspected here | Requires controlled current-limited mechanical test |
 | Physical stop time/distance and encoder quiet cross-check | NOT RUN / UNVERIFIED | Must compare encoder-derived stop state with independent measurement |

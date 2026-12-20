@@ -246,7 +246,9 @@ static void LCD_PublishEvent(uint16_t event_type,
                              uint16_t source,
                              uint32_t argument0,
                              uint32_t argument1);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 static void LCD_ObserveSources(void);
+#endif
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 static void LCD_PublishEvent(uint16_t event_type, uint32_t event_id,
@@ -259,7 +261,6 @@ static void LCD_PublishEvent(uint16_t event_type, uint32_t event_id,
   (void)argument0;
   (void)argument1;
 }
-static void LCD_ObserveSources(void) { }
 #else
 static void LCD_PublishEvent(uint16_t event_type,
                              uint32_t event_id,
@@ -758,6 +759,7 @@ static void CZAR_TxPump(void)
      * A command event is published only from the dispatcher's decoded result.
      * Accepting a CZAR frame alone is not evidence that it carried a command.
      */
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     if ((motion_bench.control_dispatcher.last_command_valid != 0U) &&
         ((lcd_observed_command_valid == 0U) ||
          (lcd_observed_command_session !=
@@ -779,6 +781,7 @@ static void CZAR_TxPump(void)
           motion_bench.control_dispatcher.last_command_id;
       lcd_observed_command_valid = 1U;
     }
+#endif
   }
 
   if (CDC_TxReady() == 0U)
@@ -864,16 +867,15 @@ static uint8_t FirmwareBenchControl(
     RobotMotionController *controller = (RobotMotionController *)context;
     RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
     uint8_t accepted = 0U;
-    uint32_t request_id = 0U;
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+    uint32_t request_id = 0U;
     LcdDiagnosticEvent lcd_event;
-#endif
-
     if (motion_bench.request_payload_len >= 20U)
         request_id = (uint32_t)motion_bench.request_payload[12U] |
                      ((uint32_t)motion_bench.request_payload[13U] << 8) |
                      ((uint32_t)motion_bench.request_payload[14U] << 16) |
                      ((uint32_t)motion_bench.request_payload[15U] << 24);
+#endif
 
     if ((controller == NULL) || (controller->initialized == 0U))
     {

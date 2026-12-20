@@ -27,6 +27,11 @@ RobotMotionControllerState RobotFirmwareApp_HostTestGetMotionState(void);
 uint8_t RobotFirmwareApp_HostTestIsArmed(void);
 uint8_t RobotFirmwareApp_HostTestGetRelayPermit(void);
 uint8_t RobotFirmwareApp_HostTestGetStopActive(void);
+uint8_t RobotFirmwareApp_HostTestGetMotionControllerReady(void);
+uint8_t RobotFirmwareApp_HostTestGetStopSlotValid(void);
+uint8_t RobotFirmwareApp_HostTestGetSessionChangePending(void);
+uint8_t RobotFirmwareApp_HostTestFeedCzarBytes(const uint8_t *bytes,
+                                               uint16_t length);
 #endif
 
 #ifdef __cplusplus

@@ -64,7 +64,7 @@ The current firmware source contains the following initial bench profile, not pr
 | Controller watchdog | 1,500,000 µs |
 | Controller STOP timeout | 1,000,000 µs |
 | Command validity ceiling | 500 ms |
-| Initial zero-output ARM exception | enabled by explicit bench config |
+| Initial zero-output ARM exception | enabled by explicit bench config; one-shot, consumed by the first accepted ARM, STOP sequence, DISARM or session rollover |
 
 Do not reuse these as production mower values without measurement and review.
 
@@ -72,7 +72,7 @@ Do not reuse these as production mower values without measurement and review.
 
 ARM is implemented as a bench request, and accepted ARM invokes the relay-permit policy. The production relay callback supplies constant true arguments to RobotEstopRelay_RequestPermit(1,1). Adapter interlocks_ok is software-derived from drive readiness and adapter/traction fault flags; it is not physical E-STOP/contact feedback. PC1 is a request output, not contact feedback. The board map also assigns PC13 as LOCAL_ARM_BTN, active HIGH with pull-down; the inspected firmware runtime does not read or debounce PC13, so Android BENCH_CONTROL is the implemented bench ARM/DISARM path.
 
-The adapter's stopped indication uses initial zero-output state and then encoder-derived quiet qualification. It is not redundant physical rotor sensing.
+The adapter's stopped indication uses initial zero-output state and then encoder-derived quiet qualification. It is not redundant physical rotor sensing. The initial ARM no-stop-proof exception is one-shot and is not reusable after ARM, STOP, DISARM or session rollover.
 
 ## Current known gaps
 

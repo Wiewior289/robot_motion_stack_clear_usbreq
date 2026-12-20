@@ -4,7 +4,10 @@
 **Working branch:** audit/traction-as-built-2026-12-19  
 **Source inspection baseline:** 8b012205c1c51dac2d5b4b6b99ec1f1ec1e8d5b2  
 **Documentation staging commit:** dfe0fac4b0ee722a6b534ba7128f772bb711cfea  
-**Mode:** DOCUMENTATION-ONLY / NO IMPLEMENTATION
+**Mode:** IMPLEMENTATION / SESSION ROLLOVER HOST-TESTED
+**Latest validated source/test commit:** 6bfd3b907eec446e81a4b225e2a3618b846741d4
+**STM32 CI:** PASS, run 50630268598
+**Android CI:** PASS, run 50630268677
 
 This is the current state digest. It supersedes the older handoff and 2026-12-17 audit snapshots. It does not replace wire contracts, product-owner decisions or test fixtures.
 
@@ -36,6 +39,8 @@ This is a supervised software bring-up profile, not a commissioned physical robo
 - On a due tick: encoder feedback is refreshed, pending session change is consumed, StopForSessionChange() is invoked, controller Step runs, then traction service runs when a target is valid.
 - P0 STOP is handled before normal readiness/feedback checks.
 - Controller/adapter stop is feedback-qualified in software; timeout or feedback failure can transition to FAULT.
+- A host integration test drives complete CZAR frames through the production CDC receive/parser path and the actual RobotFirmwareApp_Service() scheduler/controller path. It checks session-change stop, P0 STOP preservation, stale-motion rejection and re-ARM gating. CI is PASS for the exact commit above.
+- The integration test uses a fake platform feedback implementation. It does not prove physical wheel stop or USB detach behavior.
 
 **Not proven by source or host tests:** actual motor movement/direction, loaded wheel response, real current behavior, physical zero speed, stopping distance/time, physical E-STOP interruption, relay contact position, independent interlock sensing or hardware fault reaction.
 
@@ -72,13 +77,12 @@ The adapter's stopped indication uses initial zero-output state and then encoder
 ## Current known gaps
 
 1. Physical USB detach/reconnect, stale callbacks and OUT-in-flight behavior on the target Android device.
-2. App-level session-rollover integration test through the full RobotFirmwareApp_Service() path; the existing host integration uses a fake platform.
-3. Physical motor direction, startup duty/current, encoder scale and loaded traction behavior.
+2. Physical motor direction, startup duty/current, encoder scale and loaded traction behavior.
+3. Physical stop time/distance and encoder-quiet qualifier validation against independent measurement, including after session rollover.
 4. Scheduler/service timing under simultaneous USB CDC, IMU, heartbeat, operator and LCD traffic.
 5. Independent physical interlock inputs and their fail-state semantics.
 6. Physical NC E-STOP interruption, relay/contact feedback and post-relay bus-voltage behavior.
-7. Actual stop time/distance and encoder-quiet qualifier validation against independent measurement.
-8. Event Procedure Engine and production telemetry runtime remain separate future work; do not infer them from diagnostic/event observer code.
+7. Event Procedure Engine and production telemetry runtime remain separate future work; do not infer them from diagnostic/event observer code.
 
 ## Canonical references
 

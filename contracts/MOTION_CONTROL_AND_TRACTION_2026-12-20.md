@@ -47,6 +47,8 @@ Encoder quiet is a software qualification based on the single-channel signal. It
 
 A STOP request cancels traction targets and initiates the locally owned output stop sequence. The controller remains STOPPING until the platform feedback reports stopped, or enters FAULT if feedback is lost or the configured stop timeout expires. A request accepted by dispatcher, transport ACK, controller STOPPING state, zero target or PWM=0 is not by itself physical stop completion.
 
+When STOP is requested while ARMED, it does not revoke ARM authority or dispatcher motion readiness. After feedback-qualified completion the controller enters STOPPED and may accept a fresh bounded SET_MOTION without another ARM request. STOP does not automatically resume movement: a new motion command is required. When STOP is received while already disarmed, SAFE_STANDBY remains the terminal state. DISARM and session rollover retain their separate authority-revocation behavior.
+
 STOP must remain processable as priority P0 even when normal motion readiness is false. It must not depend on Android, USB, IMU, YOLO or a new command lease to execute locally.
 
 ## 6. Fixed-phase control service

@@ -369,27 +369,36 @@ void RobotMotionController_Step(
             (queued_stop.command.command_code == ROBOT_CONTROL_COMMAND_STOP))
         {
             controller->active_command_id = queued_stop.command.command_id;
-            controller->armed = 0U;
-            RobotControlDispatcher_SetMotionControllerReady(
-                controller->dispatcher, 0U);
+            /*
+             * P0 STOP cancels motion, not ARM authority. Keep the current
+             * authorization so a fresh SET_MOTION can be accepted after
+             * feedback-qualified STOPPED. DISARM/session loss own revocation.
+             */
             (void)begin_stop(controller, now_us, ROBOT_MOTION_STOP_COMMAND,
-                             ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+                (controller->armed != 0U) ?
+                    ROBOT_MOTION_CONTROLLER_STOPPED :
+                    ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
         }
     }
 
     if (platform_read(controller) == 0U)
     {
-        if (controller->armed != 0U)
+        /*
+         * During STOPPING, feedback loss must not be reclassified as the
+         * ordinary armed-feedback fault. Give the local stop sequence its
+         * configured timeout, then latch the stop-feedback fault.
+         */
+        if ((controller->state == ROBOT_MOTION_CONTROLLER_STOPPING) &&
+            (controller->config.stop_timeout_us != 0U) &&
+            ((uint32_t)(now_us - controller->stop_started_us) >=
+             controller->config.stop_timeout_us))
+        {
+            enter_fault(controller, 0x08000000UL);
+        }
+        else if (controller->state != ROBOT_MOTION_CONTROLLER_STOPPING &&
+                 (controller->armed != 0U))
         {
             enter_fault(controller, 0x10000000UL);
-        }
-        else if ((controller->state == ROBOT_MOTION_CONTROLLER_STOPPING) &&
-                 (controller->config.stop_timeout_us != 0U) &&
-                 ((uint32_t)(now_us - controller->stop_started_us) >=
-                  controller->config.stop_timeout_us))
-        {
-            /* Missing stop feedback is not a physical STOP confirmation. */
-            enter_fault(controller, 0x08000000UL);
         }
         return;
     }

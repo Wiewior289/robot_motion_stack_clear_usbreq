@@ -43,6 +43,7 @@ static void clear_candidates(RobotMotionDetectorV2 *d)
         d->axis_trigger_count[i] = 0U;
         d->tilt_trigger_count[i] = 0U;
         d->tilt_axis_metric[i] = 0.0f;
+        d->gyro_tilt_axis_metric[i] = 0.0f;
     }
     d->impact_trigger_count = 0U;
     d->gyro_trigger_count = 0U;
@@ -292,23 +293,87 @@ static float quaternion_cos_threshold(float full_angle_deg)
     return 1.0f - (2.0f * sin_quarter * sin_quarter);
 }
 
-static void quaternion_delta_axis_metric(const float q[4],
-                                         const float reference[4],
-                                         float metric[3])
+static uint8_t normalize_vector3(float value[3])
 {
-    float qd[3];
+    float norm_squared = (value[0] * value[0]) +
+                         (value[1] * value[1]) +
+                         (value[2] * value[2]);
+    float inverse_norm;
 
-    /* q_delta = q_current * conjugate(q_reference), [x,y,z,w]. */
-    qd[0] = (-q[3] * reference[0]) + (q[0] * reference[3]) -
-            (q[1] * reference[2]) + (q[2] * reference[1]);
-    qd[1] = (-q[3] * reference[1]) + (q[0] * reference[2]) +
-            (q[1] * reference[3]) - (q[2] * reference[0]);
-    qd[2] = (-q[3] * reference[2]) - (q[0] * reference[1]) +
-            (q[1] * reference[0]) + (q[2] * reference[3]);
+    if (norm_squared < 1.0e-6f)
+        return 0U;
+    inverse_norm = 1.0f / sqrt_approx(norm_squared);
+    value[0] *= inverse_norm;
+    value[1] *= inverse_norm;
+    value[2] *= inverse_norm;
+    return 1U;
+}
 
-    metric[0] = abs_f(qd[0]);
-    metric[1] = abs_f(qd[1]);
-    metric[2] = abs_f(qd[2]);
+static float dot_vector3(const float a[3], const float b[3])
+{
+    return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
+}
+
+static void cross_vector3(const float a[3], const float b[3], float out[3])
+{
+    out[0] = (a[1] * b[2]) - (a[2] * b[1]);
+    out[1] = (a[2] * b[0]) - (a[0] * b[2]);
+    out[2] = (a[0] * b[1]) - (a[1] * b[0]);
+}
+
+/*
+ * Android rotation-vector quaternion [x,y,z,w] maps device coordinates to
+ * world coordinates. R(q)^T * world_up is gravity expressed in device axes.
+ * Yaw about world-up leaves this vector unchanged.
+ */
+static void quaternion_gravity_direction(const float q[4], float gravity[3])
+{
+    gravity[0] = 2.0f * ((q[0] * q[2]) - (q[3] * q[1]));
+    gravity[1] = 2.0f * ((q[1] * q[2]) + (q[3] * q[0]));
+    gravity[2] = 1.0f - (2.0f * ((q[0] * q[0]) + (q[1] * q[1])));
+    (void)normalize_vector3(gravity);
+}
+
+static void set_reference_gravity_direction(RobotMotionDetectorV2 *d,
+                                             const float candidate[3])
+{
+    uint8_t i;
+    if ((d == NULL) || (candidate == NULL) ||
+        (d->reference_gravity_direction_valid != 0U))
+        return;
+
+    for (i = 0U; i < 3U; i++)
+        d->reference_gravity_direction[i] = candidate[i];
+    if (normalize_vector3(d->reference_gravity_direction) == 0U)
+        return;
+
+    d->reference_gravity_direction_valid = 1U;
+    for (i = 0U; i < 3U; i++)
+        d->gyro_gravity_direction[i] = d->reference_gravity_direction[i];
+    d->gyro_gravity_direction_valid = 1U;
+    /* Do not integrate a gyro interval that predates this reference. */
+    d->gyro_previous_valid = 0U;
+}
+
+/* Return cos(tilt angle), not cos(half-angle) as for quaternion dot products. */
+static float gravity_cos_threshold(float full_angle_deg)
+{
+    float quaternion_dot = quaternion_cos_threshold(full_angle_deg);
+    return (2.0f * quaternion_dot * quaternion_dot) - 1.0f;
+}
+
+static float gravity_direction_metric(const float reference[3],
+                                      const float current[3],
+                                      float metric[3])
+{
+    float dot = dot_vector3(reference, current);
+    if (dot > 1.0f) dot = 1.0f;
+    if (dot < -1.0f) dot = -1.0f;
+    cross_vector3(reference, current, metric);
+    metric[0] = abs_f(metric[0]);
+    metric[1] = abs_f(metric[1]);
+    metric[2] = abs_f(metric[2]);
+    return dot;
 }
 
 static void process_rotation_vector(RobotMotionDetectorV2 *d,
@@ -316,7 +381,9 @@ static void process_rotation_vector(RobotMotionDetectorV2 *d,
                                     const RobotMotionImuRecord *r)
 {
     float q[4];
-    float dot;
+    float gravity[3];
+    float quaternion_dot;
+    float gravity_dot;
     float enter_dot;
     float clear_dot;
     uint8_t i;
@@ -333,11 +400,18 @@ static void process_rotation_vector(RobotMotionDetectorV2 *d,
     if (normalize_quaternion(q) == 0U)
         return;
 
+    quaternion_gravity_direction(q, gravity);
+
     if (d->reference_quaternion_valid == 0U)
     {
         for (i = 0U; i < 4U; i++)
             d->reference_quaternion[i] = q[i];
         d->reference_quaternion_valid = 1U;
+        set_reference_gravity_direction(d, gravity);
+        for (i = 0U; i < 3U; i++)
+            d->gyro_gravity_direction[i] = gravity[i];
+        d->gyro_gravity_direction_valid = 1U;
+        d->gyro_previous_valid = 0U;
         d->last_rotation_valid = 1U;
         d->diagnostic.tilt_reference_dot_abs = 1.0f;
         d->tilt_active = (d->gyro_tilt_active != 0U) ? 1U : 0U;
@@ -348,32 +422,50 @@ static void process_rotation_vector(RobotMotionDetectorV2 *d,
         return;
     }
 
-    dot = (q[0] * d->reference_quaternion[0]) +
-          (q[1] * d->reference_quaternion[1]) +
-          (q[2] * d->reference_quaternion[2]) +
-          (q[3] * d->reference_quaternion[3]);
-    dot = abs_f(dot);
-    if (dot > ROTATION_DOT_MAX) dot = ROTATION_DOT_MAX;
-    if (dot < ROTATION_DOT_MIN) dot = ROTATION_DOT_MIN;
+    quaternion_dot = (q[0] * d->reference_quaternion[0]) +
+                     (q[1] * d->reference_quaternion[1]) +
+                     (q[2] * d->reference_quaternion[2]) +
+                     (q[3] * d->reference_quaternion[3]);
+    quaternion_dot = abs_f(quaternion_dot);
+    if (quaternion_dot > ROTATION_DOT_MAX)
+        quaternion_dot = ROTATION_DOT_MAX;
+    if (quaternion_dot < ROTATION_DOT_MIN)
+        quaternion_dot = ROTATION_DOT_MIN;
 
     d->last_rotation_valid = 1U;
-    d->diagnostic.tilt_reference_dot_abs = dot;
-    quaternion_delta_axis_metric(q, d->reference_quaternion,
-                                 d->tilt_axis_metric);
+    /* This diagnostic remains the documented absolute quaternion dot. */
+    d->diagnostic.tilt_reference_dot_abs = quaternion_dot;
+
+    if (d->reference_gravity_direction_valid == 0U)
+        set_reference_gravity_direction(d, gravity);
+    if (d->reference_gravity_direction_valid == 0U)
+        return;
+
+    /*
+     * Rebase the gyro-propagated gravity estimate to each valid fused
+     * orientation sample. This limits gyro drift while retaining a
+     * high-rate tilt estimate between Rotation Vector updates.
+     */
+    for (i = 0U; i < 3U; i++)
+        d->gyro_gravity_direction[i] = gravity[i];
+    d->gyro_gravity_direction_valid = 1U;
+
+    gravity_dot = gravity_direction_metric(
+        d->reference_gravity_direction, gravity, d->tilt_axis_metric);
     if (d->tilt_axis_metric[1] > d->tilt_axis_metric[dominant])
         dominant = 1U;
     if (d->tilt_axis_metric[2] > d->tilt_axis_metric[dominant])
         dominant = 2U;
 
-    enter_dot = quaternion_cos_threshold(config->tilt_threshold_deg);
-    clear_dot = quaternion_cos_threshold(config->tilt_threshold_deg * 0.6f);
+    enter_dot = gravity_cos_threshold(config->tilt_threshold_deg);
+    clear_dot = gravity_cos_threshold(config->tilt_threshold_deg * 0.6f);
 
     if (d->rotation_tilt_active == 0U)
     {
-        if (dot <= enter_dot)
+        if (gravity_dot <= enter_dot)
             d->rotation_tilt_active = 1U;
     }
-    else if (dot > clear_dot)
+    else if (gravity_dot > clear_dot)
     {
         d->rotation_tilt_active = 0U;
     }
@@ -412,8 +504,11 @@ static void process_gyroscope(RobotMotionDetectorV2 *d,
                                const RobotMotionImuRecord *r)
 {
     float rate[3];
-    float angle_squared = 0.0f;
-    float threshold_rad = config->tilt_threshold_deg * DEG_TO_RAD_F;
+    float midpoint_rate[3];
+    float cross[3];
+    float gravity_dot;
+    float enter_dot;
+    float clear_dot;
     uint64_t dt_ns;
     uint8_t i;
 
@@ -429,6 +524,24 @@ static void process_gyroscope(RobotMotionDetectorV2 *d,
             rate[i] -= r->values[i + 3U];
     }
 
+    if (d->reference_gravity_direction_valid == 0U)
+    {
+        /* Wait for the startup gravity/orientation reference before integrating. */
+        for (i = 0U; i < 3U; i++)
+            d->gyro_previous_rate[i] = rate[i];
+        d->gyro_previous_timestamp_ns = r->event_timestamp_ns;
+        d->gyro_previous_valid = 1U;
+        return;
+    }
+
+    if (d->gyro_gravity_direction_valid == 0U)
+    {
+        for (i = 0U; i < 3U; i++)
+            d->gyro_gravity_direction[i] =
+                d->reference_gravity_direction[i];
+        d->gyro_gravity_direction_valid = 1U;
+    }
+
     if ((d->gyro_previous_valid != 0U) &&
         (r->event_timestamp_ns > d->gyro_previous_timestamp_ns))
     {
@@ -437,8 +550,23 @@ static void process_gyroscope(RobotMotionDetectorV2 *d,
         {
             float dt = (float)dt_ns * 1.0e-9f;
             for (i = 0U; i < 3U; i++)
-                d->gyro_angle_rad[i] +=
-                    0.5f * (d->gyro_previous_rate[i] + rate[i]) * dt;
+                midpoint_rate[i] =
+                    0.5f * (d->gyro_previous_rate[i] + rate[i]);
+
+            /*
+             * In the rotating device frame, gravity evolves as
+             * dg/dt = -omega x g. The component of omega parallel to
+             * gravity (yaw) therefore contributes exactly zero tilt rate.
+             */
+            cross_vector3(midpoint_rate, d->gyro_gravity_direction, cross);
+            for (i = 0U; i < 3U; i++)
+                d->gyro_gravity_direction[i] -= cross[i] * dt;
+            if (normalize_vector3(d->gyro_gravity_direction) == 0U)
+            {
+                d->gyro_gravity_direction_valid = 0U;
+                d->gyro_previous_valid = 0U;
+                return;
+            }
         }
         else
         {
@@ -451,30 +579,30 @@ static void process_gyroscope(RobotMotionDetectorV2 *d,
     }
 
     for (i = 0U; i < 3U; i++)
-    {
         d->gyro_previous_rate[i] = rate[i];
-        angle_squared += d->gyro_angle_rad[i] * d->gyro_angle_rad[i];
-    }
     d->gyro_previous_timestamp_ns = r->event_timestamp_ns;
     d->gyro_previous_valid = 1U;
 
-    if (angle_squared >= (threshold_rad * threshold_rad))
+    gravity_dot = gravity_direction_metric(
+        d->reference_gravity_direction,
+        d->gyro_gravity_direction,
+        d->gyro_tilt_axis_metric);
+    for (i = 0U; i < 3U; i++)
+        d->tilt_axis_metric[i] = d->gyro_tilt_axis_metric[i];
+
+    enter_dot = gravity_cos_threshold(config->tilt_threshold_deg);
+    clear_dot = gravity_cos_threshold(config->tilt_threshold_deg * 0.6f);
+
+    if (gravity_dot <= enter_dot)
     {
         d->gyro_tilt_active = 1U;
         if (d->gyro_trigger_count < 255U)
             d->gyro_trigger_count++;
     }
-    else if ((d->gyro_tilt_active != 0U) &&
-             (angle_squared <=
-              ((threshold_rad * 0.6f) * (threshold_rad * 0.6f))))
+    else if ((d->gyro_tilt_active != 0U) && (gravity_dot > clear_dot))
     {
-        /* Clear the integrated angle only after an asserted tilt returns
-         * inside the hysteresis band. Before first assertion, integration
-         * must accumulate continuously toward the entry threshold. */
         d->gyro_tilt_active = 0U;
         d->gyro_trigger_count = 0U;
-        for (i = 0U; i < 3U; i++)
-            d->gyro_angle_rad[i] = 0.0f;
     }
 
     d->tilt_active = ((d->rotation_tilt_active != 0U) ||
@@ -511,7 +639,19 @@ static void reset_after_rearm(RobotMotionDetectorV2 *d,
     d->gyro_tilt_active = 0U;
     d->rotation_tilt_active = 0U;
     d->tilt_active = 0U;
-    for (i = 0U; i < 3U; i++) d->gyro_angle_rad[i] = 0.0f;
+    if (d->reference_gravity_direction_valid != 0U)
+    {
+        for (i = 0U; i < 3U; i++)
+            d->gyro_gravity_direction[i] =
+                d->reference_gravity_direction[i];
+        d->gyro_gravity_direction_valid = 1U;
+    }
+    else
+    {
+        d->gyro_gravity_direction_valid = 0U;
+    }
+    for (i = 0U; i < 3U; i++)
+        d->gyro_tilt_axis_metric[i] = 0.0f;
     clear_candidates(d);
     clear_event_windows(d);
     push_history(d, sample, config->baseline_window_samples);
@@ -808,6 +948,7 @@ static void process_raw_accelerometer(RobotMotionDetectorV2 *d,
                     d->gravity_reference_sum[i] /
                     (float)d->gravity_reference_count;
             d->gravity_reference_valid = 1U;
+            set_reference_gravity_direction(d, d->gravity_reference);
         }
         return;
     }
@@ -872,18 +1013,21 @@ static void classify_pending_event(RobotMotionDetectorV2 *d,
     if ((d->pending_trigger_sensor_id == ROBOT_MOTION_SENSOR_GYROSCOPE_UNCALIBRATED) ||
         (d->pending_trigger_sensor_id == ROBOT_MOTION_SENSOR_GYROSCOPE))
     {
-        /* Do not mix quaternion components and radians in one energy sum. */
+        /* Gyro and quaternion paths classify the same gravity-direction change. */
         for (i = 0U; i < 3U; i++)
-            rotation_energy[i] = d->gyro_angle_rad[i] * d->gyro_angle_rad[i];
+            rotation_energy[i] =
+                d->gyro_tilt_axis_metric[i] * d->gyro_tilt_axis_metric[i];
     }
-    else
+    else if (d->reference_gravity_direction_valid != 0U)
     {
         for (i = 0U; i < d->rotation_window_count; i++)
         {
+            float gravity[3];
             float metric[3];
-            quaternion_delta_axis_metric(
-                d->rotation_window[i].quaternion,
-                d->reference_quaternion, metric);
+            quaternion_gravity_direction(
+                d->rotation_window[i].quaternion, gravity);
+            (void)gravity_direction_metric(
+                d->reference_gravity_direction, gravity, metric);
             for (j = 0U; j < 3U; j++)
                 rotation_energy[j] += metric[j] * metric[j];
         }

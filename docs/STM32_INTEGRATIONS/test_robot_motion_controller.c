@@ -200,6 +200,57 @@ static void test_stop_preempts_active_motion(void)
     assert(RobotMotionController_GetState(&controller) ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
     assert(dispatcher.set_motion_slot.valid == 0U);
+    assert(controller.armed == 1U);
+    assert(dispatcher.motion_controller_ready == 1U);
+}
+
+static void test_stop_preserves_arm_and_accepts_next_motion(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(fake.apply_count == 1U);
+    assert(controller.armed == 1U);
+
+    length = make_command(payload, 3U, 2U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x1234U, 2100U, payload, length);
+    RobotMotionController_Step(&controller, 2100U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(controller.armed == 1U);
+    assert(dispatcher.motion_controller_ready == 1U);
+
+    /* STOP completion is feedback-qualified and retains ARM authority. */
+    fake.feedback.stopped = 1U;
+    RobotMotionController_Step(&controller, 2200U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPED);
+    assert(controller.armed == 1U);
+    assert(dispatcher.motion_controller_ready == 1U);
+
+    /* A fresh command is accepted without another BENCH_CONTROL ARM. */
+    length = make_command(payload, 4U, 3U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          120, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2300U, payload, length);
+    assert(dispatcher.set_motion_slot.valid == 1U);
+    assert(dispatcher.set_motion_slot.command.command_id == 3U);
+    RobotMotionController_Step(&controller, 2300U);
+    assert(fake.apply_count == 2U);
+    assert(fake.applied_linear == 120);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_MOVING);
 }
 
 static void test_disarm_preserves_active_stop_sequence(void)
@@ -229,6 +280,8 @@ static void test_disarm_preserves_active_stop_sequence(void)
     RobotMotionController_Disarm(&controller, 2200U);
     assert(RobotMotionController_GetState(&controller) ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(controller.armed == 0U);
+    assert(dispatcher.motion_controller_ready == 0U);
 
     fake.feedback.stopped = 1U;
     RobotMotionController_Step(&controller, 2300U);
@@ -259,8 +312,11 @@ static void test_stop_feedback_loss_times_out_to_fault(void)
     RobotMotionController_Step(&controller, 2100U);
     assert(fake.stop_count == 1U);
 
-    /* A missing feedback snapshot cannot be treated as STOPPED. */
+    /* Feedback loss during STOPPING waits for the configured stop timeout. */
     fake.feedback.feedback_valid = 0U;
+    RobotMotionController_Step(&controller, 502099U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
     RobotMotionController_Step(&controller, 502100U);
     assert(RobotMotionController_GetState(&controller) ==
            ROBOT_MOTION_CONTROLLER_FAULT);
@@ -501,6 +557,7 @@ int main(void)
 {
     test_stop_is_processed_while_disarmed();
     test_stop_preempts_active_motion();
+    test_stop_preserves_arm_and_accepts_next_motion();
     test_disarm_preserves_active_stop_sequence();
     test_stop_feedback_loss_times_out_to_fault();
     test_set_motion_and_command_lease();

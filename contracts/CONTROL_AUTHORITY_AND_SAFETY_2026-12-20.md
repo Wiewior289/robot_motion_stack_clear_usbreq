@@ -13,6 +13,8 @@ A valid CZAR transport frame or ACK is not proof that an application command was
 
 - **STOP:** controlled stop request for the relevant motion or working actuator. STOP does not inherently mean DISARM or E-STOP.
 - **DISARM:** revoke motion authority and apply the product's power-permit policy. The local stop sequence remains responsible for controlled deceleration/coast and stop confirmation.
+
+A P0 STOP while ARMED preserves the existing ARM authority and dispatcher readiness. The controller enters STOPPING, then STOPPED only after feedback-qualified completion; a new bounded motion command is required to move again. STOP while disarmed ends in SAFE_STANDBY. DISARM, session rollover, watchdog expiry and FAULT revoke authority through their separate paths.
 - **E-STOP:** safety-triggered emergency isolation of the relevant power section with latched safety semantics. It is not an ordinary STOP command or a software alias for DISARM.
 
 These terms must remain distinct in firmware, protocol, UI, logs and tests.
@@ -23,7 +25,7 @@ These terms must remain distinct in firmware, protocol, UI, logs and tests.
 - HEARTBEAT refreshes link-watchdog freshness only. It does not extend the active motion-command lease.
 - Motion commands are bounded by command validity and configured velocity limits.
 - On link watchdog expiry or command-lease expiry, STM32 initiates the local stop sequence.
-- No automatic ARM or motion restoration follows USB reconnect, MCU reset, STOP, E-STOP, watchdog expiry or FAULT.
+- No automatic ARM or motion restoration follows USB reconnect, MCU reset, E-STOP, watchdog expiry or FAULT. STOP does not auto-resume motion; when it completes while still ARMED, only a new explicit motion command may start movement.
 
 ## 4. ARM and relay-permit boundary
 

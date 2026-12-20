@@ -217,6 +217,80 @@ static void test_tilt_uses_full_angle_and_collects_rotation_window(void)
     assert(detector.tilt_active == 0U);
 }
 
+static void test_quaternion_yaw_does_not_activate_tilt(void)
+{
+    RobotMotionDetectorV2 detector;
+    RobotMotionConfig config;
+    RobotMotionDetectorV2Result result;
+    RobotMotionImuRecord sample;
+    uint32_t i;
+    const float sin_45 = 0.70710678f;
+    const float cos_45 = 0.70710678f;
+
+    RobotMotionDetectorV2_Init(&detector);
+    RobotMotionConfig_Defaults(&config);
+    config.trigger_samples = 2U;
+    config.cooldown_ms = 0U;
+
+    for (i = 0U; i < 5U; i++)
+    {
+        make_rotation(&sample, i, 2500000000ULL + ((uint64_t)i * 20000000ULL),
+                      0.0f, 0.0f, 0.0f, 1.0f);
+        process_one(&detector, &config, &sample, &result);
+    }
+
+    /* A 90-degree rotation around world-up changes quaternion yaw only. */
+    for (i = 0U; i < 8U; i++)
+    {
+        make_rotation(&sample, 10U + i,
+                      2600000000ULL + ((uint64_t)i * 20000000ULL),
+                      0.0f, 0.0f, sin_45, cos_45);
+        process_one(&detector, &config, &sample, &result);
+        assert(result.event_type == ROBOT_MOTION_V2_EVENT_NONE);
+        assert(detector.rotation_tilt_active == 0U);
+        assert(detector.tilt_active == 0U);
+    }
+}
+
+static void test_quaternion_yaw_does_not_contaminate_tilt_axis(void)
+{
+    RobotMotionDetectorV2 detector;
+    RobotMotionConfig config;
+    RobotMotionDetectorV2Result result;
+    RobotMotionImuRecord sample;
+    uint32_t i;
+    /* q = q_yaw(90 deg) * q_roll_x(35 deg). */
+    const float qx = 0.21263111f;
+    const float qy = 0.21263111f;
+    const float qz = 0.67437972f;
+    const float qw = 0.67437972f;
+
+    RobotMotionDetectorV2_Init(&detector);
+    RobotMotionConfig_Defaults(&config);
+    config.trigger_samples = 2U;
+    config.cooldown_ms = 0U;
+
+    for (i = 0U; i < 5U; i++)
+    {
+        make_rotation(&sample, i, 2700000000ULL + ((uint64_t)i * 20000000ULL),
+                      0.0f, 0.0f, 0.0f, 1.0f);
+        process_one(&detector, &config, &sample, &result);
+    }
+
+    for (i = 0U; i < 5U; i++)
+    {
+        make_rotation(&sample, 10U + i,
+                      2800000000ULL + ((uint64_t)i * 20000000ULL),
+                      qx, qy, qz, qw);
+        process_one(&detector, &config, &sample, &result);
+    }
+
+    assert(result.event_type == ROBOT_MOTION_V2_EVENT_TILT);
+    /* Gravity changes only in the sensor Y direction, so the tilt axis is X. */
+    assert(result.axis_id == ROBOT_MOTION_V2_AXIS_X);
+    assert(detector.detector_latched == 1U);
+}
+
 static void test_multiaxis_window_selects_normalized_dominant_axis(void)
 {
     RobotMotionDetectorV2 detector;
@@ -656,7 +730,7 @@ static void test_direct_linear_acceleration_has_priority_over_raw_accel(void)
 }
 
 
-static void test_gyro_integrates_rate_and_triggers_tilt_without_quaternion(void)
+static void test_gyro_integrates_rate_and_triggers_tilt_with_gravity_reference(void)
 {
     RobotMotionDetectorV2 detector;
     RobotMotionConfig config;
@@ -669,6 +743,10 @@ static void test_gyro_integrates_rate_and_triggers_tilt_without_quaternion(void)
     config.trigger_samples = 2U;
     config.cooldown_ms = 0U;
 
+    make_rotation(&sample, 100U, 7900000000ULL,
+                  0.0f, 0.0f, 0.0f, 1.0f);
+    process_one(&detector, &config, &sample, &result);
+
     for (i = 0U; i < 80U; i++)
     {
         make_gyro(&sample, i, 8000000000ULL + ((uint64_t)i * 10000000ULL),
@@ -677,8 +755,7 @@ static void test_gyro_integrates_rate_and_triggers_tilt_without_quaternion(void)
         if (result.event_type != ROBOT_MOTION_V2_EVENT_NONE)
             break;
     }
-    assert(detector.gyro_angle_rad[0] >=
-           (config.tilt_threshold_deg * 0.01745329252f));
+    assert(detector.gyro_gravity_direction[1] > 0.25f);
     assert(detector.gyro_tilt_active == 1U);
     assert(result.event_type == ROBOT_MOTION_V2_EVENT_TILT);
     assert(result.axis_id == ROBOT_MOTION_V2_AXIS_X);
@@ -686,6 +763,57 @@ static void test_gyro_integrates_rate_and_triggers_tilt_without_quaternion(void)
     assert(detector.tilt_active == 1U);
 }
 
+
+static void test_gyro_tilt_uses_raw_accel_startup_gravity_reference(void)
+{
+    RobotMotionDetectorV2 detector;
+    RobotMotionConfig config;
+    RobotMotionDetectorV2Result result;
+    RobotMotionImuRecord sample;
+    uint32_t i;
+
+    RobotMotionDetectorV2_Init(&detector);
+    RobotMotionConfig_Defaults(&config);
+    config.baseline_window_samples = 5U;
+    config.trigger_samples = 2U;
+    config.cooldown_ms = 0U;
+
+    /* The selected raw accelerometer path captures the fixed startup gravity. */
+    for (i = 0U; i < 5U; i++)
+    {
+        make_accel(&sample, i,
+                   11500000000ULL + ((uint64_t)i * 10000000ULL),
+                   0.0f, 0.0f, 9.80665f);
+        process_one(&detector, &config, &sample, &result);
+    }
+    assert(detector.gravity_reference_valid == 1U);
+    assert(detector.reference_gravity_direction_valid == 1U);
+
+    /* Prime the existing raw residual baseline before the gyro event. */
+    for (i = 0U; i < 5U; i++)
+    {
+        make_accel(&sample, 10U + i,
+                   11600000000ULL + ((uint64_t)i * 10000000ULL),
+                   0.0f, 0.0f, 9.80665f);
+        process_one(&detector, &config, &sample, &result);
+    }
+
+    for (i = 0U; i < 80U; i++)
+    {
+        make_gyro(&sample, 20U + i,
+                  11700000000ULL + ((uint64_t)i * 10000000ULL),
+                  1.1f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f);
+        process_one(&detector, &config, &sample, &result);
+        if (result.event_type != ROBOT_MOTION_V2_EVENT_NONE)
+            break;
+    }
+
+    assert(detector.gyro_tilt_active == 1U);
+    assert(result.event_type == ROBOT_MOTION_V2_EVENT_TILT);
+    assert(result.axis_id == ROBOT_MOTION_V2_AXIS_X);
+    assert(result.trigger_sensor_id ==
+           ROBOT_MOTION_SENSOR_GYROSCOPE_UNCALIBRATED);
+}
 
 static void test_gyro_does_not_integrate_transport_gaps(void)
 {
@@ -696,16 +824,53 @@ static void test_gyro_does_not_integrate_transport_gaps(void)
 
     RobotMotionDetectorV2_Init(&detector);
     RobotMotionConfig_Defaults(&config);
+    make_rotation(&sample, 0U, 9900000000ULL,
+                  0.0f, 0.0f, 0.0f, 1.0f);
+    process_one(&detector, &config, &sample, &result);
     make_gyro(&sample, 1U, 10000000000ULL, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     process_one(&detector, &config, &sample, &result);
     make_gyro(&sample, 2U, 10100000000ULL, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     process_one(&detector, &config, &sample, &result);
-    assert(detector.gyro_angle_rad[0] == 0.0f);
+    assert(detector.gyro_gravity_direction[1] == 0.0f);
 
     make_gyro(&sample, 3U, 10110000000ULL, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     process_one(&detector, &config, &sample, &result);
-    assert(detector.gyro_angle_rad[0] > 0.009f);
-    assert(detector.gyro_angle_rad[0] < 0.011f);
+    assert(detector.gyro_gravity_direction[1] > 0.009f);
+    assert(detector.gyro_gravity_direction[1] < 0.011f);
+    assert(result.event_type == ROBOT_MOTION_V2_EVENT_NONE);
+}
+
+static void test_gyro_yaw_about_tilted_gravity_does_not_activate_tilt(void)
+{
+    RobotMotionDetectorV2 detector;
+    RobotMotionConfig config;
+    RobotMotionDetectorV2Result result;
+    RobotMotionImuRecord sample;
+    uint32_t i;
+    const float sin_15 = 0.25881905f;
+    const float cos_15 = 0.96592583f;
+
+    RobotMotionDetectorV2_Init(&detector);
+    RobotMotionConfig_Defaults(&config);
+    config.trigger_samples = 2U;
+    config.cooldown_ms = 0U;
+
+    /* Establish a 30-degree X tilt; gravity in sensor axes is (0,sin30,cos30). */
+    make_rotation(&sample, 1U, 12000000000ULL,
+                  sin_15, 0.0f, 0.0f, cos_15);
+    process_one(&detector, &config, &sample, &result);
+
+    /* Angular velocity parallel to gravity is yaw, not a change in tilt. */
+    for (i = 0U; i < 80U; i++)
+    {
+        make_gyro(&sample, 10U + i,
+                  12010000000ULL + ((uint64_t)i * 10000000ULL),
+                  0.0f, 0.55f, 0.95262794f, 0.0f, 0.0f, 0.0f);
+        process_one(&detector, &config, &sample, &result);
+    }
+
+    assert(detector.gyro_tilt_active == 0U);
+    assert(detector.tilt_active == 0U);
     assert(result.event_type == ROBOT_MOTION_V2_EVENT_NONE);
 }
 
@@ -772,14 +937,18 @@ int main(void)
 {
     test_axis_detection_and_rearm_on_linear_acceleration();
     test_tilt_uses_full_angle_and_collects_rotation_window();
+    test_quaternion_yaw_does_not_activate_tilt();
+    test_quaternion_yaw_does_not_contaminate_tilt_axis();
     test_multiaxis_window_selects_normalized_dominant_axis();
     test_dominant_axis_uses_normalized_xyz_energy();
     test_window_profile_preserves_sign_and_threshold_normalization();
     test_raw_signal_preprocessor_bias_and_gravity_age();
     test_negative_axis_direction_reaches_result();
     test_impact_reports_signed_dominant_axis();
-    test_gyro_integrates_rate_and_triggers_tilt_without_quaternion();
+    test_gyro_integrates_rate_and_triggers_tilt_with_gravity_reference();
+    test_gyro_tilt_uses_raw_accel_startup_gravity_reference();
     test_gyro_does_not_integrate_transport_gaps();
+    test_gyro_yaw_about_tilted_gravity_does_not_activate_tilt();
     test_raw_acceleration_uses_fixed_startup_gravity_reference();
     test_positive_z_latch_requires_negative_z_before_rearm();
     test_rearm_uses_compensated_signal_not_detection_baseline();

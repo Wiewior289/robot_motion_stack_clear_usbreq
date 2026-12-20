@@ -475,7 +475,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         localCaptureButton.setText("CAPTURE REAL IMU / LOCAL CSV");
         localCaptureButton.setOnClickListener(v -> startLocalPhysicalCapture());
         testPage.addView(localCaptureButton);
-        String[] profiles = {"STATIONARY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED"};
+        String[] profiles = {"STATIONARY", "YAW_ONLY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED"};
         for (String profile : profiles) {
             Button run = new Button(this);
             run.setText("RUN LOCAL SYNTHETIC: " + profile);
@@ -1231,43 +1231,128 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         syntheticGeneratorActive.set(true);
         syntheticExecutor.execute(() -> {
             final long startNs = SystemClock.elapsedRealtimeNanos();
+            final double gravity = 9.80665;
+            final double diagonal = Math.sqrt(0.5);
+            final float[] previousQuaternion = new float[4];
+            boolean previousRotationValid = false;
+            long previousRotationTimestampNs = 0L;
             long tick = 0L;
+
             while (captureRunning.get() && syntheticGeneratorRunning.get()) {
                 long now = SystemClock.elapsedRealtimeNanos();
                 double t = (now - startNs) / 1_000_000_000.0;
                 double phase = 2.0 * Math.PI * 0.7 * t;
-                float ax = 0f, ay = 0f, az = 9.80665f;
-                float gx = 0f, gy = 0f, gz = 0f;
-                if ("SMOOTH_TILT".equals(scenario)) {
-                    ax = (float) (4.0 * Math.sin(phase));
-                    az = (float) Math.sqrt(Math.max(0.0, 9.80665 * 9.80665 - ax * ax));
-                    gy = (float) (0.35 * Math.cos(phase));
+
+                /*
+                 * Each profile defines one device-to-world orientation. The
+                 * accelerometer is its gravity projection. Gyro is derived
+                 * from q(previous)^-1 * q(current), so it is expressed in
+                 * the phone/body frame and stays coherent for compound motion.
+                 */
+                double roll = 0.0;
+                double pitch = 0.0;
+                double yaw = 0.0;
+                boolean impulse = false;
+
+                if ("YAW_ONLY".equals(scenario)) {
+                    yaw = (Math.PI * 0.5) * Math.sin(phase);
+                } else if ("SMOOTH_TILT".equals(scenario)) {
+                    pitch = (30.0 * Math.PI / 180.0) * Math.sin(phase);
                 } else if ("DIRECTIONAL_SWEEP".equals(scenario)) {
-                    ax = (float) (3.0 * Math.sin(phase));
-                    ay = (float) (3.0 * Math.cos(phase));
-                    gx = (float) (0.25 * Math.sin(phase));
-                    gy = (float) (0.25 * Math.cos(phase));
+                    roll = (30.0 * Math.PI / 180.0) * Math.sin(phase);
+                    pitch = (30.0 * Math.PI / 180.0) * Math.cos(phase);
                 } else if ("IMPULSE".equals(scenario)) {
-                    boolean pulse = (tick % 200L) < 4L;
-                    ax = pulse ? 12f : 0f;
-                    ay = pulse ? -7f : 0f;
-                    gx = pulse ? 1.8f : 0f;
+                    impulse = (tick % 200L) < 4L;
                 } else if ("MIXED".equals(scenario)) {
-                    ax = (float) (2.0 * Math.sin(phase));
-                    ay = (float) (1.5 * Math.cos(phase * 0.6));
-                    boolean pulse = (tick % 250L) < 3L;
-                    if (pulse) { ax += 8f; az -= 3f; gz = 1.2f; }
-                    gy = (float) (0.15 * Math.sin(phase * 1.3));
+                    roll = (24.0 * Math.PI / 180.0) * Math.sin(phase);
+                    pitch = (18.0 * Math.PI / 180.0) * Math.cos(phase * 0.6);
+                    yaw = (12.0 * Math.PI / 180.0) * Math.sin(phase * 0.4);
+                    impulse = (tick % 250L) < 3L;
                 }
+
+                double sx = Math.sin(roll * 0.5);
+                double cx = Math.cos(roll * 0.5);
+                double sy = Math.sin(pitch * 0.5);
+                double cy = Math.cos(pitch * 0.5);
+                double sz = Math.sin(yaw * 0.5);
+                double cz = Math.cos(yaw * 0.5);
+
+                /* q = qZ * qY * qX, represented as Android [x,y,z,w]. */
+                double qyxX = cy * sx;
+                double qyxY = sy * cx;
+                double qyxZ = -sy * sx;
+                double qyxW = cy * cx;
+                float qx = (float) ((cz * qyxX) - (sz * qyxY));
+                float qy = (float) ((cz * qyxY) + (sz * qyxX));
+                float qz = (float) ((cz * qyxZ) + (sz * qyxW));
+                float qw = (float) ((cz * qyxW) - (sz * qyxZ));
+
+                float ax = (float) (2.0 * ((qx * qz) - (qw * qy)) * gravity);
+                float ay = (float) (2.0 * ((qy * qz) + (qw * qx)) * gravity);
+                float az = (float) ((1.0 - 2.0 * ((qx * qx) + (qy * qy))) * gravity);
+
+                float gx = 0.0f;
+                float gy = 0.0f;
+                float gz = 0.0f;
+                if (previousRotationValid) {
+                    /*
+                     * delta = conjugate(q_previous) * q_current. Its vector
+                     * part is the relative rotation in the previous body frame.
+                     */
+                    double dx = (previousQuaternion[3] * qx)
+                            - (previousQuaternion[0] * qw)
+                            - (previousQuaternion[1] * qz)
+                            + (previousQuaternion[2] * qy);
+                    double dy = (previousQuaternion[3] * qy)
+                            + (previousQuaternion[0] * qz)
+                            - (previousQuaternion[1] * qw)
+                            - (previousQuaternion[2] * qx);
+                    double dz = (previousQuaternion[3] * qz)
+                            - (previousQuaternion[0] * qy)
+                            + (previousQuaternion[1] * qx)
+                            - (previousQuaternion[2] * qw);
+                    double dw = (previousQuaternion[3] * qw)
+                            + (previousQuaternion[0] * qx)
+                            + (previousQuaternion[1] * qy)
+                            + (previousQuaternion[2] * qz);
+                    double vectorNorm = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
+                    double dt = (now - previousRotationTimestampNs) * 1.0e-9;
+                    if (dw < 0.0) {
+                        dx = -dx;
+                        dy = -dy;
+                        dz = -dz;
+                        dw = -dw;
+                        vectorNorm = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
+                    }
+                    if (dt > 0.0 && dt <= 0.05 && vectorNorm > 1.0e-9) {
+                        double deltaAngle = 2.0 * Math.atan2(vectorNorm, dw);
+                        double rateScale = deltaAngle / (vectorNorm * dt);
+                        gx = (float) (dx * rateScale);
+                        gy = (float) (dy * rateScale);
+                        gz = (float) (dz * rateScale);
+                    }
+                }
+
+                if (impulse) {
+                    ax += 12.0f;
+                    ay -= 7.0f;
+                }
+
                 enqueueSyntheticSample(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
                         new float[] {ax, ay, az, 0f, 0f, 0f}, now);
                 enqueueSyntheticSample(Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
                         new float[] {gx, gy, gz, 0f, 0f, 0f}, now);
                 if ((tick & 1L) == 0L) {
                     enqueueSyntheticSample(Sensor.TYPE_GAME_ROTATION_VECTOR,
-                            new float[] {0f, 0f, (float) Math.sin(phase / 2.0),
-                                    (float) Math.cos(phase / 2.0)}, now);
+                            new float[] {qx, qy, qz, qw}, now);
                 }
+
+                previousQuaternion[0] = qx;
+                previousQuaternion[1] = qy;
+                previousQuaternion[2] = qz;
+                previousQuaternion[3] = qw;
+                previousRotationTimestampNs = now;
+                previousRotationValid = true;
                 tick++;
                 try { Thread.sleep(10L); }
                 catch (InterruptedException interrupted) {
@@ -1281,7 +1366,6 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             syntheticGeneratorActive.set(false);
         });
     }
-
     private void enqueueSyntheticSample(int sensorType, float[] values, long timestampNs) {
         ImuSample sample = new ImuSample(sensorType, "synthetic", "bench-generator",
                 3, timestampNs, timestampNs, values);

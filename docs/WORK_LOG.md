@@ -87,3 +87,15 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - CI: STM32 PASS, run `50630268598`; Android PASS, run `50630268677`; both for the exact commit above. STM32 run includes full firmware compile/link and the new runtime session-rollover test.
 - Evidence boundary: the platform interface is faked. No physical USB detach, motor deceleration, encoder quiet, stop distance, relay contact or E-STOP test was performed.
 - Status: HOST_TESTED / CI_CONFIRMED; PHYSICAL STOP UNVERIFIED.
+
+## 2026-12-20 — STOP-IMU-001 — STOP authority lifecycle and yaw-excluding TILT
+
+- Working branch: `fix/stop-authority-imu-tilt-2026-12-20`; base: `350e6fafad24483447f361a461bc59a878db8cea`.
+- STOP correction: an armed P0 STOP retains ARM authority and dispatcher readiness, initiates the local output stop sequence, and terminates in feedback-qualified STOPPED. A fresh SET_MOTION is required to move again. STOP while disarmed still terminates in SAFE_STANDBY. DISARM, session rollover and watchdog expiry retain their authority-revocation paths.
+- Feedback-loss correction: while STOPPING, a missing platform snapshot is allowed only until the configured stop timeout, then latches the stop-feedback fault. It is not immediately reclassified as the generic armed-feedback fault.
+- Added controller and full RobotFirmwareApp_Service() regression cases for ARM → motion → STOP → STOPPED → fresh motion without re-ARM, plus DISARM during STOPPING (authority/readiness revoked, terminal SAFE_STANDBY), session-rollover preservation and feedback-timeout behavior.
+- TILT math candidate: quaternion path compares gravity direction in sensor coordinates rather than full orientation; gyro path propagates the same gravity direction using `dg/dt = -omega × g`. Rotation about gravity (yaw) is excluded from TILT activation. Existing accelerometer/gyro/game-rotation-vector input profile, detection baseline, rolling window, latch and rearm logic are retained.
+- Synthetic scenarios now derive raw acceleration, gyro and quaternion from one rigid-body rotation model; added YAW_ONLY.
+- Added detector regression cases for quaternion yaw-only, mixed yaw+tilt axis selection, gyro yaw about a tilted gravity vector and gyro timestamp gaps. Added a dedicated CI host-test step and branch/path filters.
+- Validation at entry time: source and tests staged as Git blobs only; no commit/CI run yet. No physical target test performed.
+- Status: IMPLEMENTATION CANDIDATE / CI PENDING / HARDWARE UNVERIFIED.

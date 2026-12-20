@@ -76,14 +76,20 @@ typedef struct
 
     float reference_quaternion[4];
     uint8_t reference_quaternion_valid;
-    uint8_t tilt_active; /* Combined quaternion and integrated-gyro tilt state. */
+    /* Gravity direction in sensor coordinates, independent of yaw. */
+    float reference_gravity_direction[3];
+    uint8_t reference_gravity_direction_valid;
+    /* Gyro-propagated gravity direction, periodically corrected by rotation vector. */
+    float gyro_gravity_direction[3];
+    uint8_t gyro_gravity_direction_valid;
+    uint8_t tilt_active; /* Combined gravity-direction quaternion and gyro state. */
     uint8_t rotation_tilt_active;
     uint8_t gyro_tilt_active;
     uint8_t gyro_trigger_count;
     uint8_t gyro_previous_valid;
     uint64_t gyro_previous_timestamp_ns;
     float gyro_previous_rate[3];
-    float gyro_angle_rad[3];
+    float gyro_tilt_axis_metric[3];
     float tilt_axis_metric[3];
 
     /* A threshold crossing starts classification; it does not latch the event. */

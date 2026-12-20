@@ -49,7 +49,9 @@ AXIS_ID:
 For IMPACT, AXIS_ID is the dominant signed sensor-frame axis when a valid XYZ
 window is available; 0 remains valid when no usable vector profile exists.
 AXIS_DEVIATION uses 1..6. TILT continues to use 1..3 because its axis is the
-quaternion-delta axis, not a signed acceleration direction.
+unsigned sensor-frame swing axis of the gravity-direction change, not a signed
+acceleration direction. Rotation about gravity (yaw) is excluded from the TILT
+activation metric.
 
 Signed AXIS_ID is expressed in the Android sensor coordinate frame. It is not
 yet a robot-frame direction: the phone-to-robot mounting transform must be
@@ -141,9 +143,11 @@ bit 1 Y, bit 2 Z, bit 3 IMPACT magnitude. HISTORY_COUNT is 0..64.
 
 `TILT_REFERENCE_DOT_ABS` is the absolute quaternion dot product against the
 reference quaternion captured by the current detector session. Android can
-convert it to an approximate angular separation using
-`angle = 2 * acos(clamp(dot, 0, 1))`. The reference-valid flag determines
-whether that value is meaningful.
+convert it to an approximate full-orientation separation using
+`angle = 2 * acos(clamp(dot, 0, 1))`. This diagnostic includes yaw and is not
+the TILT activation metric. TILT activation uses the angle between the current
+and reference gravity directions in the sensor frame. The reference-valid flag
+determines whether the quaternion diagnostic is meaningful.
 
 ### Adaptive event-window behavior
 
@@ -163,7 +167,7 @@ A triggered Z axis has priority over X/Y so that the robot-side Z STOP policy
 is not hidden by a larger lateral score. IMPACT retains priority over an axis
 event when the impact-magnitude trigger is present. If there is no linear
 acceleration candidate, a Rotation Vector candidate produces TILT, with its
-dominant quaternion-delta axis.
+dominant gravity-direction swing axis.
 
 The global latch is set only after classification. Rearm requires every
 linear-acceleration axis to return below its configured rearm threshold, the

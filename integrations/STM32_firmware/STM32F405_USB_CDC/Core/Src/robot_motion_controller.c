@@ -49,6 +49,9 @@ static uint8_t begin_stop(RobotMotionController *controller,
     if (controller->stop_request_active != 0U)
         return 1U;
 
+    /* The zero-output boot exception cannot be reused after a stop cycle. */
+    controller->initial_arm_exception_available = 0U;
+
     if (controller->platform->request_stop(controller->platform_context) !=
         ROBOT_MOTION_PLATFORM_OK)
     {
@@ -87,6 +90,8 @@ uint8_t RobotMotionController_Init(
     controller->platform = platform;
     controller->platform_context = platform_context;
     controller->config = *config;
+    controller->initial_arm_exception_available =
+        (config->bench_allow_initial_arm_without_stop_proof != 0U) ? 1U : 0U;
     controller->state = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
     controller->state_after_stop = ROBOT_MOTION_CONTROLLER_SAFE_STANDBY;
     controller->initialized = 1U;
@@ -134,7 +139,7 @@ uint8_t RobotMotionController_ArmWithReason(
     else if (controller->feedback.fault_flags != 0U)
         reason = ROBOT_MOTION_ARM_REASON_PLATFORM_FAULT;
     else if ((controller->feedback.stopped == 0U) &&
-             (controller->config.bench_allow_initial_arm_without_stop_proof == 0U))
+             (controller->initial_arm_exception_available == 0U))
         reason = ROBOT_MOTION_ARM_REASON_NOT_STOPPED;
     else if (RobotControlDispatcher_IsLinkWatchdogExpired(
                  controller->dispatcher, now_us,
@@ -146,6 +151,8 @@ uint8_t RobotMotionController_ArmWithReason(
     if (reason != ROBOT_MOTION_ARM_REASON_NONE)
         return 0U;
 
+    /* The boot-only exception is consumed by the first successful ARM. */
+    controller->initial_arm_exception_available = 0U;
     controller->fault_flags = 0U;
     controller->active_command_id = 0U;
     controller->armed = 1U;
@@ -172,6 +179,7 @@ void RobotMotionController_StopForSessionChange(
         return;
 
     controller->armed = 0U;
+    controller->initial_arm_exception_available = 0U;
     RobotControlDispatcher_SetMotionControllerReady(controller->dispatcher, 0U);
     if (controller->state == ROBOT_MOTION_CONTROLLER_FAULT)
         return;
@@ -205,6 +213,7 @@ void RobotMotionController_Disarm(
         return;
 
     controller->armed = 0U;
+    controller->initial_arm_exception_available = 0U;
     RobotControlDispatcher_SetMotionControllerReady(controller->dispatcher, 0U);
     if ((controller->state == ROBOT_MOTION_CONTROLLER_MOVING) ||
         (controller->state == ROBOT_MOTION_CONTROLLER_READY))

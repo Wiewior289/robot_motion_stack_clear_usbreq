@@ -149,6 +149,8 @@ static void queue_frame(uint32_t session_id, uint32_t sequence,
     g_tim2_instance.CNT = now_us;
 }
 
+static void service_at(uint32_t now_us);
+
 static void feed_ack(uint32_t session_id, uint32_t sequence, uint32_t now_us)
 {
     static const uint8_t ack_payload[4] = {0xFFU, 0x41U, 0x43U, 0x4BU};
@@ -236,7 +238,7 @@ static void test_firmware_service_session_rollover(void)
 
     /* The initial boot-only exception permits the first explicit ARM. */
     length = make_bench_arm(payload, 2U, 0xA001U);
-    feed_frame(SESSION_A, 2U, payload, length, 1900U);
+    queue_frame(SESSION_A, 2U, payload, length, 1900U);
     service_at(2000U);
     assert(RobotFirmwareApp_HostTestIsArmed() == 1U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
@@ -247,7 +249,7 @@ static void test_firmware_service_session_rollover(void)
     /* A bounded motion request is accepted, then applied on the next tick. */
     length = make_motion(payload, 3U, 0xA101U,
                          ROBOT_CONTROL_COMMAND_SET_MOTION);
-    feed_frame(SESSION_A, 3U, payload, length, 2900U);
+    queue_frame(SESSION_A, 3U, payload, length, 2900U);
     service_at(3000U);
     feed_ack(SESSION_A, 3U, 3050U);
     service_at(4000U);
@@ -258,28 +260,20 @@ static void test_firmware_service_session_rollover(void)
            ROBOT_MOTION_CONTROLLER_MOVING);
 
     /*
-     * P0 STOP is accepted into the dispatcher slot after this tick. Before
-     * the following tick can consume it, the new session arrives.
+     * The first packet in session B arrives while the controller is MOVING.
+     * RX is consumed after this call's scheduler tick, as in production.
+     * The session-change flag is therefore handled on the next 1 ms tick.
      */
-    length = make_motion(payload, 4U, 0xA102U,
-                         ROBOT_CONTROL_COMMAND_STOP);
-    feed_frame(SESSION_A, 4U, payload, length, 4900U);
+    length = make_heartbeat(payload, 4U, 1U);
+    queue_frame(SESSION_B, 1U, payload, length, 4900U);
     service_at(5000U);
-    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 1U);
-    feed_ack(SESSION_A, 4U, 5050U);
-
-    /*
-     * The first packet in session B is an ARM attempt. Accepting it changes
-     * the CZAR session and clears the old dispatcher slots. The 1 ms runtime
-     * must replace the cleared P0 slot with its local session-change stop.
-     */
-    length = make_bench_arm(payload, 5U, 0xB001U);
-    feed_frame(SESSION_B, 1U, payload, length, 5900U);
     assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 1U);
-    service_at(6000U);
+    assert(RobotFirmwareApp_HostTestGetMotionState() ==
+           ROBOT_MOTION_CONTROLLER_MOVING);
+    feed_ack(SESSION_B, 1U, 5050U);
 
+    service_at(6000U);
     assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 0U);
-    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 0U);
     assert(fake.stop_count == 1U);
     assert(RobotFirmwareApp_HostTestGetStopActive() == 1U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
@@ -289,11 +283,10 @@ static void test_firmware_service_session_rollover(void)
     assert(fake.apply_count == 1U);
     /* Session rollover does not itself revoke the bench relay permit. */
     assert(RobotFirmwareApp_HostTestGetRelayPermit() == 1U);
-    feed_ack(SESSION_B, 1U, 6050U);
 
-    /* A new-session heartbeat restores link liveness, not ARM/readiness. */
-    length = make_heartbeat(payload, 6U, 1U);
-    feed_frame(SESSION_B, 2U, payload, length, 6900U);
+    /* A new-session ARM request cannot restore authority during local STOP. */
+    length = make_bench_arm(payload, 5U, 0xB001U);
+    queue_frame(SESSION_B, 2U, payload, length, 6900U);
     service_at(7000U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
@@ -302,38 +295,54 @@ static void test_firmware_service_session_rollover(void)
     assert(fake.stop_count == 1U);
     feed_ack(SESSION_B, 2U, 7050U);
 
-    /* A second rollover during STOPPING must preserve, not restart, the stop. */
-    length = make_bench_arm(payload, 7U, 0xC001U);
-    feed_frame(SESSION_C, 1U, payload, length, 7900U);
-    assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 1U);
+    /*
+     * A priority STOP is queued while the session-change stop is active.
+     * The next service call consumes P0 before parsing a new CZAR session.
+     */
+    length = make_motion(payload, 6U, 0xB102U,
+                         ROBOT_CONTROL_COMMAND_STOP);
+    queue_frame(SESSION_B, 3U, payload, length, 7900U);
     service_at(8000U);
+    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 1U);
+    assert(RobotFirmwareApp_HostTestGetStopActive() == 1U);
+    assert(fake.stop_count == 1U);
+    feed_ack(SESSION_B, 3U, 8050U);
+
+    /*
+     * Session C changes while the P0 slot is being consumed. The existing
+     * stop sequence must remain active, not be replaced or restarted.
+     */
+    length = make_bench_arm(payload, 7U, 0xC001U);
+    queue_frame(SESSION_C, 1U, payload, length, 8900U);
+    service_at(9000U);
+    assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 1U);
+    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 0U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
     assert(RobotFirmwareApp_HostTestGetStopActive() == 1U);
     assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
     assert(fake.stop_count == 1U);
     assert(fake.apply_count == 1U);
-    feed_ack(SESSION_C, 1U, 8050U);
+    feed_ack(SESSION_C, 1U, 9050U);
 
     /* A delayed command from the retired B session is not motion authority. */
     length = make_motion(payload, 8U, 0xB201U,
                          ROBOT_CONTROL_COMMAND_SET_MOTION);
-    feed_frame(SESSION_B, 3U, payload, length, 8900U);
+    queue_frame(SESSION_B, 7U, payload, length, 12900U);
+    service_at(13000U);
     assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 1U);
-    service_at(9000U);
-    assert(RobotFirmwareApp_HostTestGetSessionChangePending() == 0U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
            ROBOT_MOTION_CONTROLLER_STOPPING);
     assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
     assert(RobotFirmwareApp_HostTestGetMotionControllerReady() == 0U);
     assert(fake.apply_count == 1U);
     assert(fake.stop_count == 1U);
-    feed_ack(SESSION_B, 3U, 9050U);
+    feed_ack(SESSION_B, 6U, 12050U);
 
     /* Only the fake hardware feedback may complete the local stop. */
     fake.stopped = 1U;
     length = make_heartbeat(payload, 9U, 2U);
-    feed_frame(SESSION_B, 4U, payload, length, 9900U);
+    queue_frame(SESSION_B, 4U, payload, length, 9900U);
     service_at(10000U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
            ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
@@ -348,7 +357,7 @@ static void test_firmware_service_session_rollover(void)
      */
     fake.stopped = 0U;
     length = make_bench_arm(payload, 10U, 0xB002U);
-    feed_frame(SESSION_B, 5U, payload, length, 10900U);
+    queue_frame(SESSION_B, 5U, payload, length, 10900U);
     service_at(11000U);
     assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==
@@ -359,7 +368,7 @@ static void test_firmware_service_session_rollover(void)
     /* A fresh explicit ARM is accepted only after stopped feedback is true. */
     fake.stopped = 1U;
     length = make_bench_arm(payload, 11U, 0xB003U);
-    feed_frame(SESSION_B, 6U, payload, length, 11900U);
+    queue_frame(SESSION_B, 6U, payload, length, 11900U);
     service_at(12000U);
     assert(RobotFirmwareApp_HostTestIsArmed() == 1U);
     assert(RobotFirmwareApp_HostTestGetMotionState() ==

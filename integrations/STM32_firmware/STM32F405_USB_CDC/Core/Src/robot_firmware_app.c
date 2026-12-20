@@ -1027,16 +1027,6 @@ uint8_t RobotFirmwareApp_HostTestGetSessionChangePending(void)
   return motion_bench.control_dispatcher.session_change_pending;
 }
 
-uint8_t RobotFirmwareApp_HostTestFeedCzarBytes(const uint8_t *bytes,
-                                               uint16_t length)
-{
-  uint32_t before;
-  if ((bytes == NULL) || (length == 0U))
-    return 0U;
-  before = czar_parser.dispatched_frame_count;
-  CzarParser_Feed(&czar_parser, bytes, length, CZAR_OnFrame, NULL);
-  return (czar_parser.dispatched_frame_count != before) ? 1U : 0U;
-}
 #endif
 
 void RobotFirmwareApp_PreInit(void)

@@ -29,6 +29,8 @@ These terms must remain distinct in firmware, protocol, UI, logs and tests.
 
 ARM is an explicit bench operator request. STM32 checks controller initialization/configuration, session-change state, feedback callback validity, software platform readiness, interlock predicate, fault flags, stopped feedback (except the explicitly configured initial zero-output bench exception) and link watchdog.
 
+The initial zero-output bench exception is one-shot, not a reusable stopped-feedback bypass. It is consumed by the first accepted ARM, a local STOP sequence, DISARM or any session rollover. It cannot be reused after a stop cycle or reconnect/session change.
+
 When ARM is accepted, the current firmware invokes the relay-permit policy, which requests PC1 through RobotEstopRelay_RequestPermit(). PC1 is a logic request, not relay-contact feedback. DISARM and FAULT use their defined relay policy paths.
 
 The current adapter's interlocks_ok is software-derived from drive attachment/start state and absence of adapter/traction output faults. The firmware relay-enable callback currently supplies constant true arguments to RobotEstopRelay_RequestPermit(1,1). The inspected code does not establish a physical E-STOP/contact feedback chain in this callback. Do not describe this software predicate as verified physical interlock status.

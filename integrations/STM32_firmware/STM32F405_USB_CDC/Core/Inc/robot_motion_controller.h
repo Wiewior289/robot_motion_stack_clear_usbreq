@@ -115,6 +115,7 @@ typedef struct
     uint8_t initialized;
     uint8_t armed;
     uint8_t stop_request_active;
+    uint8_t initial_arm_exception_available;
 } RobotMotionController;
 
 uint8_t RobotMotionController_Init(

@@ -72,7 +72,7 @@ The current bench configuration in robot_firmware_app.c is:
 - reversal deadtime 50,000 µs;
 - PI Kp 256 Q8, Ki 0, integral limit ±500 permille, maximum update interval 100,000 µs;
 - controller link watchdog 1,500,000 µs, stop timeout 1,000,000 µs, command validity ceiling 500 ms;
-- initial ARM without prior stop proof is allowed only by the explicit bench configuration flag.
+- initial ARM without prior stop proof is allowed only by the explicit bench configuration flag; the runtime treats this as a one-shot boot exception consumed by the first accepted ARM, STOP sequence, DISARM or session rollover.
 
 These are values found in source, not fully commissioned motor constants. They must not be copied as mower or production defaults.
 

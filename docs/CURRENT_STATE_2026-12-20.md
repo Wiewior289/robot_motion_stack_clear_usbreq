@@ -11,6 +11,15 @@
 
 This is the current state digest. It supersedes the older handoff and 2026-12-17 audit snapshots. It does not replace wire contracts, product-owner decisions or test fixtures.
 
+## Fix branch validation addendum — 2026-12-20
+
+The separate branch `fix/stop-authority-imu-tilt-2026-12-20` is at `0dcfbee7332a1a8e2c173da260692d569ac2b024`. Its STOP/ARM/DISARM and IMU TILT changes passed STM32 host tests, static observer checks, full STM32F405 compile/link and Android unit/build CI:
+- STM32: PASS, run `50662837317`.
+- Android: PASS, run `50662837331`.
+
+This is software/CI evidence only. It does not qualify the physical motor stop, wheel feedback, relay contact, E-STOP, USB detach/reconnect or mower safety. The audit branch and `main` were not changed by this fix branch.
+
+
 ## Executive state
 
 The repository contains an integrated Android USB Host/CZAR diagnostic and bench-control application, plus STM32F405 firmware with an initialized vacuum-platform traction adapter, L298N output driver, fixed-phase scheduler and session-change stop handling.
@@ -99,14 +108,14 @@ The adapter's stopped indication uses initial zero-output state and then encoder
 
 ## Confirmed IMU findings — 2026-12-20
 
-The following defects were confirmed by inspection of the current branch source and are open implementation work. They are not merely hypotheses or threshold-tuning suggestions.
+The following defects were confirmed on the audit base. The separate fix branch above corrects the software defects and has CI-confirmed host/build coverage; physical validation remains open.
 
-1. **Synthetic generator inconsistency on the audit base (CONFIRMED):** the base branch emitted a changing Z quaternion for every profile, including `STATIONARY`, while acceleration and gyro described a stationary device. The separate fix branch replaces this with physically coherent rigid-body profiles, including `YAW_ONLY`; it deliberately retains the selected raw three-channel profile and does not add `TYPE_LINEAR_ACCELERATION` or `TYPE_GRAVITY`. CI for that candidate is pending.
+1. **Synthetic generator inconsistency on the audit base (CONFIRMED):** the base branch emitted a changing Z quaternion for every profile, including `STATIONARY`, while acceleration and gyro described a stationary device. The separate fix branch replaces this with physically coherent rigid-body profiles, including `YAW_ONLY`; it deliberately retains the selected raw three-channel profile and does not add `TYPE_LINEAR_ACCELERATION` or `TYPE_GRAVITY`. Android compile/unit-test CI PASS on final fix-branch HEAD; no physical synthetic-profile run is claimed.
 
-2. **Quaternion TILT included yaw on the audit base (CONFIRMED):** `process_rotation_vector()` gated TILT using the full current/reference quaternion dot product. The separate fix branch changes activation and axis metrics to use gravity direction expressed in sensor coordinates, so rotation about gravity does not activate TILT. CI is pending.
+2. **Quaternion TILT included yaw on the audit base (CONFIRMED):** `process_rotation_vector()` gated TILT using the full current/reference quaternion dot product. The separate fix branch changes activation and axis metrics to use gravity direction expressed in sensor coordinates, so rotation about gravity does not activate TILT. STM32 host detector tests and full firmware CI PASS on final fix-branch HEAD; physical trace validation remains open.
 
 3. **Gyroscope TILT included yaw on the audit base (CONFIRMED):** `process_gyroscope()` integrated all three angular-rate axes into one angle magnitude. The separate fix branch propagates the gravity direction with `dg/dt = -omega × g`; the rate component parallel to gravity is therefore excluded from TILT. CI is pending.
 
 4. **Selected raw IMU profile (OWNER-CHOSEN, NOT A DEFECT):** the USB probe intentionally registers uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector only. The detector uses its raw-accelerometer compatibility path and the fixed startup gravity reference. The optional direct `TYPE_LINEAR_ACCELERATION` / `TYPE_GRAVITY` path is not part of this selected profile and is not to be added as part of the TILT correction.
 
-**Required correction and regression coverage:** preserve the selected raw accelerometer / uncalibrated gyro / game-rotation-vector input path; make synthetic samples physically coherent per profile; compute TILT from gravity-direction change, not full quaternion orientation; propagate gyro gravity direction so yaw about gravity does not assert TILT; test stationary, pure Z rotation, X/Y tilt, lift/tip and mixed rotations. Do not change thresholds to hide the defects. Do not treat TILT as a safety-qualified signal until physical trace validation is complete.
+**Implemented correction and host regression coverage:** the fix branch preserves the selected raw accelerometer / uncalibrated gyro / game-rotation-vector input path; synthetic samples are generated from a coherent rigid-body orientation; TILT uses gravity-direction change rather than full quaternion orientation; gyro gravity propagation excludes yaw about gravity. Host tests cover stationary reference, quaternion yaw-only, mixed yaw+tilt axis selection, gyro yaw about tilted gravity, raw-accelerometer startup gravity reference and timestamp gaps. No threshold tuning, input sensor additions, baseline/latch/rearm redesign or 8-sector XY change was included. TILT is not safety-qualified until physical trace validation is complete.

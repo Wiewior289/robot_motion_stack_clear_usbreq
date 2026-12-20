@@ -218,11 +218,27 @@ static void test_positive_czar_arm_motion_and_stop_path(void)
     RobotMotionBench_Complete(&bench);
     RobotMotionController_Step(&controller,1600U);
     assert(fake.stop_count==1U && controller.state==ROBOT_MOTION_CONTROLLER_STOPPING);
-    assert(controller.armed==0U);
+    assert(controller.armed==1U);
+    assert(bench.control_dispatcher.motion_controller_ready==1U);
+
+    /* STOP completion retains authority but does not restart motion by itself. */
     fake.stopped=1U;
     RobotMotionController_Step(&controller,1700U);
-    assert(controller.state==ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(controller.state==ROBOT_MOTION_CONTROLLER_STOPPED);
     assert(controller.stop_request_active==0U);
+    assert(controller.armed==1U);
+    assert(bench.control_dispatcher.motion_controller_ready==1U);
+    assert(fake.apply_count==1U);
+
+    /* Only a fresh bounded SET_MOTION may start the next movement. */
+    n=make_command_id(app,43U,ROBOT_CONTROL_COMMAND_SET_MOTION);
+    submit_and_process(&parser,&bench,&cb,app,n,1800U);
+    assert(bench.control_dispatcher.last_command_result==ROBOT_CONTROL_COMMAND_RESULT_ACCEPTED);
+    RobotMotionBench_Complete(&bench);
+    RobotMotionController_Step(&controller,1900U);
+    assert(fake.apply_count==2U);
+    assert(controller.state==ROBOT_MOTION_CONTROLLER_MOVING);
+    assert(controller.armed==1U);
 }
 
 static void test_bad_crc_is_returned_as_transport_error_without_application_dispatch(void)

@@ -15,6 +15,9 @@
 
 TIM_TypeDef g_tim2_instance;
 
+static uint8_t pending_rx_bytes[256];
+static uint16_t pending_rx_length;
+
 typedef struct
 {
     uint8_t stopped;
@@ -41,9 +44,14 @@ uint8_t CDC_TxReady(void)
 
 uint16_t CDC_Read(uint8_t *buffer, uint16_t capacity)
 {
-    (void)buffer;
-    (void)capacity;
-    return 0U;
+    uint16_t length = pending_rx_length;
+    if (length == 0U)
+        return 0U;
+    assert(buffer != NULL);
+    assert(length <= capacity);
+    (void)memcpy(buffer, pending_rx_bytes, length);
+    pending_rx_length = 0U;
+    return length;
 }
 
 uint8_t CDC_TakeRxOverflow(void)
@@ -127,27 +135,26 @@ static size_t make_czar_frame(
     return total;
 }
 
-static void feed_frame(uint32_t session_id, uint32_t sequence,
-                       const uint8_t *payload, size_t payload_length,
-                       uint32_t now_us)
+static void queue_frame(uint32_t session_id, uint32_t sequence,
+                        const uint8_t *payload, size_t payload_length,
+                        uint32_t now_us)
 {
-    uint8_t frame[CZAR_REQUEST_HEADER_SIZE +
-                  ROBOT_MOTION_MAX_MESSAGE_SIZE + CZAR_CRC_SIZE];
     size_t frame_length;
-
+    assert(pending_rx_length == 0U);
     assert(payload_length <= ROBOT_MOTION_MAX_MESSAGE_SIZE);
-    g_tim2_instance.CNT = now_us;
-    frame_length = make_czar_frame(frame, session_id, sequence,
+    frame_length = make_czar_frame(pending_rx_bytes, session_id, sequence,
                                    payload, (uint16_t)payload_length);
-    assert(RobotFirmwareApp_HostTestFeedCzarBytes(
-        frame, (uint16_t)frame_length) == 1U);
+    assert(frame_length <= sizeof(pending_rx_bytes));
+    pending_rx_length = (uint16_t)frame_length;
+    g_tim2_instance.CNT = now_us;
 }
 
 static void feed_ack(uint32_t session_id, uint32_t sequence, uint32_t now_us)
 {
     static const uint8_t ack_payload[4] = {0xFFU, 0x41U, 0x43U, 0x4BU};
-    feed_frame(session_id, sequence, ack_payload,
-               sizeof(ack_payload), now_us);
+    queue_frame(session_id, sequence, ack_payload,
+                sizeof(ack_payload), now_us);
+    service_at(now_us);
 }
 
 static void service_at(uint32_t now_us)
@@ -215,13 +222,14 @@ static void test_firmware_service_session_rollover(void)
     (void)memset(&fake, 0, sizeof(fake));
     fake.stopped = 0U; /* Exercise the boot-only supervised bench exception. */
     g_tim2_instance.CNT = 0U;
+    pending_rx_length = 0U;
     tx_count = 0U;
 
     assert(RobotFirmwareApp_HostTestInit(&fake_ops, &fake) == 1U);
 
     /* Initial session heartbeat establishes liveness but never arms. */
     length = make_heartbeat(payload, 1U, 1U);
-    feed_frame(SESSION_A, 1U, payload, length, 900U);
+    queue_frame(SESSION_A, 1U, payload, length, 900U);
     service_at(1000U);
     assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
     feed_ack(SESSION_A, 1U, 1050U);

@@ -9,6 +9,7 @@
 #include "robot_control_dispatcher.h"
 #include "robot_peripheral_controller.h"
 #include "robot_service_timing_probe.h"
+#include "robot_motion_diagnostic_v1.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,7 +48,8 @@ typedef struct
     uint16_t request_payload_len;
     uint32_t rx_timestamp_us;
 
-    uint8_t response_payload[ROBOT_MOTION_V2_DIAGNOSTIC_WIRE_SIZE];
+    uint8_t response_payload[CZAR_MAX_PAYLOAD_SIZE];
+    RobotMotionDiagnosticRing diagnostic_ring;
     RobotMotionConfig config;
     uint32_t config_session_id;
     uint8_t config_active;
@@ -82,6 +84,9 @@ typedef struct
 } RobotMotionBench;
 
 void RobotMotionBench_Init(RobotMotionBench *bench);
+uint8_t RobotMotionBench_DiagnosticPush(RobotMotionBench *bench,
+    uint32_t timestamp_us, uint16_t event_code, uint8_t source_id, uint8_t event_flags,
+    uint32_t command_id, int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3);
 void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
                                             RobotServiceTimingProbe *probe);
 void RobotMotionBench_SetControlHandler(RobotMotionBench *bench,

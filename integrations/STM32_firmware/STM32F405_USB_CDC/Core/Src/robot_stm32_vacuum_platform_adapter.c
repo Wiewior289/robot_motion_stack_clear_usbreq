@@ -6,6 +6,17 @@
 #include <stddef.h>
 #include <string.h>
 
+void RobotStm32VacuumPlatformAdapter_SetDiagnosticObserver(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    RobotMotionDiagnosticObserverFn observer,
+    void *context)
+{
+    if (adapter == NULL)
+        return;
+    adapter->diagnostic_observer = observer;
+    adapter->diagnostic_observer_context = context;
+}
+
 static int8_t sign_i32(int32_t value)
 {
     return (value > 0) ? 1 : ((value < 0) ? -1 : 0);

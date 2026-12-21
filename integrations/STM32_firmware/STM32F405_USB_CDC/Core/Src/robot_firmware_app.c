@@ -203,8 +203,8 @@ static uint8_t motion_diag_previous_wheel_mode[2] = {0xFFU, 0xFFU};
 static uint8_t motion_diag_previous_controller_state = 0xFFU;
 static uint8_t motion_diag_watchdog_logged;
 static uint8_t motion_diag_lease_logged;
-static int16_t motion_diag_previous_drive_command[2] = {32767, 32767};
-static int8_t motion_diag_previous_prepared_direction[2] = {2, 2};
+static int16_t motion_diag_previous_drive_command[2] = {0, 0};
+static int8_t motion_diag_previous_prepared_direction[2] = {0, 0};
 static uint8_t motion_diag_previous_output_fault = 0xFFU;
 static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
     .wheel = {

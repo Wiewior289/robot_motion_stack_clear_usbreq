@@ -7,6 +7,37 @@
 
 typedef struct
 {
+    uint16_t code[8];
+    uint32_t command_id[8];
+    int32_t arg0[8];
+    int32_t arg1[8];
+    uint32_t arg2[8];
+    uint32_t arg3[8];
+    uint8_t flags[8];
+    uint8_t count;
+} DiagnosticCapture;
+
+static void capture_diagnostic(
+    void *context, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    DiagnosticCapture *capture = (DiagnosticCapture *)context;
+    uint8_t i = capture->count;
+    (void)timestamp_us;
+    if (i >= 8U) return;
+    capture->code[i] = event_code;
+    capture->flags[i] = event_flags;
+    capture->command_id[i] = command_id;
+    capture->arg0[i] = arg0;
+    capture->arg1[i] = arg1;
+    capture->arg2[i] = arg2;
+    capture->arg3[i] = arg3;
+    capture->count++;
+}
+
+typedef struct
+{
     RobotMotionPlatformFeedback feedback;
     int32_t applied_linear;
     int32_t applied_angular;
@@ -553,6 +584,40 @@ static void test_platform_failure_latches_fault(void)
     assert(dispatcher.motion_controller_ready == 0U);
 }
 
+static void test_command_path_diagnostic_events(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    DiagnosticCapture capture = {0};
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+    RobotMotionController_SetDiagnosticObserver(
+        &controller, capture_diagnostic, &capture);
+    length = make_command(payload, 2U, 0xA5U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          125, -200, 400U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+
+    assert(capture.count == 2U);
+    assert(capture.code[0] == 0x0016U);
+    assert(capture.command_id[0] == 0xA5U);
+    assert(capture.arg0[0] == ROBOT_CONTROL_COMMAND_SET_MOTION);
+    assert(capture.arg1[0] == 400);
+    assert(capture.arg2[0] == 0x1234U);
+    assert(capture.arg3[0] == 2000U);
+    assert(capture.code[1] == 0x0017U);
+    assert(capture.command_id[1] == 0xA5U);
+    assert(capture.arg0[1] == 125);
+    assert(capture.arg1[1] == -200);
+    assert(capture.arg2[1] == ROBOT_MOTION_PLATFORM_OK);
+    assert(capture.flags[1] == 2U);
+    assert(fake.apply_count == 1U);
+}
+
 int main(void)
 {
     test_stop_is_processed_while_disarmed();
@@ -568,6 +633,7 @@ int main(void)
     test_bench_profile_allows_initial_arm_without_stop_proof();
     test_zeroed_profile_initializes_but_cannot_arm();
     test_platform_failure_latches_fault();
+    test_command_path_diagnostic_events();
     puts("ROBOT MOTION controller tests: PASS");
     return 0;
 }

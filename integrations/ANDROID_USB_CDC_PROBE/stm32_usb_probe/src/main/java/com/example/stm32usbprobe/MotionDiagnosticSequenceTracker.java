@@ -23,7 +23,7 @@ final class MotionDiagnosticSequenceTracker {
         long expected = (lastSequence + 1L) & MASK;
         if (expected == 0L) expected = 1L;
         long gap = (sequence - expected) & MASK;
-        if (gap > 0x7fffffffL) gap = 0L; // duplicate or stale/out-of-order record
+        if (gap > 0x7fffffffL) return 0L; // duplicate or stale/out-of-order record
         lastSequence = sequence;
         return gap;
     }

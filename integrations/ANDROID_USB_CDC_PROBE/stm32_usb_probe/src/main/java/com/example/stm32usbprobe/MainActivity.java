@@ -260,8 +260,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile MotionDiagnosticCsvWriter diagnosticCsvWriter;
     private final AtomicBoolean diagnosticRecorderActive = new AtomicBoolean(false);
     private final AtomicBoolean diagnosticPollPending = new AtomicBoolean(false);
-    private volatile long lastDiagnosticRecordSequence;
-    private volatile boolean diagnosticSequenceInitialized;
+    private final MotionDiagnosticSequenceTracker diagnosticSequenceTracker =
+            new MotionDiagnosticSequenceTracker();
     private volatile boolean lastAckValid;
     private volatile int lastAckSessionId;
     private volatile int lastAckSequence;
@@ -2361,8 +2361,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             File directory = new File(getFilesDir(), "motion_diagnostics");
             MotionDiagnosticCsvWriter writer = new MotionDiagnosticCsvWriter(directory);
             diagnosticCsvWriter = writer;
-            diagnosticSequenceInitialized = false;
-            lastDiagnosticRecordSequence = 0L;
+            diagnosticSequenceTracker.reset();
             diagnosticPollPending.set(false);
             diagnosticRecorderActive.set(true);
             writer.metadata("RECORDER_START", SystemClock.elapsedRealtimeNanos(),
@@ -2451,15 +2450,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             long elapsed = SystemClock.elapsedRealtimeNanos();
             long wall = System.currentTimeMillis();
             for (MotionDiagnosticEventV1.Record record : response.records) {
-                long gap = 0L;
-                if (diagnosticSequenceInitialized) {
-                    long expected = (lastDiagnosticRecordSequence + 1L) & 0xffffffffL;
-                    if (expected == 0L) expected = 1L;
-                    gap = (record.sequence - expected) & 0xffffffffL;
-                    if (gap > 0x7fffffffL) gap = 0L;
-                }
-                lastDiagnosticRecordSequence = record.sequence;
-                diagnosticSequenceInitialized = true;
+                long gap = diagnosticSequenceTracker.accept(record.sequence);
                 String detail = "source=" + diagnosticSourceName(record.sourceId)
                         + ";event=" + diagnosticEventName(record.eventCode);
                 writer.offer(MotionDiagnosticCsvWriter.row("EVENT",

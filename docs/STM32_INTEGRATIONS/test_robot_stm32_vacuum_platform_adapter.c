@@ -12,6 +12,21 @@ static uint8_t g_fail_start_zero = 0U;
 static uint8_t g_fail_coast = 0U;
 static uint8_t g_live_snapshot_clock = 0U;
 
+typedef struct { uint8_t count; uint16_t code[4]; int32_t wheel[4]; int32_t command[4]; } StartupDiagnosticCapture;
+static void capture_startup_diagnostic(void *context, uint32_t timestamp_us,
+    uint16_t event_code, uint8_t flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    StartupDiagnosticCapture *capture = (StartupDiagnosticCapture *)context;
+    uint8_t i = capture->count;
+    (void)timestamp_us; (void)flags; (void)command_id; (void)arg2; (void)arg3;
+    if (i >= 4U) return;
+    capture->code[i] = event_code;
+    capture->wheel[i] = arg0;
+    capture->command[i] = arg1;
+    capture->count++;
+}
+
 
 RobotL298nStatus RobotL298nDrive_StartZero(RobotL298nDrive *drive)
 {
@@ -417,6 +432,7 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     RobotL298nDrive drive;
     RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    StartupDiagnosticCapture startup_capture = {0};
 
     memset(&encoder, 0, sizeof(encoder));
     memset(&drive, 0, sizeof(drive));
@@ -879,6 +895,8 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(RobotStm32VacuumPlatformAdapter_AttachDrive(
         &adapter, &drive, 50000U) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_StartDrive(&adapter) == 1U);
+    RobotStm32VacuumPlatformAdapter_SetDiagnosticObserver(
+        &adapter, capture_startup_diagnostic, &startup_capture);
     assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
         &adapter, 100, 0) == 1U);
 
@@ -900,6 +918,13 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
     assert(drive.left_command_permille == 200);
     assert(drive.right_command_permille == 200);
+    assert(startup_capture.count == 2U);
+    assert(startup_capture.code[0] == 0x0018U);
+    assert(startup_capture.code[1] == 0x0018U);
+    assert(startup_capture.wheel[0] == ROBOT_WHEEL_ENCODER_LEFT);
+    assert(startup_capture.wheel[1] == ROBOT_WHEEL_ENCODER_RIGHT);
+    assert(startup_capture.command[0] == 200);
+    assert(startup_capture.command[1] == 200);
 
     /* Left becomes READY first. Right remains in startup; left duty is held. */
     g_snapshot.snapshot_timestamp_us = 3000U;

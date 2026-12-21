@@ -82,6 +82,7 @@ typedef struct
     int32_t managed_target_mm_s[2];
     uint32_t last_service_timestamp_us;
     uint8_t startup_baseline_pending[2];
+    uint8_t startup_output_logged[2];
     uint8_t service_clock_valid;
     uint8_t active_mask;
     uint8_t handoff_complete;

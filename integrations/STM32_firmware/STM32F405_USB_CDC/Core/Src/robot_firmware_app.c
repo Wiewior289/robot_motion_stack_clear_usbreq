@@ -134,6 +134,19 @@ static uint8_t motion_scheduler_fault_handled;
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 static uint8_t host_relay_permit;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+static void FirmwareDiagnostic_TraceRelayGpio(uint32_t now_us, uint32_t command_id)
+{
+  uint32_t odr = (GPIOC->ODR & GPIO_PIN_1) ? 1U : 0U;
+  uint32_t idr = (GPIOC->IDR & GPIO_PIN_1) ? 1U : 0U;
+  uint32_t mode = (GPIOC->MODER >> 2U) & 3U;
+  (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+      ROBOT_MOTION_DIAG_EVENT_GPIO_REGISTER_SNAPSHOT,
+      ROBOT_MOTION_DIAG_SOURCE_STM32_TIMER_GPIO, 1U, command_id,
+      0x0C01, (int32_t)odr, idr, mode);
+}
+#endif
+
 static uint8_t FirmwareRelayPermitEnable(void *context)
 {
   (void)context;
@@ -189,6 +202,7 @@ static RobotStm32VacuumPlatformAdapter motion_platform_adapter;
 static RobotL298nDrive traction_drive;
 static uint32_t motion_diag_last_traction_sample_us;
 static uint8_t motion_diag_previous_wheel_mode[2] = {0xFFU, 0xFFU};
+static uint8_t motion_diag_previous_controller_state = 0xFFU;
 static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
     .wheel = {
         [ROBOT_WHEEL_ENCODER_LEFT] = {720U, 191640U, 100000U},
@@ -377,6 +391,13 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
     }
     if (motion_platform_adapter.control.target_valid != 0U)
     {
+      (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+          ROBOT_MOTION_DIAG_EVENT_WHEEL_TARGET,
+          ROBOT_MOTION_DIAG_SOURCE_VACUUM_PLATFORM_ADAPTER, 0U,
+          motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+          motion_platform_adapter.control.target_wheel_speed_mm_s[wheel],
+          (uint32_t)(int32_t)motion_platform_adapter.control.wheel_duty_permille[wheel],
+          motion_platform_adapter.control.control_valid);
       (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
           ROBOT_MOTION_DIAG_EVENT_PI_OUTPUT, ROBOT_MOTION_DIAG_SOURCE_WHEEL_ESTIMATOR_PI,
           0U, motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
@@ -1006,6 +1027,9 @@ static uint8_t FirmwareBenchControl(
                     ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
                     ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
                     ROBOT_RELAY_POLICY_ARM_ACCEPTED, relay_result, 1U, 0U);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+                FirmwareDiagnostic_TraceRelayGpio(now_us, request_id);
+#endif
                 if (relay_result == 0U)
                 {
                     RobotMotionController_Disarm(controller, now_us);
@@ -1025,6 +1049,9 @@ static uint8_t FirmwareBenchControl(
                 ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
                 ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
                 ROBOT_RELAY_POLICY_DISARM, relay_result, 0U, 0U);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+            FirmwareDiagnostic_TraceRelayGpio(now_us, request_id);
+#endif
         }
         accepted = 1U;
     }
@@ -1272,6 +1299,21 @@ void RobotFirmwareApp_Service(void)
               &motion_controller, control_now_us);
         }
         RobotMotionController_Step(&motion_controller, control_now_us);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+        {
+          uint8_t state = (uint8_t)RobotMotionController_GetState(&motion_controller);
+          if (motion_diag_previous_controller_state != state)
+          {
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench, control_now_us,
+                ROBOT_MOTION_DIAG_EVENT_CONTROLLER_STATE,
+                ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U,
+                motion_bench.control_dispatcher.active_command_id,
+                motion_diag_previous_controller_state, state, 0U,
+                RobotMotionController_GetFaultFlags(&motion_controller));
+            motion_diag_previous_controller_state = state;
+          }
+        }
+#endif
 
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&

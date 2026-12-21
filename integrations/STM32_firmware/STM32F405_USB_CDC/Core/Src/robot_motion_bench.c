@@ -303,7 +303,6 @@ uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
         bench->config_updates = 0U;
         bench->config_rejections = 0U;
         bench->config_active = 0U;
-        bench->v2_batches_since_diagnostic = 0U;
         RobotMotionDetectorV2_Reset(&bench->adaptive_detector);
         bench->impact_latched = 0U;
         bench->lift_latched = 0U;
@@ -408,8 +407,7 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
                 if (command.config.config_id == 0U) command.config.config_id = 1U;
                 bench->config = command.config;
                 bench->config_active = 1U;
-                bench->v2_batches_since_diagnostic = 0U;
-                RobotMotionDetectorV2_Reset(&bench->adaptive_detector);
+                        RobotMotionDetectorV2_Reset(&bench->adaptive_detector);
                 bench->config_updates++;
             }
             else if (command.command != ROBOT_MOTION_CONFIG_CMD_GET)
@@ -705,7 +703,6 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         RobotMotionResultV2 motion_result_v2;
         RobotMotionDetectorV2Diagnostic diagnostic;
         uint8_t led_action;
-        uint8_t send_diagnostic;
 
         bench->last_detector_batch_message_id = bench->decoded_batch.message_id;
         bench->last_detector_trigger_sample_sequence = 0U;
@@ -761,12 +758,8 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         motion_result_v2.analysis_duration_us = detector_end - detector_start;
         response_message_id = bench->next_message_id++;
         if (bench->next_message_id == 0U) bench->next_message_id = 1U;
-        if (bench->v2_batches_since_diagnostic < 255U)
-            bench->v2_batches_since_diagnostic++;
-        send_diagnostic = (motion_result_v2.event_type != ROBOT_MOTION_V2_EVENT_NONE) ||
-                          (bench->v2_batches_since_diagnostic >=
-                           ROBOT_MOTION_BENCH_DIAGNOSTIC_INTERVAL_BATCHES);
-        if (send_diagnostic != 0U)
+        /* Larger V2 diagnostic snapshots are event-triggered only. */
+        if (motion_result_v2.event_type != ROBOT_MOTION_V2_EVENT_NONE)
         {
             RobotMotionDetectorV2_GetDiagnostic(&bench->adaptive_detector,
                                                 bench->decoded_batch.last_event_timestamp_ns,
@@ -776,12 +769,7 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
                                                       &diagnostic,
                                                       bench->response_payload,
                                                       sizeof(bench->response_payload),
-                                                      &encoded_length) == ROBOT_MOTION_STATUS_OK)
-                bench->v2_batches_since_diagnostic = 0U;
-            else if (RobotMotionV2_EncodeResult(response_message_id, &motion_result_v2,
-                                               bench->response_payload,
-                                               sizeof(bench->response_payload),
-                                               &encoded_length) != ROBOT_MOTION_STATUS_OK)
+                                                      &encoded_length) != ROBOT_MOTION_STATUS_OK)
                 encoded_length = 0U;
         }
         else if (RobotMotionV2_EncodeResult(response_message_id, &motion_result_v2,

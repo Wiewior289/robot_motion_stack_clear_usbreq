@@ -303,12 +303,14 @@ static void LCD_ObserveSources(void);
 static void MotionDiagnostic_TraceTraction(uint32_t now_us)
 {
   uint8_t wheel;
+  uint8_t log_wheel_feedback;
   if ((motion_platform_adapter.initialized == 0U) ||
       ((uint32_t)(now_us - motion_diag_last_traction_sample_us) < 100000UL))
     return;
   motion_diag_last_traction_sample_us = now_us;
+  log_wheel_feedback =
+      ((uint32_t)(now_us - motion_diag_last_wheel_feedback_us) >= 500000UL) ? 1U : 0U;
 
-  /* Slow health sample: state transitions below are captured immediately. */
   if ((uint32_t)(now_us - motion_diag_last_feedback_read_us) >= 500000UL)
   {
     (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
@@ -320,7 +322,6 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
         RobotMotionController_GetFaultFlags(&motion_controller));
     motion_diag_last_feedback_read_us = now_us;
   }
-
   if (motion_diag_previous_output_fault != motion_platform_adapter.output_fault)
   {
     (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
@@ -336,21 +337,12 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
     const RobotWheelSpeedEstimate *estimate = &motion_platform_adapter.feedback.wheel[wheel];
     WheelControlMode mode = motion_platform_adapter.wheel_mode[wheel];
     int16_t pi_duty = motion_platform_adapter.control.wheel_duty_permille[wheel];
-
-    /* Encoder feedback is a 500 ms health sample, not a 100 ms stream. */
-    if ((uint32_t)(now_us - motion_diag_last_feedback_read_us) < 100000UL &&
-        (motion_diag_previous_wheel_mode[wheel] == (uint8_t)mode))
-    {
-      /* No periodic duplicate feedback record. */
-    }
-    else if ((uint32_t)(now_us - motion_diag_last_feedback_read_us) >= 100000UL)
-    {
+    if (log_wheel_feedback != 0U)
       (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
           ROBOT_MOTION_DIAG_EVENT_WHEEL_FEEDBACK, ROBOT_MOTION_DIAG_SOURCE_WHEEL_ENCODER,
           (estimate->status == ROBOT_WHEEL_SPEED_VALID) ? 0U : 2U,
           motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
           estimate->signed_speed_mm_s, estimate->pulse_count, estimate->edge_age_us / 1000U);
-    }
 
     if (motion_diag_previous_wheel_mode[wheel] != (uint8_t)mode)
     {
@@ -378,8 +370,6 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
         motion_diag_previous_target[wheel] = target;
         motion_diag_previous_target_valid[wheel] = 1U;
       }
-
-      /* PI telemetry only when its output or measured speed changes. */
       if ((motion_diag_previous_pi_duty[wheel] != pi_duty) ||
           (motion_diag_previous_pi_speed[wheel] != estimate->signed_speed_mm_s))
       {
@@ -434,7 +424,6 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
               command, 0xFFFFFFFFUL, ccr);
           motion_diag_previous_drive_command[wheel] = command;
         }
-        /* Register snapshots are emitted on the first observation or change only. */
         if ((motion_diag_previous_pwm_ccr[wheel] != ccr) ||
             (motion_diag_previous_pwm_ccer[wheel] != ccer) ||
             (motion_diag_previous_pwm_bdtr[wheel] != bdtr))
@@ -452,6 +441,9 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       }
     }
   }
+  if (log_wheel_feedback != 0U)
+    motion_diag_last_wheel_feedback_us = now_us;
+}
 }
 #endif /* ROBOT_FIRMWARE_APP_HOST_TEST */
 

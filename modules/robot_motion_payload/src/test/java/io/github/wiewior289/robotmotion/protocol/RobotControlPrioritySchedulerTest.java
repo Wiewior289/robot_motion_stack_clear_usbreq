@@ -145,7 +145,7 @@ public class RobotControlPrioritySchedulerTest {
     }
 
     @Test
-    public void diagnosticIsCoalescedAndRunsAfterControlBeforeTelemetry() {
+    public void diagnosticIsCoalescedAndRunsAfterControlAndImuTelemetry() {
         RobotControlPriorityScheduler<String> scheduler =
                 new RobotControlPriorityScheduler<>(4, 2);
         scheduler.offerTelemetry(RobotControlPriorityScheduler.Kind.IMU_BATCH, "imu", 1L);
@@ -155,9 +155,11 @@ public class RobotControlPrioritySchedulerTest {
 
         assertEquals("hb", scheduler.pollNext().payload);
         RobotControlPriorityScheduler.Entry<String> diagnostic = scheduler.pollNext();
-        assertEquals(RobotControlPriorityScheduler.Kind.SERVICE_TIMING, diagnostic.kind);
-        assertEquals("snapshot-2", diagnostic.payload);
-        assertEquals("imu", scheduler.pollNext().payload);
+        assertEquals(RobotControlPriorityScheduler.Kind.IMU_BATCH, diagnostic.kind);
+        assertEquals("imu", diagnostic.payload);
+        RobotControlPriorityScheduler.Entry<String> diagnosticAfterImu = scheduler.pollNext();
+        assertEquals(RobotControlPriorityScheduler.Kind.MOTION_DIAGNOSTIC, diagnosticAfterImu.kind);
+        assertEquals("snapshot-2", diagnosticAfterImu.payload);
         assertTrue(scheduler.isEmpty());
     }
 }

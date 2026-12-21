@@ -1359,7 +1359,8 @@ void RobotFirmwareApp_Service(void)
           uint8_t expired = RobotControlDispatcher_IsLinkWatchdogExpired(
               &motion_bench.control_dispatcher, control_now_us,
               ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US);
-          if ((expired != 0U) && (motion_diag_watchdog_logged == 0U))
+          if ((expired != 0U) && (motion_controller.armed != 0U) &&
+              (motion_diag_watchdog_logged == 0U))
           {
             uint8_t unavailable = (motion_bench.control_dispatcher.heartbeat_seen == 0U);
             uint32_t age_us = unavailable ? 0xFFFFFFFFUL :
@@ -1372,7 +1373,8 @@ void RobotFirmwareApp_Service(void)
                 RobotMotionController_GetFaultFlags(&motion_controller));
             motion_diag_watchdog_logged = 1U;
           }
-          else if (expired == 0U) motion_diag_watchdog_logged = 0U;
+          else if ((expired == 0U) || (motion_controller.armed == 0U))
+            motion_diag_watchdog_logged = 0U;
 
           expired = RobotControlDispatcher_IsCommandLeaseExpired(
               &motion_bench.control_dispatcher, control_now_us);

@@ -699,7 +699,7 @@ static void test_motion_diagnostic_request_and_session_preservation(void)
     make_request(&request, payload, sizeof(payload));
     request.session_id = 0x33334444U; /* session change must not clear diagnostic history */
     assert(RobotMotionBench_Accept(&bench, &request, 2000U) == 1U);
-    assert(bench.diagnostic_ring.count == 1U);
+    assert(bench.diagnostic_ring.count == 2U);
     assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
     assert(RobotMotionBench_GetResponse(&bench, &response_request,
                                         &response, &response_len) == 1U);

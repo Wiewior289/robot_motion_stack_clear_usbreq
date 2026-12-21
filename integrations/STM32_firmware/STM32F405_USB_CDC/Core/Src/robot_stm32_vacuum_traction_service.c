@@ -388,6 +388,15 @@ static uint8_t apply_one_wheel(
 
         (void)memset(&adapter->stop_qualifier[wheel], 0,
                      sizeof(adapter->stop_qualifier[wheel]));
+        if ((adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP) &&
+            (command != 0) && (adapter->diagnostic_observer != NULL))
+        {
+            adapter->diagnostic_observer(
+                adapter->diagnostic_observer_context, now_us, 0x0018U,
+                0U, 0xFFFFFFFFUL, (int32_t)wheel, command,
+                (uint32_t)status,
+                (uint32_t)adapter->startup_acquisition[wheel].status);
+        }
         return 1U;
     }
 }

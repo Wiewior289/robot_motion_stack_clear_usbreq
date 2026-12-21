@@ -2444,6 +2444,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 long gap = 0L;
                 if (diagnosticSequenceInitialized) {
                     long expected = (lastDiagnosticRecordSequence + 1L) & 0xffffffffL;
+                    if (expected == 0L) expected = 1L;
                     gap = (record.sequence - expected) & 0xffffffffL;
                     if (gap > 0x7fffffffL) gap = 0L;
                 }

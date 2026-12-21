@@ -187,6 +187,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private Button startButton;
     private Button stopButton;
     private Button motionStopButton;
+    private Button diagnosticStartButton;
+    private Button diagnosticStopButton;
+    private TextView diagnosticStatusView;
     private Button applyConfigButton;
     private Button defaultsConfigButton;
     private TextView configStatusView;
@@ -244,6 +247,13 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private final AtomicLong stopResponsesValidated = new AtomicLong();
     private long lastLoggedRxQueueDequeueNs;
     private final ExecutorService logExecutor = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService diagnosticExecutor = Executors.newSingleThreadScheduledExecutor();
+    private volatile ScheduledFuture<?> diagnosticPollTask;
+    private volatile MotionDiagnosticCsvWriter diagnosticCsvWriter;
+    private final AtomicBoolean diagnosticRecorderActive = new AtomicBoolean(false);
+    private final AtomicBoolean diagnosticPollPending = new AtomicBoolean(false);
+    private volatile long lastDiagnosticRecordSequence;
+    private volatile boolean diagnosticSequenceInitialized;
     private volatile boolean lastAckValid;
     private volatile int lastAckSessionId;
     private volatile int lastAckSequence;
@@ -381,6 +391,25 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         statusView.setMaxLines(6);
         statusView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         screen.addView(statusView);
+
+        LinearLayout diagnosticButtons = new LinearLayout(this);
+        diagnosticButtons.setOrientation(LinearLayout.HORIZONTAL);
+        diagnosticStartButton = new Button(this);
+        diagnosticStartButton.setText("START DRIVE DIAGNOSTICS");
+        diagnosticStartButton.setOnClickListener(v -> startMotionDiagnosticRecording());
+        diagnosticButtons.addView(diagnosticStartButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        diagnosticStopButton = new Button(this);
+        diagnosticStopButton.setText("STOP & SAVE");
+        diagnosticStopButton.setEnabled(false);
+        diagnosticStopButton.setOnClickListener(v -> stopMotionDiagnosticRecording());
+        diagnosticButtons.addView(diagnosticStopButton, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        screen.addView(diagnosticButtons);
+        diagnosticStatusView = new TextView(this);
+        diagnosticStatusView.setText("Drive diagnostics: OFF");
+        diagnosticStatusView.setTextSize(11);
+        screen.addView(diagnosticStatusView);
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -1537,7 +1566,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         }
         long now = SystemClock.elapsedRealtimeNanos();
         RobotControlPriorityScheduler.Entry<ScheduledTxMessage> replaced =
-                txScheduler.offerDiagnostic(ScheduledTxMessage.forServiceTiming(operation), now);
+                txScheduler.offerServiceTiming(ScheduledTxMessage.forServiceTiming(operation), now);
         SessionLogger current = logger;
         if (current != null) current.logText("SERVICE_TIMING_QUEUED;operation="
                 + operation + ";enqueued_ns=" + now + ";replaced_pending="
@@ -1926,6 +1955,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         && entry.payload.serviceTimingOperation != 0) {
                     sendServiceTiming(entry.payload.serviceTimingOperation,
                             entry.enqueuedAtNs, dequeuedAtNs);
+                } else if (entry.kind == RobotControlPriorityScheduler.Kind.MOTION_DIAGNOSTIC
+                        && entry.payload.diagnosticMaxRecords != 0) {
+                    sendMotionDiagnostic(entry.payload.diagnosticMaxRecords,
+                            entry.payload.diagnosticTransportGeneration,
+                            entry.enqueuedAtNs, dequeuedAtNs);
                 } else {
                     trace("TX_SCHEDULER_UNHANDLED_KIND", "kind=" + entry.kind);
                     lastError = "TX scheduler kind not wired to runtime: " + entry.kind;
@@ -2306,6 +2340,163 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             appendLog(lastError);
         }
         refreshStatus();
+    }
+
+    private void startMotionDiagnosticRecording() {
+        if (!isUsbConnected()) {
+            lastError = "Drive diagnostics require an active USB connection";
+            refreshStatus();
+            return;
+        }
+        if (diagnosticRecorderActive.get()) return;
+        try {
+            File directory = new File(getFilesDir(), "motion_diagnostics");
+            MotionDiagnosticCsvWriter writer = new MotionDiagnosticCsvWriter(directory);
+            diagnosticCsvWriter = writer;
+            diagnosticSequenceInitialized = false;
+            lastDiagnosticRecordSequence = 0L;
+            diagnosticPollPending.set(false);
+            diagnosticRecorderActive.set(true);
+            writer.metadata("RECORDER_START", SystemClock.elapsedRealtimeNanos(),
+                    activeTransportGeneration, Integer.toUnsignedLong(sessionId));
+            diagnosticPollTask = diagnosticExecutor.scheduleAtFixedRate(
+                    this::queueMotionDiagnosticPoll, 0L, 100L, TimeUnit.MILLISECONDS);
+            diagnosticStartButton.setEnabled(false);
+            diagnosticStopButton.setEnabled(true);
+            diagnosticStatusView.setText("Drive diagnostics: RECORDING / " + writer.getFile().getName());
+            refreshStatus();
+        } catch (Exception error) {
+            lastError = "Cannot start drive diagnostics: " + error;
+            refreshStatus();
+        }
+    }
+
+    private void stopMotionDiagnosticRecording() {
+        if (!diagnosticRecorderActive.getAndSet(false)) return;
+        ScheduledFuture<?> task = diagnosticPollTask;
+        if (task != null) task.cancel(false);
+        diagnosticPollTask = null;
+        diagnosticPollPending.set(false);
+        MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+        diagnosticCsvWriter = null;
+        if (writer != null) {
+            writer.metadata("RECORDER_STOP", SystemClock.elapsedRealtimeNanos(),
+                    activeTransportGeneration, Integer.toUnsignedLong(sessionId));
+            diagnosticExecutor.execute(() -> {
+                writer.stopAndSave();
+                runOnUiThread(() -> {
+                    diagnosticStartButton.setEnabled(isUsbConnected());
+                    diagnosticStopButton.setEnabled(false);
+                    diagnosticStatusView.setText("Drive diagnostics saved: " + writer.getFile().getAbsolutePath()
+                            + "\nrows=" + writer.getRowsWritten() + "; writer_drops=" + writer.getQueueDrops()
+                            + (writer.getError().isEmpty() ? "" : "; error=" + writer.getError()));
+                });
+            });
+        }
+    }
+
+    private void queueMotionDiagnosticPoll() {
+        if (!diagnosticRecorderActive.get() || !isUsbConnected()) return;
+        if (!diagnosticPollPending.compareAndSet(false, true)) return;
+        long now = SystemClock.elapsedRealtimeNanos();
+        RobotControlPriorityScheduler.Entry<ScheduledTxMessage> replaced =
+                txScheduler.offerDiagnostic(ScheduledTxMessage.forMotionDiagnostic(
+                        MotionDiagnosticEventV1.MAX_RECORDS, activeTransportGeneration), now);
+        if (replaced != null) {
+            diagnosticPollPending.set(false);
+            return;
+        }
+        ensureTxOwnerRunning();
+    }
+
+    private void sendMotionDiagnostic(int maxRecords, long queuedGeneration,
+                                      long enqueuedAtNs, long dequeuedAtNs) {
+        try {
+            if (!diagnosticRecorderActive.get() || queuedGeneration != activeTransportGeneration
+                    || !isUsbConnected()) return;
+            int messageId = nextApplicationMessageId();
+            byte[] payload = MotionDiagnosticEventV1.encodeRequest(
+                    Integer.toUnsignedLong(messageId), maxRecords);
+            long sendNs = SystemClock.elapsedRealtimeNanos();
+            RawTransaction raw = executeCzarRaw(payload);
+            if (!raw.ok || raw.response == null) {
+                MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+                if (writer != null) writer.metadata("POLL_ERROR;" + raw.error, sendNs,
+                        queuedGeneration, Integer.toUnsignedLong(sessionId));
+                return;
+            }
+            MotionDiagnosticEventV1.Response response =
+                    MotionDiagnosticEventV1.decodeResponse(raw.response.payload,
+                            Integer.toUnsignedLong(messageId), maxRecords);
+            MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+            if (writer == null || !diagnosticRecorderActive.get()) return;
+            long elapsed = SystemClock.elapsedRealtimeNanos();
+            long wall = System.currentTimeMillis();
+            for (MotionDiagnosticEventV1.Record record : response.records) {
+                long gap = 0L;
+                if (diagnosticSequenceInitialized) {
+                    long expected = (lastDiagnosticRecordSequence + 1L) & 0xffffffffL;
+                    gap = (record.sequence - expected) & 0xffffffffL;
+                    if (gap > 0x7fffffffL) gap = 0L;
+                }
+                lastDiagnosticRecordSequence = record.sequence;
+                diagnosticSequenceInitialized = true;
+                String detail = "source=" + diagnosticSourceName(record.sourceId)
+                        + ";event=" + diagnosticEventName(record.eventCode);
+                writer.offer(MotionDiagnosticCsvWriter.row("EVENT",
+                        elapsed, wall, queuedGeneration,
+                        Integer.toUnsignedString(raw.response.sessionId),
+                        Integer.toUnsignedString(raw.response.sequence),
+                        Integer.toUnsignedString(messageId),
+                        Long.toUnsignedString(response.responseMessageId),
+                        Long.toUnsignedString(record.sequence), Long.toUnsignedString(record.timestampUs),
+                        record.sourceId, diagnosticSourceName(record.sourceId),
+                        record.eventCode, diagnosticEventName(record.eventCode), record.eventFlags,
+                        Long.toUnsignedString(record.commandId), record.arg0, record.arg1,
+                        Long.toUnsignedString(record.arg2), Long.toUnsignedString(record.arg3),
+                        Long.toUnsignedString(response.ringDrops), gap, raw.rttNs,
+                        raw.stm32ProcessingUs, detail));
+            }
+            if (response.records.isEmpty()) {
+                writer.metadata("POLL_EMPTY;ring_drops=" + response.ringDrops,
+                        elapsed, queuedGeneration, Integer.toUnsignedLong(raw.response.sessionId));
+            }
+        } catch (IllegalArgumentException error) {
+            MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+            if (writer != null) writer.metadata("RESPONSE_INVALID;" + error.getMessage(),
+                    SystemClock.elapsedRealtimeNanos(), queuedGeneration,
+                    Integer.toUnsignedLong(sessionId));
+            lastError = "Motion diagnostic decode: " + error.getMessage();
+        } finally {
+            diagnosticPollPending.set(false);
+        }
+    }
+
+    private static String diagnosticSourceName(int id) {
+        switch (id) {
+            case 1: return "FIRMWARE_APP"; case 2: return "CONTROL_DISPATCHER";
+            case 3: return "MOTION_CONTROLLER"; case 4: return "RELAY_PERMIT_POLICY";
+            case 5: return "ESTOP_RELAY_GPIO"; case 6: return "VACUUM_PLATFORM_ADAPTER";
+            case 7: return "WHEEL_ENCODER"; case 8: return "WHEEL_ESTIMATOR_PI";
+            case 9: return "L298N_OUTPUT"; case 10: return "STM32_TIMER_GPIO";
+            default: return "UNKNOWN";
+        }
+    }
+
+    private static String diagnosticEventName(int id) {
+        switch (id) {
+            case 1: return "ARM_REQUEST"; case 2: return "ARM_RESULT";
+            case 3: return "DISARM_REQUEST"; case 4: return "DISARM_RESULT";
+            case 5: return "RELAY_PERMIT_ACTION"; case 6: return "HEARTBEAT_STATE";
+            case 7: return "MOTION_COMMAND_RESULT"; case 8: return "CONTROLLER_STATE";
+            case 9: return "FEEDBACK_READ"; case 10: return "WHEEL_FEEDBACK";
+            case 11: return "WHEEL_CONTROL_MODE"; case 12: return "WHEEL_TARGET";
+            case 13: return "PI_OUTPUT"; case 14: return "DIRECTION_PREPARE";
+            case 15: return "SET_WHEEL_RESULT"; case 16: return "OUTPUT_FAULT";
+            case 17: return "PWM_REGISTER_SNAPSHOT"; case 18: return "GPIO_REGISTER_SNAPSHOT";
+            case 19: return "SESSION_CHANGE"; case 20: return "WATCHDOG_EXPIRED";
+            case 21: return "COMMAND_LEASE_EXPIRED"; default: return "UNKNOWN";
+        }
     }
 
     private RawTransaction executeCzarRaw(byte[] appPayload) {
@@ -2766,42 +2957,53 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         final MotionCommandRequest motionCommand;
         final int serviceTimingOperation;
         final int benchControlOperation;
+        final int diagnosticMaxRecords;
+        final long diagnosticTransportGeneration;
 
         private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
                                    MotionCommandRequest motionCommand, int serviceTimingOperation,
-                                   int benchControlOperation) {
+                                   int benchControlOperation, int diagnosticMaxRecords,
+                                   long diagnosticTransportGeneration) {
             this.imuBatch = imuBatch;
             this.heartbeat = heartbeat;
             this.motionCommand = motionCommand;
             this.serviceTimingOperation = serviceTimingOperation;
             this.benchControlOperation = benchControlOperation;
+            this.diagnosticMaxRecords = diagnosticMaxRecords;
+            this.diagnosticTransportGeneration = diagnosticTransportGeneration;
         }
 
         static ScheduledTxMessage forImuBatch(ImuBatchWork work) {
             if (work == null) throw new IllegalArgumentException("work == null");
-            return new ScheduledTxMessage(work, false, null, 0, 0);
+            return new ScheduledTxMessage(work, false, null, 0, 0, 0, 0L);
         }
 
         static ScheduledTxMessage forHeartbeat() {
-            return new ScheduledTxMessage(null, true, null, 0, 0);
+            return new ScheduledTxMessage(null, true, null, 0, 0, 0, 0L);
         }
 
         static ScheduledTxMessage forMotionCommand(MotionCommandRequest request) {
             if (request == null) throw new IllegalArgumentException("request == null");
-            return new ScheduledTxMessage(null, false, request, 0, 0);
+            return new ScheduledTxMessage(null, false, request, 0, 0, 0, 0L);
         }
 
         static ScheduledTxMessage forBenchControl(int operation) {
             if (operation != BenchControlV1.OP_ARM && operation != BenchControlV1.OP_DISARM)
                 throw new IllegalArgumentException("invalid bench control operation");
-            return new ScheduledTxMessage(null, false, null, 0, operation);
+            return new ScheduledTxMessage(null, false, null, 0, operation, 0, 0L);
+        }
+
+        static ScheduledTxMessage forMotionDiagnostic(int maxRecords, long generation) {
+            if (maxRecords < 1 || maxRecords > MotionDiagnosticEventV1.MAX_RECORDS)
+                throw new IllegalArgumentException("invalid diagnostic record limit");
+            return new ScheduledTxMessage(null, false, null, 0, 0, maxRecords, generation);
         }
 
         static ScheduledTxMessage forServiceTiming(int operation) {
             if (operation != ServiceTimingV1.OP_SNAPSHOT && operation != ServiceTimingV1.OP_RESET) {
                 throw new IllegalArgumentException("invalid service timing operation");
             }
-            return new ScheduledTxMessage(null, false, null, operation, 0);
+            return new ScheduledTxMessage(null, false, null, operation, 0, 0, 0L);
         }
     }
 

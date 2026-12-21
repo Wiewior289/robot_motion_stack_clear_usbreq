@@ -87,7 +87,14 @@ typedef struct
     uint8_t handoff_complete;
     uint8_t traction_fault_latched;
     uint8_t initialized;
+    RobotMotionDiagnosticObserverFn diagnostic_observer;
+    void *diagnostic_observer_context;
 } RobotStm32VacuumPlatformAdapter;
+
+void RobotStm32VacuumPlatformAdapter_SetDiagnosticObserver(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    RobotMotionDiagnosticObserverFn observer,
+    void *context);
 
 /*
  * Binds the already-running TIM5 capture owner and caller-supplied,

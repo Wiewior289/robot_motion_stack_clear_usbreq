@@ -704,11 +704,12 @@ static void test_motion_diagnostic_request_and_session_preservation(void)
     assert(RobotMotionBench_GetResponse(&bench, &response_request,
                                         &response, &response_len) == 1U);
     assert(response_request->status == CZAR_STATUS_OK);
-    assert(response_len == ROBOT_MOTION_HEADER_SIZE + 20U + 32U);
+    assert(response_len == ROBOT_MOTION_HEADER_SIZE + 20U + 2U * 32U);
     assert(response[1U] == ROBOT_APPLICATION_TYPE_MOTION_DIAGNOSTIC_RESPONSE);
     assert(response[12U] == 0x44U && response[15U] == 0x11U);
-    assert(response[16U] == 1U && response[32U] == 1U);
+    assert(response[16U] == 1U && response[20U] == 2U && response[28U] == 2U);
     assert(response[40U] == ROBOT_MOTION_DIAG_EVENT_ARM_RESULT);
+    assert(response[72U] == ROBOT_MOTION_DIAG_EVENT_SESSION_CHANGE);
     assert(response[44U] == 0xDDU && response[47U] == 0xAAU);
     assert(bench.diagnostic_ring.count == 0U);
     RobotMotionBench_Complete(&bench);

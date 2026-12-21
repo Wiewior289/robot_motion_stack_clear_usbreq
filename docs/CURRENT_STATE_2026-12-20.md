@@ -119,3 +119,14 @@ The following defects were confirmed on the audit base. The separate fix branch 
 4. **Selected raw IMU profile (OWNER-CHOSEN, NOT A DEFECT):** the USB probe intentionally registers uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector only. The detector uses its raw-accelerometer compatibility path and the fixed startup gravity reference. The optional direct `TYPE_LINEAR_ACCELERATION` / `TYPE_GRAVITY` path is not part of this selected profile and is not to be added as part of the TILT correction.
 
 **Implemented correction and host regression coverage:** the fix branch preserves the selected raw accelerometer / uncalibrated gyro / game-rotation-vector input path; synthetic samples are generated from a coherent rigid-body orientation; TILT uses gravity-direction change rather than full quaternion orientation; gyro gravity propagation excludes yaw about gravity. Host tests cover stationary reference, quaternion yaw-only, mixed yaw+tilt axis selection, gyro yaw about tilted gravity, raw-accelerometer startup gravity reference and timestamp gaps. No threshold tuning, input sensor additions, baseline/latch/rearm redesign or 8-sector XY change was included. TILT is not safety-qualified until physical trace validation is complete.
+
+
+## Motion command-path diagnostics — 2026-12-21
+
+A separate branch, `feature/motion-command-path-diagnostics-2026-12-21`, adds three additive STM32 event codes to the existing V1 diagnostic ring without changing CZAR framing or existing event layouts:
+
+- `COMMAND_DEQUEUED` (0x0016): emitted after the Motion Controller takes a queued dispatcher command.
+- `APPLY_BODY_VELOCITY_RESULT` (0x0017): emitted around the platform adapter callback, distinguishing command dequeue from adapter acceptance.
+- `STARTUP_OUTPUT_APPLIED` (0x0018): emitted only after the L298N SetWheel call succeeds and the output sequencer confirms the applied nonzero startup command.
+
+The controller and traction adapter expose a bounded observer callback; the firmware routes it into the existing diagnostic ring. Android maps the new event IDs to CSV names. Host tests cover command dequeue/apply event ordering and startup output event generation. These records prove software call flow and driver-level success only, not voltage at L298N pins or physical wheel motion. CI and hardware status must be recorded against the exact branch HEAD after validation.

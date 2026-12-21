@@ -143,7 +143,7 @@ APPLY_BODY_VELOCITY_RESULT is emitted around the platform callback and distingui
 controller dequeue from successful target acceptance by the platform adapter. Its EVENT_FLAGS
 bit 1 is set because ARG3 is unavailable. STARTUP_OUTPUT_APPLIED is emitted only after
 RobotL298nDrive_SetWheel returns OK and the output sequencer confirms the applied command;
-it is an MCU software/driver observation, not a physical voltage or motor-motion measurement.
+it is an MCU software/driver observation, not a physical voltage or motor-motion measurement. It is emitted once per wheel startup epoch, not once per 1 ms traction service call.
 COMMAND_ID is 0xFFFFFFFF for STARTUP_OUTPUT_APPLIED because the adapter does not own the
 application command identity; correlate it by timestamp with the controller events.
 

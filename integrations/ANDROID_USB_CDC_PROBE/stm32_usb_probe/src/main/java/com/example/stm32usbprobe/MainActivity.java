@@ -99,6 +99,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 @Override public void onUsbStateChanged(boolean connected, String status, long transportGeneration) {
                     if (transportGeneration < activeTransportGeneration) return;
                     activeTransportGeneration = transportGeneration;
+                    MotionDiagnosticCsvWriter diagWriter = diagnosticCsvWriter;
+                    if (diagWriter != null) diagWriter.metadata(connected ? "USB_ATTACH" : "USB_STATE",
+                            SystemClock.elapsedRealtimeNanos(), transportGeneration,
+                            Integer.toUnsignedLong(sessionId));
                     lastTransport = status;
                     decoder.reset();
                     if (!connected) {
@@ -110,6 +114,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         syntheticGeneratorRunning.set(false);
                         sampleQueue.clear();
                         txScheduler.clear();
+                        diagnosticPollPending.set(false);
+                        MotionDiagnosticCsvWriter diagWriter = diagnosticCsvWriter;
+                        if (diagWriter != null) diagWriter.metadata("USB_DISCONNECT", SystemClock.elapsedRealtimeNanos(),
+                                transportGeneration, Integer.toUnsignedLong(sessionId));
                         abortPendingTransaction();
                         if (captureRunning.get()) stopCapture();
                         synchronized (pendingLock) {
@@ -3365,6 +3373,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         heartbeatExecutor.shutdownNow();
         batchCollectorExecutor.shutdownNow();
         txExecutor.shutdownNow();
+        MotionDiagnosticCsvWriter diagWriter = diagnosticCsvWriter;
+        diagnosticCsvWriter = null;
+        diagnosticRecorderActive.set(false);
+        if (diagWriter != null) diagWriter.stopAndSave();
+        diagnosticExecutor.shutdownNow();
         logExecutor.shutdownNow();
         if (serviceBound) {
             if (usbService != null) usbService.setListener(null);

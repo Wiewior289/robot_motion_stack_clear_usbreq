@@ -41,6 +41,10 @@ extern USBD_HandleTypeDef hUsbDeviceFS;
 #define CZAR_TRACE_CAPACITY        128U
 #define MOTION_TRACE_CAPACITY      512U
 
+#ifndef ROBOT_FIRMWARE_ENABLE_SWD_TRACE
+#define ROBOT_FIRMWARE_ENABLE_SWD_TRACE 0
+#endif
+
 typedef enum
 {
   CZAR_TX_IDLE = 0U,
@@ -97,8 +101,10 @@ typedef enum
 } MotionTraceCode;
 
 /* SWD-visible event rings; detector trace never consumes USB bandwidth. */
+#if ROBOT_FIRMWARE_ENABLE_SWD_TRACE
 volatile CzarTraceRecord czar_trace_log[CZAR_TRACE_CAPACITY];
 volatile uint32_t czar_trace_write_index;
+#endif
 volatile uint32_t czar_diag_requests_accepted;
 volatile uint32_t czar_diag_requests_rejected_busy;
 volatile uint32_t czar_diag_responses_submitted;
@@ -109,8 +115,10 @@ volatile uint32_t czar_diag_acks_received;
 volatile uint32_t czar_diag_requests_queued;
 volatile uint32_t czar_diag_retry_exhausted;
 volatile uint32_t czar_diag_tx_submit_failures;
+#if ROBOT_FIRMWARE_ENABLE_SWD_TRACE
 volatile MotionTraceRecord motion_trace_log[MOTION_TRACE_CAPACITY];
 volatile uint32_t motion_trace_write_index;
+#endif
 
 static CzarParser czar_parser;
 static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
@@ -361,14 +369,21 @@ static void MotionBench_TraceDetector(void *context,
                                       uint32_t sample_sequence,
                                       uint16_t sensor_id)
 {
-  uint32_t slot = motion_trace_write_index % MOTION_TRACE_CAPACITY;
   (void)context;
-  motion_trace_write_index++;
-  motion_trace_log[slot].timestamp_us = TIM2->CNT;
-  motion_trace_log[slot].batch_message_id = message_id;
-  motion_trace_log[slot].sample_sequence = sample_sequence;
-  motion_trace_log[slot].event_code = event_code;
-  motion_trace_log[slot].sensor_id = sensor_id;
+#if ROBOT_FIRMWARE_ENABLE_SWD_TRACE
+  {
+    uint32_t slot = motion_trace_write_index % MOTION_TRACE_CAPACITY;
+    motion_trace_write_index++;
+    motion_trace_log[slot].timestamp_us = TIM2->CNT;
+    motion_trace_log[slot].batch_message_id = message_id;
+    motion_trace_log[slot].sample_sequence = sample_sequence;
+    motion_trace_log[slot].event_code = event_code;
+    motion_trace_log[slot].sensor_id = sensor_id;
+  }
+#else
+  (void)message_id;
+  (void)sample_sequence;
+#endif
 
   if (event_code == ROBOT_MOTION_TRACE_TRIGGER_MARKED)
   {
@@ -387,25 +402,25 @@ static void MotionBench_TraceDetector(void *context,
 
 static void MotionBench_TraceFeedback(uint16_t event_code)
 {
+#if ROBOT_FIRMWARE_ENABLE_SWD_TRACE
   uint32_t slot;
-  if (motion_bench.last_detector_batch_message_id == 0U)
-    return;
+  if (motion_bench.last_detector_batch_message_id == 0U) return;
   slot = motion_trace_write_index % MOTION_TRACE_CAPACITY;
   motion_trace_write_index++;
   motion_trace_log[slot].timestamp_us = TIM2->CNT;
-  motion_trace_log[slot].batch_message_id =
-      motion_bench.last_detector_batch_message_id;
-  motion_trace_log[slot].sample_sequence =
-      motion_bench.last_detector_trigger_sample_sequence;
+  motion_trace_log[slot].batch_message_id = motion_bench.last_detector_batch_message_id;
+  motion_trace_log[slot].sample_sequence = motion_bench.last_detector_trigger_sample_sequence;
   motion_trace_log[slot].event_code = event_code;
   motion_trace_log[slot].sensor_id = motion_bench.last_detector_trigger_sensor_id;
+#else
+  (void)event_code;
+#endif
 }
 
-static void CZAR_Trace(uint16_t event_code,
-                         uint32_t session_id,
-                         uint32_t sequence,
-                         uint8_t attempt)
+static void CZAR_Trace(uint16_t event_code, uint32_t session_id,
+                       uint32_t sequence, uint8_t attempt)
 {
+#if ROBOT_FIRMWARE_ENABLE_SWD_TRACE
   uint32_t slot = czar_trace_write_index % CZAR_TRACE_CAPACITY;
   czar_trace_write_index++;
   czar_trace_log[slot].timestamp_us = TIM2->CNT;
@@ -414,6 +429,12 @@ static void CZAR_Trace(uint16_t event_code,
   czar_trace_log[slot].event_code = event_code;
   czar_trace_log[slot].attempt = attempt;
   czar_trace_log[slot].reserved = 0U;
+#else
+  (void)event_code;
+  (void)session_id;
+  (void)sequence;
+  (void)attempt;
+#endif
 }
 
 static uint8_t CZAR_IsResponseAck(const CzarRequest *request)

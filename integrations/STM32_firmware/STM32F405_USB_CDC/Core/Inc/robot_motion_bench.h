@@ -24,7 +24,6 @@ extern "C" {
 #define ROBOT_MOTION_BENCH_LIFT_Z_THRESHOLD_MPS2       14.0f
 #define ROBOT_MOTION_BENCH_LIFT_Z_REARM_MPS2           10.0f
 #define ROBOT_MOTION_BENCH_LIFT_PERSISTENCE_NS        60000000ULL
-#define ROBOT_MOTION_BENCH_DIAGNOSTIC_INTERVAL_BATCHES 8U
 
 /* Bench defaults only. Physical channels remain unavailable until mapped/commissioned. */
 #define ROBOT_MOTION_BENCH_PERIPHERAL_MAX_LEASE_US 5000000UL
@@ -52,7 +51,6 @@ typedef struct
     RobotMotionConfig config;
     uint32_t config_session_id;
     uint8_t config_active;
-    uint8_t v2_batches_since_diagnostic;
     uint32_t last_detector_batch_message_id;
     uint32_t last_detector_trigger_sample_sequence;
     uint16_t last_detector_trigger_sensor_id;

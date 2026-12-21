@@ -203,6 +203,9 @@ static uint8_t motion_diag_previous_wheel_mode[2] = {0xFFU, 0xFFU};
 static uint8_t motion_diag_previous_controller_state = 0xFFU;
 static uint8_t motion_diag_watchdog_logged;
 static uint8_t motion_diag_lease_logged;
+static int16_t motion_diag_previous_drive_command[2] = {32767, 32767};
+static int8_t motion_diag_previous_prepared_direction[2] = {2, 2};
+static uint8_t motion_diag_previous_output_fault = 0xFFU;
 static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
     .wheel = {
         [ROBOT_WHEEL_ENCODER_LEFT] = {720U, 191640U, 100000U},
@@ -372,6 +375,22 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       ((uint32_t)(now_us - motion_diag_last_traction_sample_us) < 100000UL))
     return;
   motion_diag_last_traction_sample_us = now_us;
+  (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+      ROBOT_MOTION_DIAG_EVENT_FEEDBACK_READ,
+      ROBOT_MOTION_DIAG_SOURCE_VACUUM_PLATFORM_ADAPTER, 2U,
+      motion_bench.control_dispatcher.active_command_id,
+      motion_platform_adapter.feedback.snapshot_valid,
+      motion_platform_adapter.feedback.feedback_valid, 0xFFFFFFFFUL,
+      RobotMotionController_GetFaultFlags(&motion_controller));
+  if (motion_diag_previous_output_fault != motion_platform_adapter.output_fault)
+  {
+    if (motion_platform_adapter.output_fault != 0U)
+      (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+          ROBOT_MOTION_DIAG_EVENT_OUTPUT_FAULT, ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT,
+          2U, motion_bench.control_dispatcher.active_command_id, 1, 0xFFFFFFFFUL,
+          motion_platform_adapter.output_fault, motion_platform_adapter.traction_fault_latched);
+    motion_diag_previous_output_fault = motion_platform_adapter.output_fault;
+  }
   for (wheel = 0U; wheel < 2U; wheel++)
   {
     const RobotWheelSpeedEstimate *estimate = &motion_platform_adapter.feedback.wheel[wheel];
@@ -416,6 +435,28 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       if ((timer != NULL) && (timer->Instance != NULL))
       {
         uint32_t ccr = __HAL_TIM_GET_COMPARE(timer, channel);
+        int16_t command = (wheel == 0U) ?
+            motion_platform_adapter.drive->left_command_permille :
+            motion_platform_adapter.drive->right_command_permille;
+        int8_t prepared = (wheel == 0U) ?
+            motion_platform_adapter.drive->left_prepared_direction :
+            motion_platform_adapter.drive->right_prepared_direction;
+        if (motion_diag_previous_prepared_direction[wheel] != prepared)
+        {
+          (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+              ROBOT_MOTION_DIAG_EVENT_DIRECTION_PREPARE, ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT,
+              2U, motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+              prepared, 0xFFFFFFFFUL, 0xFFFFFFFFUL);
+          motion_diag_previous_prepared_direction[wheel] = prepared;
+        }
+        if (motion_diag_previous_drive_command[wheel] != command)
+        {
+          (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+              ROBOT_MOTION_DIAG_EVENT_SET_WHEEL_RESULT, ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT,
+              2U, motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+              command, 0xFFFFFFFFUL, ccr);
+          motion_diag_previous_drive_command[wheel] = command;
+        }
         (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
             ROBOT_MOTION_DIAG_EVENT_PWM_REGISTER_SNAPSHOT,
             ROBOT_MOTION_DIAG_SOURCE_STM32_TIMER_GPIO, 1U,

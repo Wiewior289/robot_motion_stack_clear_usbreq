@@ -309,8 +309,8 @@ uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
     {
         (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring, rx_timestamp_us,
             ROBOT_MOTION_DIAG_EVENT_SESSION_CHANGE, ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP,
-            0U, 0U, (int32_t)bench->config_session_id, (int32_t)request->session_id,
-            bench->control_dispatcher.motion_state, 0U);
+            2U, 0U, (int32_t)bench->config_session_id, (int32_t)request->session_id,
+            bench->control_dispatcher.motion_state, 0xFFFFFFFFUL);
         RobotMotionConfig_Defaults(&bench->config);
         RobotControlDispatcher_ResetSession(&bench->control_dispatcher,
                                             request->session_id);

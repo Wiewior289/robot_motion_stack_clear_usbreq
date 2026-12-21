@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLong;
 final class MotionDiagnosticCsvWriter {
     private static final String HEADER = "kind,android_elapsed_ns,android_wall_time_ms,transport_generation,"
             + "czar_session_id,czar_sequence,request_message_id,response_message_id,record_sequence,"
-            + "stm32_timestamp_us,source_id,event_code,event_flags,command_id,arg0,arg1,arg2,arg3,"
+            + "stm32_timestamp_us,source_id,source_name,event_code,event_name,event_flags,command_id,arg0,arg1,arg2,arg3,"
             + "ring_drop_total,local_sequence_gap,transport_rtt_ns,stm32_processing_us,detail";
     private final ArrayBlockingQueue<String> queue = new ArrayBlockingQueue<>(1024);
     private final AtomicBoolean accepting = new AtomicBoolean(true);

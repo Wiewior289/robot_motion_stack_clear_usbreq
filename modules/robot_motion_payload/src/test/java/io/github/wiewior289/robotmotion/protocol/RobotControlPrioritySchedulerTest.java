@@ -162,4 +162,22 @@ public class RobotControlPrioritySchedulerTest {
         assertEquals("snapshot-2", diagnosticAfterImu.payload);
         assertTrue(scheduler.isEmpty());
     }
+
+    @Test
+    public void serviceTimingAndMotionDiagnosticHaveIndependentCoalescedSlotsBelowImu() {
+        RobotControlPriorityScheduler<String> scheduler =
+                new RobotControlPriorityScheduler<>(4, 2);
+        scheduler.offerTelemetry(RobotControlPriorityScheduler.Kind.IMU_BATCH, "imu", 1L);
+        scheduler.offerServiceTiming("timing", 2L);
+        scheduler.offerDiagnostic("motion-diag", 3L);
+        assertEquals("imu", scheduler.pollNext().payload);
+        RobotControlPriorityScheduler.Entry<String> timing = scheduler.pollNext();
+        assertEquals(RobotControlPriorityScheduler.Kind.SERVICE_TIMING, timing.kind);
+        assertEquals("timing", timing.payload);
+        RobotControlPriorityScheduler.Entry<String> diagnostic = scheduler.pollNext();
+        assertEquals(RobotControlPriorityScheduler.Kind.MOTION_DIAGNOSTIC, diagnostic.kind);
+        assertEquals("motion-diag", diagnostic.payload);
+        assertTrue(scheduler.isEmpty());
+    }
+
 }

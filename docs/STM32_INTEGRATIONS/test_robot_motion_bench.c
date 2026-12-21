@@ -675,6 +675,45 @@ static void test_bench_control_arm_disarm_response(void)
     RobotMotionBench_Complete(&bench);
 }
 
+
+static void test_motion_diagnostic_request_and_session_preservation(void)
+{
+    RobotMotionBench bench;
+    CzarRequest request;
+    const CzarRequest *response_request;
+    const uint8_t *response;
+    uint16_t response_len;
+    uint8_t payload[ROBOT_MOTION_HEADER_SIZE + 4U] = {0};
+    TestContext context = {{1U, 2U}, 0U, 0U, 0U};
+
+    RobotMotionBench_Init(&bench);
+    assert(RobotMotionBench_DiagnosticPush(&bench, 1234U,
+        ROBOT_MOTION_DIAG_EVENT_ARM_RESULT, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+        0U, 0xAABBCCDDU, 1, 0, 2U, 0U) == 1U);
+    bench.config_session_id = 0x11112222U;
+    payload[0] = ROBOT_MOTION_SCHEMA_VERSION;
+    payload[1] = ROBOT_APPLICATION_TYPE_MOTION_DIAGNOSTIC_REQUEST;
+    put_u16(payload + 4U, 4U);
+    put_u32(payload + 8U, 0x11223344U);
+    payload[12U] = 8U;
+    make_request(&request, payload, sizeof(payload));
+    request.session_id = 0x33334444U; /* session change must not clear diagnostic history */
+    assert(RobotMotionBench_Accept(&bench, &request, 2000U) == 1U);
+    assert(bench.diagnostic_ring.count == 1U);
+    assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
+    assert(RobotMotionBench_GetResponse(&bench, &response_request,
+                                        &response, &response_len) == 1U);
+    assert(response_request->status == CZAR_STATUS_OK);
+    assert(response_len == ROBOT_MOTION_HEADER_SIZE + 20U + 32U);
+    assert(response[1U] == ROBOT_APPLICATION_TYPE_MOTION_DIAGNOSTIC_RESPONSE);
+    assert(response[12U] == 0x44U && response[15U] == 0x11U);
+    assert(response[16U] == 1U && response[32U] == 1U);
+    assert(response[40U] == ROBOT_MOTION_DIAG_EVENT_ARM_RESULT);
+    assert(response[44U] == 0xDDU && response[47U] == 0xAAU);
+    assert(bench.diagnostic_ring.count == 0U);
+    RobotMotionBench_Complete(&bench);
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -685,6 +724,7 @@ int main(void)
     test_application_router_direction_and_header_guards();
     test_service_timing_snapshot_and_deferred_reset();
     test_bench_control_arm_disarm_response();
+    test_motion_diagnostic_request_and_session_preservation();
     puts("ROBOT MOTION bench dispatcher tests: PASS");
     return 0;
 }

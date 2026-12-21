@@ -130,6 +130,7 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_peripheral_controller.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_link_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_probe.c \
             docs/STM32_INTEGRATIONS/test_robot_motion_bench.c \
@@ -224,6 +225,7 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_controller.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_peripheral_controller.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_link_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_service_timing_probe.c \
             docs/STM32_INTEGRATIONS/test_robot_firmware_motion_path.c \
@@ -239,6 +241,7 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_firmware_app.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/czar_protocol.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_application_router.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_payload_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_config_v1.c \

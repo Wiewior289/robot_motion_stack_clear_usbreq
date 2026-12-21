@@ -25,7 +25,7 @@ public class MotionDiagnosticEventV1Test {
         assertEquals(2, e.sourceId);
         assertEquals(7L, e.commandId);
         assertEquals(-1, e.arg0);
-        assertEquals(2L, e.arg2);
+        assertEquals(3L, e.arg2);
     }
 
     @Test public void rejectsWrongReplyLengthCountAndReserved() {

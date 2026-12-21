@@ -1342,9 +1342,10 @@ void RobotFirmwareApp_Service(void)
             (void)RobotMotionBench_DiagnosticPush(&motion_bench, control_now_us,
                 ROBOT_MOTION_DIAG_EVENT_COMMAND_LEASE_EXPIRED,
                 ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
-                motion_bench.control_dispatcher.active_command_id, (int32_t)age_us,
-                RobotMotionController_GetState(&motion_controller),
-                RobotMotionController_GetFaultFlags(&motion_controller), 0U);
+                motion_bench.control_dispatcher.active_command_id,
+                (int32_t)motion_bench.control_dispatcher.active_command_id,
+                (int32_t)age_us, RobotMotionController_GetState(&motion_controller),
+                RobotMotionController_GetFaultFlags(&motion_controller));
             motion_diag_lease_logged = 1U;
           }
           else if (expired == 0U) motion_diag_lease_logged = 0U;

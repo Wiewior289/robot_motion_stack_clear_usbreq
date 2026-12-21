@@ -1,0 +1,231 @@
+# MOTION DIAGNOSTIC EVENT CHANNEL V1
+
+Status: ADDITIVE APPLICATION CONTRACT; wire layout defined for implementation.
+Transport: unchanged CZAR V1, one request/one response, existing ACK/retry.
+Application header: unchanged 12-byte ROBOT MOTION application header.
+Purpose: bounded causal event capture for ARM/DISARM, relay permit, motion controller,
+traction adapter and low-level drive output diagnosis. This is not a control channel.
+
+## 1. Design constraints
+
+- No new USB endpoint, USB writer, unsolicited frame, printf output or blocking I/O.
+- Android uses the existing USB TX Owner and CZAR transaction path.
+- Diagnostic polling is opt-in and runs only while the Android diagnostic recorder is active.
+- Diagnostic polling is lowest scheduling priority: below STOP, SET_MOTION, HEARTBEAT,
+  BENCH_CONTROL and IMU_BATCH. A queued diagnostic poll is coalesced to one pending request.
+- Polling must not change ARM, relay, PWM, motion, watchdog, lease or IMU behavior.
+- STM32 event production is a bounded, non-blocking ring-buffer write. No formatting,
+  allocation, USB call, lock wait or printf occurs in a producer.
+- Events are observations of software decisions and output requests. A GPIO write/readback
+  is not proof of relay contact state. A PWM register snapshot is not proof of motor torque.
+- The CZAR response ACK confirms receipt of the response only.
+
+## 2. Message registry
+
+| Type | Name | Direction | Body |
+|---:|---|---|---:|
+| 0x1B | MOTION_DIAGNOSTIC_REQUEST | Android -> STM32 | 4 bytes |
+| 0x1C | MOTION_DIAGNOSTIC_RESPONSE | STM32 -> Android | 20 + 32*N bytes |
+
+Values 0x1B and 0x1C are unassigned in the current canonical application registry.
+They are allocated by this contract. The existing 0x15/0x16 platform telemetry and
+0x17/0x18 service timing pairs remain unchanged.
+
+## 3. MOTION_DIAGNOSTIC_REQUEST (0x1B)
+
+Body exactly 4 bytes, little-endian:
+
+| Offset | Size | Type | Field | Rule |
+|---:|---:|---|---|---|
+| 0 | 1 | u8 | MAX_RECORDS | 1..8 |
+| 1 | 1 | u8 | REQUEST_FLAGS | Must be zero in V1 |
+| 2 | 2 | u16 | RESERVED | Must be zero |
+
+A request returns up to MAX_RECORDS oldest queued records. An empty response is valid.
+There is no destructive reset operation. Diagnostic event sequence numbers are monotonic
+within one STM32 boot and let Android detect gaps across polling/transport loss.
+
+Polling target: 10 Hz; allowed implementation range 2..20 Hz. This is an Android scheduling
+policy, not a guaranteed service rate. Do not enqueue another poll while one is queued or
+in flight. Do not poll when recording is stopped.
+
+## 4. MOTION_DIAGNOSTIC_RESPONSE (0x1C)
+
+Body header exactly 20 bytes, followed by RECORD_COUNT records:
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | u32 | IN_REPLY_TO_MESSAGE_ID |
+| 4 | 4 | u32 | FIRST_RECORD_SEQUENCE |
+| 8 | 4 | u32 | LAST_RECORD_SEQUENCE |
+| 12 | 4 | u32 | TOTAL_RING_DROPS |
+| 16 | 1 | u8 | RECORD_COUNT |
+| 17 | 1 | u8 | RESPONSE_FLAGS |
+| 18 | 2 | u16 | RESERVED |
+
+RESPONSE_FLAGS bit 0 is RING_OVERFLOW_SEEN since boot; other bits are zero.
+When RECORD_COUNT is zero, FIRST_RECORD_SEQUENCE and LAST_RECORD_SEQUENCE are zero.
+Otherwise they match the first and last records in this response. The body length must equal
+20 + RECORD_COUNT*32. RECORD_COUNT must not exceed the requested MAX_RECORDS or 8.
+
+### Event record (32 bytes)
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| 0 | 4 | u32 | RECORD_SEQUENCE |
+| 4 | 4 | u32 | STM32_TIMESTAMP_US |
+| 8 | 2 | u16 | EVENT_CODE |
+| 10 | 1 | u8 | SOURCE_ID |
+| 11 | 1 | u8 | EVENT_FLAGS |
+| 12 | 4 | u32 | COMMAND_ID |
+| 16 | 4 | i32 | ARG0 |
+| 20 | 4 | i32 | ARG1 |
+| 24 | 4 | u32 | ARG2 |
+| 28 | 4 | u32 | ARG3 |
+
+All fields are little-endian. STM32_TIMESTAMP_US is the local TIM2 time domain.
+Android must preserve it as a separate clock domain and must not subtract it from
+Android elapsedRealtimeNanos. Correlation uses CZAR SESSION_ID/SEQUENCE, application
+MESSAGE_ID and RECORD_SEQUENCE.
+
+EVENT_FLAGS bit 0 means the event carries a valid hardware-register snapshot in ARG2/ARG3
+according to its EVENT_CODE; bit 1 means an associated value is invalid/unavailable.
+Other bits are zero.
+
+## 5. Source IDs
+
+| Value | Name |
+|---:|---|
+| 1 | FIRMWARE_APP |
+| 2 | CONTROL_DISPATCHER |
+| 3 | MOTION_CONTROLLER |
+| 4 | RELAY_PERMIT_POLICY |
+| 5 | ESTOP_RELAY_GPIO |
+| 6 | VACUUM_PLATFORM_ADAPTER |
+| 7 | WHEEL_ENCODER |
+| 8 | WHEEL_ESTIMATOR_PI |
+| 9 | L298N_OUTPUT |
+| 10 | STM32_TIMER_GPIO |
+
+Unknown source IDs must be retained numerically by Android.
+
+## 6. Event codes
+
+| Value | Name | ARG0 | ARG1 | ARG2 | ARG3 |
+|---:|---|---|---|---|---|
+| 0x0001 | ARM_REQUEST | ARM reason/request code | controller state | armed | fault flags |
+| 0x0002 | ARM_RESULT | accepted (0/1) | ARM reason | controller state | fault flags |
+| 0x0003 | DISARM_REQUEST | request code | controller state | armed | fault flags |
+| 0x0004 | DISARM_RESULT | accepted (0/1) | controller state | armed | fault flags |
+| 0x0005 | RELAY_PERMIT_ACTION | policy action | policy reason | PC1 requested level | GPIO readback/unknown |
+| 0x0006 | HEARTBEAT_STATE | accepted/expired | heartbeat sequence | session low 32 bits | watchdog age/unknown |
+| 0x0007 | MOTION_COMMAND_RESULT | command code | dispatcher result | controller state | fault flags |
+| 0x0008 | CONTROLLER_STATE | previous state | new state | stop reason | fault flags |
+| 0x0009 | FEEDBACK_READ | result | feedback_valid | stopped | fault flags |
+| 0x000A | WHEEL_FEEDBACK | wheel ID (0 left, 1 right) | signed speed mm/s | pulse count low 32 | feedback age ms |
+| 0x000B | WHEEL_CONTROL_MODE | wheel ID | control mode | estimator valid | startup state |
+| 0x000C | WHEEL_TARGET | wheel ID | target speed mm/s | requested duty permille | control_valid |
+| 0x000D | PI_OUTPUT | wheel ID | measured speed mm/s | duty permille | update interval us |
+| 0x000E | DIRECTION_PREPARE | wheel ID | direction (-1/0/+1) | output action | result |
+| 0x000F | SET_WHEEL_RESULT | wheel ID | signed command | driver result | timer CCR snapshot |
+| 0x0010 | OUTPUT_FAULT | fault source | driver result | fault flags | output state |
+| 0x0011 | PWM_REGISTER_SNAPSHOT | timer/channel ID | CCR value | CCER | BDTR/MOE or 0 if unavailable |
+| 0x0012 | GPIO_REGISTER_SNAPSHOT | port/pin ID | ODR bit | IDR bit | mode/config or 0 if unavailable |
+| 0x0013 | SESSION_CHANGE | old session low 32 bits | new session low 32 bits | controller state | armed |
+| 0x0014 | WATCHDOG_EXPIRED | watchdog type | age us | controller state | fault flags |
+| 0x0015 | COMMAND_LEASE_EXPIRED | command ID | age us | controller state | fault flags |
+
+The event list is additive. Unknown future EVENT_CODE values must be preserved by Android.
+Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
+samples only. Suggested maximum production rate is 100 events/s; the ring and poll policy
+must expose overflow rather than blocking a producer.
+
+### Important interpretation limits
+
+- RELAY_PERMIT_ACTION reports policy and GPIO request. It cannot prove relay contact state.
+- GPIO_REGISTER_SNAPSHOT reports MCU GPIO register state, not voltage at the pin or relay contacts.
+- PWM_REGISTER_SNAPSHOT reports timer register state only. It does not prove L298N input voltage,
+  motor current, torque or physical movement.
+- WHEEL_FEEDBACK is estimator/encoder telemetry; one-channel optical pulse input does not
+  independently measure direction.
+- FEEDBACK_READ result and feedback_valid are distinct. Invalid per-wheel estimator state
+  must not be rewritten as a failed whole-platform snapshot.
+
+## 7. Ring buffer and delivery semantics
+
+STM32 owns a fixed-size single-producer/single-consumer ring (recommended capacity 128 records).
+Producer writes one complete record and advances a monotonically increasing sequence. If full,
+the producer drops the newest record, increments TOTAL_RING_DROPS and sets RING_OVERFLOW_SEEN.
+It never waits for the consumer and never overwrites a partially read record.
+
+The request handler copies up to MAX_RECORDS complete oldest records into the response buffer
+and advances the ring tail only after the copy is complete. The CZAR transport caches and
+retransmits the exact response until ACK/retry exhaustion, so a retransmission must not drain
+the ring a second time. If all retries are exhausted, those copied records may be absent from
+Android's CSV; the next received RECORD_SEQUENCE exposes the gap. Android must also log
+TOTAL_RING_DROPS and local missing sequence counts.
+
+A disconnect/session change does not clear the ring or reset RECORD_SEQUENCE. A reboot resets
+the sequence and ring; Android starts a new diagnostic file/session and records the new
+CZAR SESSION_ID. No old-session diagnostic poll may be sent on a new transport generation.
+
+## 8. Scheduling
+
+- Diagnostic request is a separate scheduler kind, not SERVICE_TIMING and not IMU_BATCH.
+- Priority is below every existing P0/P1 message and below IMU_BATCH (P2).
+- Only one diagnostic request may be queued/in flight; newer poll requests coalesce with it.
+- A diagnostic request must never occupy the P0 stop slot or control FIFO.
+- The existing CZAR stop-and-wait transaction remains the only transaction owner.
+- A diagnostic response is bounded to 20 + 8*32 = 276 application-body bytes.
+- The scheduler must re-check P0/P1 queues before dequeuing a diagnostic request.
+- No diagnostic request is allowed to hold the USB TX owner while waiting for the poll interval.
+
+## 9. Android CSV requirements
+
+Android writes a separate file under the app-specific diagnostic directory, for example:
+motion_diagnostic_YYYYMMDD_HHMMSS.csv.
+
+One row per event record. Required columns:
+
+android_elapsed_ns,android_wall_time_ms,transport_generation,czar_session_id,czar_sequence,request_message_id,response_message_id,record_sequence,stm32_timestamp_us,source_id,source_name,event_code,event_name,event_flags,command_id,arg0,arg1,arg2,arg3,ring_drop_total,local_sequence_gap,transport_rtt_ns,stm32_processing_us
+
+Also emit metadata rows (or a companion metadata file) for:
+- START/STOP recorder action and Android reason/source;
+- transport attach/detach and transport generation;
+- poll queued/dequeued/completed/error;
+- response validation errors and unexpected message types;
+- CSV writer failures and writer queue drops;
+- STM32 ring-drop counter changes.
+
+CSV writing must use its own bounded asynchronous queue and dedicated writer thread. Never write/flush the file from USB completion, sensor callback, UI or TX-owner threads. Writer overflow increments a visible Android-side drop counter. CSV escaping follows RFC 4180. STOP & SAVE drains the writer queue, flushes/closes the file and reports the final row/drop counts.
+
+## 10. Required tests
+
+C:
+- ring full/drop-newest and monotonic sequence behavior;
+- concurrent/atomic record publication assumptions;
+- response codec exact layout, bounds, reserved fields and empty response;
+- response copy does not mutate ring on encode failure;
+- one request drains records once; CZAR retry reuses cached response;
+- session change preserves sequence/ring as specified.
+
+Java:
+- request/response codec golden vectors and malformed input rejection;
+- max record count and exact body length;
+- sequence wrap-aware gap accounting;
+- one pending diagnostic poll coalescing;
+- diagnostic poll always loses to P0/P1 and IMU_BATCH;
+- CSV RFC 4180 escaping, asynchronous writer overflow, flush/close.
+
+Integration:
+- diagnostic recording start/stop independent of IMU capture;
+- ARM/DISARM/STOP/heartbeat and relay events appear in one correlated CSV;
+- USB detach/reconnect separates transport generations and never replays old queued commands;
+- diagnostic polling under maximum IMU load does not delay P0 STOP/P1 HEARTBEAT beyond existing scheduler behavior.
+
+## 11. Implementation boundary
+
+This contract defines the proposed V1 wire channel. It does not claim that the C ring,
+STM32 event producers, C/Java codecs, Android scheduler integration, UI or CSV writer
+are implemented. Those require separate source changes and CI evidence. Physical GPIO,
+relay-contact, PWM pin and motor behavior still require hardware measurement.

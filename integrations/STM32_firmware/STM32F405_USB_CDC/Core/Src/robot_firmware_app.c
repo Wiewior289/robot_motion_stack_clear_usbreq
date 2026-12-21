@@ -6,6 +6,7 @@
 #include "robot_service_timing_probe.h"
 #include "robot_control_scheduler.h"
 #include "robot_relay_permit_policy.h"
+#include "robot_motion_diagnostic_v1.h"
 #include "lcd_diagnostic.h"
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
@@ -898,6 +899,15 @@ static uint8_t FirmwareBenchControl(
                      ((uint32_t)motion_bench.request_payload[15U] << 24);
 #endif
 
+    (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+        (operation == 1U) ? ROBOT_MOTION_DIAG_EVENT_ARM_REQUEST :
+                            ROBOT_MOTION_DIAG_EVENT_DISARM_REQUEST,
+        ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U, request_id,
+        (controller != NULL) ? (int32_t)RobotMotionController_GetState(controller) : -1,
+        (controller != NULL) ? (int32_t)controller->armed : 0,
+        (controller != NULL) ? RobotMotionController_GetFaultFlags(controller) : 0x80000000UL,
+        0U);
+
     if ((controller == NULL) || (controller->initialized == 0U))
     {
         if (out_reason != NULL)
@@ -931,21 +941,33 @@ static uint8_t FirmwareBenchControl(
              * the controller accepts. PC1 is a request, never contact feedback.
              * The physical NC E-STOP remains the independent coil-power break.
              */
-            if (RobotRelayPermitPolicy_Apply(
-                    &firmware_relay_permit_policy,
-                    ROBOT_RELAY_POLICY_ARM_ACCEPTED) == 0U)
             {
-                RobotMotionController_Disarm(controller, now_us);
-                accepted = 0U;
-                reason = ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN;
+                uint8_t relay_result = RobotRelayPermitPolicy_Apply(
+                    &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_ARM_ACCEPTED);
+                (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+                    ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
+                    ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
+                    ROBOT_RELAY_POLICY_ARM_ACCEPTED, relay_result, 1U, 0U);
+                if (relay_result == 0U)
+                {
+                    RobotMotionController_Disarm(controller, now_us);
+                    accepted = 0U;
+                    reason = ROBOT_MOTION_ARM_REASON_INTERLOCK_OPEN;
+                }
             }
         }
     }
     else if (operation == 2U) /* DISARM */
     {
         RobotMotionController_Disarm(controller, now_us);
-        (void)RobotRelayPermitPolicy_Apply(
-            &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_DISARM);
+        {
+            uint8_t relay_result = RobotRelayPermitPolicy_Apply(
+                &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_DISARM);
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+                ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
+                ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
+                ROBOT_RELAY_POLICY_DISARM, relay_result, 0U, 0U);
+        }
         accepted = 1U;
     }
     else
@@ -975,6 +997,12 @@ static uint8_t FirmwareBenchControl(
     lcd_event.argument2 = RobotMotionController_GetFaultFlags(controller);
     LCD_DiagnosticPublishEvent(&lcd_event);
 #endif
+    (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+        (operation == 1U) ? ROBOT_MOTION_DIAG_EVENT_ARM_RESULT :
+                            ROBOT_MOTION_DIAG_EVENT_DISARM_RESULT,
+        ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U, request_id,
+        accepted, (int32_t)reason, (int32_t)RobotMotionController_GetState(controller),
+        RobotMotionController_GetFaultFlags(controller));
     return accepted;
 }
 

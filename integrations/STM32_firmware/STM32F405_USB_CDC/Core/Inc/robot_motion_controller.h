@@ -132,6 +132,7 @@ uint8_t RobotMotionController_Init(
     void *platform_context,
     const RobotMotionControllerConfig *config);
 
+/* Observer callbacks must be bounded and non-blocking; NULL disables tracing. */
 void RobotMotionController_SetDiagnosticObserver(
     RobotMotionController *controller,
     RobotMotionDiagnosticObserverFn observer,

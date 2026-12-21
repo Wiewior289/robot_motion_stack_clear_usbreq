@@ -99,6 +99,11 @@ typedef struct
     uint8_t bench_allow_initial_arm_without_stop_proof;
 } RobotMotionControllerConfig;
 
+typedef void (*RobotMotionDiagnosticObserverFn)(
+    void *context, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3);
+
 typedef struct
 {
     RobotControlDispatcher *dispatcher;
@@ -116,6 +121,8 @@ typedef struct
     uint8_t armed;
     uint8_t stop_request_active;
     uint8_t initial_arm_exception_available;
+    RobotMotionDiagnosticObserverFn diagnostic_observer;
+    void *diagnostic_observer_context;
 } RobotMotionController;
 
 uint8_t RobotMotionController_Init(
@@ -124,6 +131,11 @@ uint8_t RobotMotionController_Init(
     const RobotMotionPlatformOps *platform,
     void *platform_context,
     const RobotMotionControllerConfig *config);
+
+void RobotMotionController_SetDiagnosticObserver(
+    RobotMotionController *controller,
+    RobotMotionDiagnosticObserverFn observer,
+    void *context);
 
 /* ARM is an operator request; the controller remains authoritative. */
 uint8_t RobotMotionController_ArmWithReason(

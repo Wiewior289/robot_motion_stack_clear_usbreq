@@ -71,3 +71,12 @@ Never infer physical stop, relay position, contact interruption, current protect
 | IMU-RAW-PROFILE-001 | Android sensor registration | OWNER-CHOSEN PROFILE | USB probe intentionally registers only uncalibrated accelerometer, uncalibrated gyroscope and game rotation vector. Detector's raw-acceleration compatibility path with fixed startup gravity reference is the selected input path. | Preserved unchanged; raw-accelerometer startup gravity reference is covered by detector host tests. Do not add virtual sensors as part of the TILT math correction. |
 
 Historical synthetic-run counts from the audit-base generator remain observations of that old test configuration only. The corrected generator now has coherent source logic and Android build coverage, but still needs comparison against real target-device IMU traces. The TILT math has host regression coverage, not physical qualification. No physical safety qualification is implied.
+
+
+## Motion command-path diagnostics — 2026-12-21
+
+| Evidence ID | Layer | Status | Confirmed finding | Required validation |
+|---|---|---|---|---|
+| MOTION-DIAG-PATH-001 | STM32 controller/adapter diagnostic observer | HOST_TESTED / CI_CONFIRMED | Added COMMAND_DEQUEUED (0x0016), APPLY_BODY_VELOCITY_RESULT (0x0017) and STARTUP_OUTPUT_APPLIED (0x0018). Tests verify dequeue/apply ordering and that startup output is reported only after successful L298N SetWheel plus sequencer confirmation. Startup output event is emitted once per startup epoch per wheel. | STM32 CI run 50903073158 and Android CI run 50903073245 passed for source commit be9927f4b5fe4ee02c282ef87e1d5ddf79331846. Flash and execute on the vacuum platform; verify event sequence and physical motor behavior separately. |
+
+These events close the software-observation gap between dispatcher acceptance, controller dequeue, platform target acceptance and startup duty application. They do not prove physical voltage at the driver, IR input edges, wheel rotation or direction.

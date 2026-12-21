@@ -117,13 +117,13 @@ Unknown source IDs must be retained numerically by Android.
 | 0x0002 | ARM_RESULT | accepted (0/1) | ARM reason | controller state | fault flags |
 | 0x0003 | DISARM_REQUEST | request code | controller state | armed | fault flags |
 | 0x0004 | DISARM_RESULT | accepted (0/1) | controller state | armed | fault flags |
-| 0x0005 | RELAY_PERMIT_ACTION | policy action | policy reason | PC1 requested level | GPIO readback/unknown |
+| 0x0005 | RELAY_PERMIT_ACTION | policy action | policy call result (0/1) | PC1 requested level | GPIO readback/unknown |
 | 0x0006 | HEARTBEAT_STATE | accepted/expired | heartbeat sequence | session low 32 bits | watchdog age/unknown |
 | 0x0007 | MOTION_COMMAND_RESULT | command code | dispatcher result | controller state | fault flags |
-| 0x0008 | CONTROLLER_STATE | previous state | new state | stop reason | fault flags |
+| 0x0008 | CONTROLLER_STATE | previous state | new state | stop reason or 0xFFFFFFFF if unavailable | fault flags |
 | 0x0009 | FEEDBACK_READ | result | feedback_valid | stopped | fault flags |
 | 0x000A | WHEEL_FEEDBACK | wheel ID (0 left, 1 right) | signed speed mm/s | pulse count low 32 | feedback age ms |
-| 0x000B | WHEEL_CONTROL_MODE | wheel ID | control mode | estimator valid | startup state |
+| 0x000B | WHEEL_CONTROL_MODE | wheel ID | control mode | estimator valid | RobotWheelStartupAcquisition status |
 | 0x000C | WHEEL_TARGET | wheel ID | target speed mm/s | requested duty permille | control_valid |
 | 0x000D | PI_OUTPUT | wheel ID | measured speed mm/s | duty permille | update interval us |
 | 0x000E | DIRECTION_PREPARE | wheel ID | direction (-1/0/+1) | output action | result |
@@ -131,11 +131,11 @@ Unknown source IDs must be retained numerically by Android.
 | 0x0010 | OUTPUT_FAULT | fault source | driver result | fault flags | output state |
 | 0x0011 | PWM_REGISTER_SNAPSHOT | timer/channel ID | CCR value | CCER | BDTR/MOE or 0 if unavailable |
 | 0x0012 | GPIO_REGISTER_SNAPSHOT | port/pin ID | ODR bit | IDR bit | mode/config or 0 if unavailable |
-| 0x0013 | SESSION_CHANGE | old session low 32 bits | new session low 32 bits | controller state | armed |
+| 0x0013 | SESSION_CHANGE | old session low 32 bits | new session low 32 bits | controller state | armed or 0xFFFFFFFF if unavailable |
 | 0x0014 | WATCHDOG_EXPIRED | watchdog type | age us | controller state | fault flags |
 | 0x0015 | COMMAND_LEASE_EXPIRED | command ID | age us | controller state | fault flags |
 
-The event list is additive. Unknown future EVENT_CODE values must be preserved by Android.
+The event list is additive. Unknown future EVENT_CODE values must be preserved by Android. EVENT_FLAGS bit 1 marks fields whose value is unavailable; 0xFFFFFFFF is used as the numeric sentinel for unavailable u32 fields.
 Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
 samples only. Suggested maximum production rate is 100 events/s; the ring and poll policy
 must expose overflow rather than blocking a producer.
@@ -223,9 +223,33 @@ Integration:
 - USB detach/reconnect separates transport generations and never replays old queued commands;
 - diagnostic polling under maximum IMU load does not delay P0 STOP/P1 HEARTBEAT beyond existing scheduler behavior.
 
-## 11. Implementation boundary
+## 11. Implementation status (2026-12-21)
 
-This contract defines the proposed V1 wire channel. It does not claim that the C ring,
-STM32 event producers, C/Java codecs, Android scheduler integration, UI or CSV writer
-are implemented. Those require separate source changes and CI evidence. Physical GPIO,
-relay-contact, PWM pin and motor behavior still require hardware measurement.
+Status: SOURCE IMPLEMENTED; CI VALIDATION IN PROGRESS; HARDWARE VALIDATION PENDING.
+
+Implemented on feature/motion-diagnostic-csv-2026-12-20:
+- 128-record fixed STM32 ring, drop-newest overflow accounting and sequence numbers.
+- C request decoder/response encoder for 0x1B/0x1C, with bounded 8-record responses.
+- RobotMotionBench route handling and cached-response-compatible polling path.
+- Ring survives CZAR session rollover; sequence/ring are not reset by session change.
+- ARM/DISARM request/result, relay permit, GPIOC PC1 register snapshot, heartbeat,
+  motion command result, controller state, session change, watchdog and command lease events.
+- Rate-limited wheel feedback, wheel mode/startup state, target, PI duty, L298N command/
+  direction state, output fault and timer CCR/CCER/BDTR snapshots.
+- Java codec with strict length, correlation, reserved-field and sequence-bound checks.
+- Android scheduler slot separate from SERVICE_TIMING; diagnostic polling remains below
+  STOP/SET_MOTION/HEARTBEAT/BENCH_CONTROL and IMU_BATCH.
+- Top-level START DRIVE DIAGNOSTICS and STOP & SAVE controls; separate bounded asynchronous
+  CSV writer and metadata for transport generation, polling lifecycle, errors and drops.
+
+Known interpretation limits:
+- L298N direction/SetWheel status is sampled from applied driver state; the direct driver
+  return code is not yet exposed by a trace callback, so those records set EVENT_FLAGS bit 1.
+- PC1 ODR/IDR/MODER and PWM timer registers are MCU register snapshots, not physical voltage,
+  relay-contact, bridge-input or motor-torque measurements.
+- CSV is stored under the Android app-private files directory. Export/share UX is not part
+  of this V1 implementation.
+
+CI evidence must be recorded against the final HEAD. Hardware validation remains pending:
+USB detach/reconnect during a poll, response retry/ACK exhaustion, sustained IMU load,
+ring overflow accounting, and oscilloscope verification of PC1/ENA/ENB/IN1..IN4/PWM.

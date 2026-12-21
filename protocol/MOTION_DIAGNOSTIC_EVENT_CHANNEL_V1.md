@@ -1,6 +1,6 @@
 # MOTION DIAGNOSTIC EVENT CHANNEL V1
 
-Status: ADDITIVE APPLICATION CONTRACT; wire layout defined for implementation.
+Status: ADDITIVE APPLICATION CONTRACT; SOURCE IMPLEMENTED; CI PASS; HARDWARE VALIDATION PENDING.
 Transport: unchanged CZAR V1, one request/one response, existing ACK/retry.
 Application header: unchanged 12-byte ROBOT MOTION application header.
 Purpose: bounded causal event capture for ARM/DISARM, relay permit, motion controller,
@@ -225,7 +225,7 @@ Integration:
 
 ## 11. Implementation status (2026-12-21)
 
-Status: SOURCE IMPLEMENTED; CI VALIDATION IN PROGRESS; HARDWARE VALIDATION PENDING.
+Status: SOURCE IMPLEMENTED; STM32/ANDROID CI PASS; HARDWARE VALIDATION PENDING.
 
 Implemented on feature/motion-diagnostic-csv-2026-12-20:
 - 128-record fixed STM32 ring, drop-newest overflow accounting and sequence numbers.
@@ -250,6 +250,6 @@ Known interpretation limits:
 - CSV is stored under the Android app-private files directory. Export/share UX is not part
   of this V1 implementation.
 
-CI evidence must be recorded against the final HEAD. Hardware validation remains pending:
+CI evidence: STM32 static observer, STM32 host tests/build/link and Android unit tests/APK assembly PASS for source commit `05513633abd019603764380366a29fd1328536ef`. The current branch HEAD also contains documentation-only follow-up. Hardware validation remains pending:
 USB detach/reconnect during a poll, response retry/ACK exhaustion, sustained IMU load,
 ring overflow accounting, and oscilloscope verification of PC1/ENA/ENB/IN1..IN4/PWM.

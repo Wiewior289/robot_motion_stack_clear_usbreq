@@ -10,6 +10,7 @@ on:
       - work/traction-bringup-contract-2026-12-18
       - audit/traction-as-built-2026-12-19
       - fix/stop-authority-imu-tilt-2026-12-20
+      - feature/motion-diagnostic-csv-2026-12-20
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"

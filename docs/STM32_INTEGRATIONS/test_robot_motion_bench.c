@@ -352,20 +352,9 @@ static void test_config_set_v2_axis_detection_and_session_reset(void)
         assert(RobotMotionBench_Process(&bench, test_clock, test_led, &context) == 1U);
         assert(RobotMotionBench_GetResponse(&bench, &response_request,
                                             &response_payload, &response_len) == 1U);
-        if (i == (ROBOT_MOTION_BENCH_DIAGNOSTIC_INTERVAL_BATCHES - 1U))
-        {
-            assert(response_len == ROBOT_MOTION_V2_DIAGNOSTIC_WIRE_SIZE);
-            assert(response_payload[1U] == ROBOT_MOTION_TYPE_MOTION_RESULT_V2_DIAGNOSTIC);
-            assert(response_payload[56U] == (uint8_t)i);
-            /* First ten samples calibrate fixed gravity; baseline is not ready yet. */
-            assert(response_payload[100U] == ROBOT_MOTION_DIAG_STATE_ACCEL_VALID);
-            assert(response_payload[103U] == 0U);
-        }
-        else
-        {
-            assert(response_len == ROBOT_MOTION_RESULT_V2_WIRE_SIZE);
-            assert(response_payload[1U] == ROBOT_MOTION_TYPE_MOTION_RESULT_V2);
-        }
+        /* Stationary batches carry only the compact V2 result, never a periodic snapshot. */
+        assert(response_len == ROBOT_MOTION_RESULT_V2_WIRE_SIZE);
+        assert(response_payload[1U] == ROBOT_MOTION_TYPE_MOTION_RESULT_V2);
         assert(response_payload[22U] == ROBOT_MOTION_V2_EVENT_NONE);
         assert(response_payload[52U] == 2U);
         RobotMotionBench_Complete(&bench);

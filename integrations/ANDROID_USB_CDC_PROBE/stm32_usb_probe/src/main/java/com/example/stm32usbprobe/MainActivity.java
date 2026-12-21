@@ -115,8 +115,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         sampleQueue.clear();
                         txScheduler.clear();
                         diagnosticPollPending.set(false);
-                        MotionDiagnosticCsvWriter diagWriter = diagnosticCsvWriter;
-                        if (diagWriter != null) diagWriter.metadata("USB_DISCONNECT", SystemClock.elapsedRealtimeNanos(),
+                        MotionDiagnosticCsvWriter disconnectWriter = diagnosticCsvWriter;
+                        if (disconnectWriter != null) disconnectWriter.metadata("USB_DISCONNECT", SystemClock.elapsedRealtimeNanos(),
                                 transportGeneration, Integer.toUnsignedLong(sessionId));
                         abortPendingTransaction();
                         if (captureRunning.get()) stopCapture();

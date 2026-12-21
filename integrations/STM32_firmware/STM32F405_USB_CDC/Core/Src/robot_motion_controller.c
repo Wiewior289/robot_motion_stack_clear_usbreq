@@ -368,7 +368,7 @@ static void process_command(RobotMotionController *controller,
         target_angular_velocity);
     diagnostic_emit(controller, now_us,
         MOTION_DIAG_EVENT_APPLY_BODY_VELOCITY_RESULT,
-        (apply_result == ROBOT_MOTION_PLATFORM_OK) ? 0U : 2U,
+        2U,
         queued.command.command_id, target_linear_velocity,
         target_angular_velocity, (uint32_t)apply_result, 0xFFFFFFFFUL);
     if (apply_result != ROBOT_MOTION_PLATFORM_OK)

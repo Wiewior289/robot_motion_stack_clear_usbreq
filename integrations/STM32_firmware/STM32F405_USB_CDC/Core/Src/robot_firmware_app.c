@@ -404,7 +404,8 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
     WheelControlMode mode = motion_platform_adapter.wheel_mode[wheel];
     (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
         ROBOT_MOTION_DIAG_EVENT_WHEEL_FEEDBACK, ROBOT_MOTION_DIAG_SOURCE_WHEEL_ENCODER,
-        0U, motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+        (estimate->status == ROBOT_WHEEL_SPEED_VALID) ? 0U : 2U,
+        motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
         estimate->signed_speed_mm_s, estimate->pulse_count, estimate->edge_age_us / 1000U);
     if (motion_diag_previous_wheel_mode[wheel] != (uint8_t)mode)
     {
@@ -435,7 +436,8 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       }
       (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
           ROBOT_MOTION_DIAG_EVENT_PI_OUTPUT, ROBOT_MOTION_DIAG_SOURCE_WHEEL_ESTIMATOR_PI,
-          0U, motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+          (motion_platform_adapter.control.control_valid != 0U) ? 0U : 2U,
+          motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
           estimate->signed_speed_mm_s,
           (uint32_t)(int32_t)motion_platform_adapter.control.wheel_duty_permille[wheel],
           (uint32_t)(now_us - motion_platform_adapter.last_pi_update_us));

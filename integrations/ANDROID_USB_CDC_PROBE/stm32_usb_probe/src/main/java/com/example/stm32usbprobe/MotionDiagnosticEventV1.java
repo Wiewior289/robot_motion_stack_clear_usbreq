@@ -58,9 +58,11 @@ final class MotionDiagnosticEventV1 {
         List<Record> records = new ArrayList<>(count);
         int offset = HEADER + RESPONSE_HEADER;
         for (int i = 0; i < count; i++, offset += RECORD_SIZE) {
+            int eventFlags = payload[offset + 11] & 0xff;
+            if ((eventFlags & ~3) != 0) throw new IllegalArgumentException("Reserved event flags are nonzero");
             records.add(new Record(u32(payload, offset), u32(payload, offset + 4),
                     u16(payload, offset + 8), payload[offset + 10] & 0xff,
-                    payload[offset + 11] & 0xff, u32(payload, offset + 12),
+                    eventFlags, u32(payload, offset + 12),
                     (int) u32(payload, offset + 16), (int) u32(payload, offset + 20),
                     u32(payload, offset + 24), u32(payload, offset + 28)));
         }

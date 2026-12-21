@@ -3,6 +3,31 @@
 #include <limits.h>
 #include <string.h>
 
+#define MOTION_DIAG_EVENT_COMMAND_DEQUEUED 0x0016U
+#define MOTION_DIAG_EVENT_APPLY_BODY_VELOCITY_RESULT 0x0017U
+
+static void diagnostic_emit(
+    RobotMotionController *controller, uint32_t now_us, uint16_t event_code,
+    uint8_t flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    if ((controller != NULL) && (controller->diagnostic_observer != NULL))
+        controller->diagnostic_observer(
+            controller->diagnostic_observer_context, now_us, event_code,
+            flags, command_id, arg0, arg1, arg2, arg3);
+}
+
+void RobotMotionController_SetDiagnosticObserver(
+    RobotMotionController *controller,
+    RobotMotionDiagnosticObserverFn observer,
+    void *context)
+{
+    if (controller == NULL)
+        return;
+    controller->diagnostic_observer = observer;
+    controller->diagnostic_observer_context = context;
+}
+
 static uint8_t abs_within_limit(int32_t value, int32_t limit)
 {
     if (limit <= 0)
@@ -278,10 +303,16 @@ static void process_command(RobotMotionController *controller,
     RobotControlQueuedCommand queued;
     int32_t target_linear_velocity;
     int32_t target_angular_velocity;
+    RobotMotionPlatformResult apply_result;
 
     if (RobotControlDispatcher_TakeNextCommand(
             controller->dispatcher, &queued) == 0U)
         return;
+
+    diagnostic_emit(controller, now_us, MOTION_DIAG_EVENT_COMMAND_DEQUEUED,
+        0U, queued.command.command_id,
+        queued.command.command_code, queued.command.valid_for_ms,
+        queued.session_id, queued.accepted_at_us);
 
     if (queued.command.command_code == ROBOT_CONTROL_COMMAND_STOP)
     {
@@ -331,10 +362,16 @@ static void process_command(RobotMotionController *controller,
         return;
     }
 
-    if (controller->platform->apply_body_velocity(
-            controller->platform_context,
-            target_linear_velocity,
-            target_angular_velocity) != ROBOT_MOTION_PLATFORM_OK)
+    apply_result = controller->platform->apply_body_velocity(
+        controller->platform_context,
+        target_linear_velocity,
+        target_angular_velocity);
+    diagnostic_emit(controller, now_us,
+        MOTION_DIAG_EVENT_APPLY_BODY_VELOCITY_RESULT,
+        (apply_result == ROBOT_MOTION_PLATFORM_OK) ? 0U : 2U,
+        queued.command.command_id, target_linear_velocity,
+        target_angular_velocity, (uint32_t)apply_result, 0xFFFFFFFFUL);
+    if (apply_result != ROBOT_MOTION_PLATFORM_OK)
     {
         enter_fault(controller, 0x20000000UL);
         return;

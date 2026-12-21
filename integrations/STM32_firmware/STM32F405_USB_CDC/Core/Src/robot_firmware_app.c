@@ -384,7 +384,8 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
           ROBOT_MOTION_DIAG_EVENT_WHEEL_CONTROL_MODE,
           ROBOT_MOTION_DIAG_SOURCE_VACUUM_PLATFORM_ADAPTER, 0U,
           motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
-          (int32_t)mode, (estimate->status == ROBOT_WHEEL_SPEED_VALID) ? 1U : 0U, 0U);
+          (int32_t)mode, (estimate->status == ROBOT_WHEEL_SPEED_VALID) ? 1U : 0U,
+          (uint32_t)motion_platform_adapter.startup_acquisition[wheel].status);
       motion_diag_previous_wheel_mode[wheel] = (uint8_t)mode;
     }
     if (motion_platform_adapter.control.target_valid != 0U)
@@ -416,7 +417,8 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
         (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
             ROBOT_MOTION_DIAG_EVENT_PWM_REGISTER_SNAPSHOT,
             ROBOT_MOTION_DIAG_SOURCE_STM32_TIMER_GPIO, 1U,
-            motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
+            motion_bench.control_dispatcher.active_command_id,
+            (int32_t)(((uint32_t)wheel << 16U) | (channel & 0xFFFFU)),
             (int32_t)ccr, timer->Instance->CCER, timer->Instance->BDTR);
       }
     }
@@ -1316,9 +1318,9 @@ void RobotFirmwareApp_Service(void)
           {
             (void)RobotMotionBench_DiagnosticPush(&motion_bench, control_now_us,
                 ROBOT_MOTION_DIAG_EVENT_CONTROLLER_STATE,
-                ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U,
+                ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 2U,
                 motion_bench.control_dispatcher.active_command_id,
-                motion_diag_previous_controller_state, state, 0U,
+                motion_diag_previous_controller_state, state, 0xFFFFFFFFUL,
                 RobotMotionController_GetFaultFlags(&motion_controller));
             motion_diag_previous_controller_state = state;
           }

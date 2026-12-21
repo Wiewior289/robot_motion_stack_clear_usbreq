@@ -440,6 +440,10 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
           (uint32_t)(int32_t)motion_platform_adapter.control.wheel_duty_permille[wheel],
           (uint32_t)(now_us - motion_platform_adapter.last_pi_update_us));
     }
+    else
+    {
+      motion_diag_previous_target_valid[wheel] = 0U;
+    }
     if ((motion_platform_adapter.drive != NULL) &&
         (motion_platform_adapter.drive->started != 0U))
     {

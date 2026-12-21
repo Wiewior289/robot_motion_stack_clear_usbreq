@@ -3,6 +3,7 @@
 #include "robot_control_dispatcher.h"
 #include "robot_application_router.h"
 #include "robot_service_timing_link_v1.h"
+#include "robot_motion_diagnostic_v1.h"
 
 #include <string.h>
 
@@ -240,12 +241,22 @@ void RobotMotionBench_Init(RobotMotionBench *bench)
     bench->next_event_id = 1U;
     RobotMotionConfig_Defaults(&bench->config);
     RobotMotionDetectorV2_Init(&bench->adaptive_detector);
+    RobotMotionDiagnosticRing_Init(&bench->diagnostic_ring);
     RobotControlDispatcher_Init(&bench->control_dispatcher);
     (void)RobotPeripheralController_Init(
         &bench->peripheral_controller,
         &bench_peripheral_ops,
         NULL,
         ROBOT_MOTION_BENCH_PERIPHERAL_MAX_LEASE_US);
+}
+
+uint8_t RobotMotionBench_DiagnosticPush(RobotMotionBench *bench,
+    uint32_t timestamp_us, uint16_t event_code, uint8_t source_id, uint8_t event_flags,
+    uint32_t command_id, int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    if (bench == NULL) return 0U;
+    return RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring, timestamp_us,
+        event_code, source_id, event_flags, command_id, arg0, arg1, arg2, arg3);
 }
 
 void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
@@ -437,6 +448,40 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
         {
             bench->request.status = CZAR_STATUS_OK;
             bench->response_payload_len = (uint16_t)config_length;
+        }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if (route == ROBOT_APPLICATION_ROUTE_MOTION_DIAGNOSTIC_REQUEST)
+    {
+        RobotMotionDiagnosticRequest diagnostic_request;
+        size_t diagnostic_length = 0U;
+        if (RobotMotionDiagnosticV1_DecodeRequest(bench->request_payload,
+                bench->request_payload_len, &diagnostic_request) == 0U)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+        }
+        else
+        {
+            response_message_id = bench->next_message_id++;
+            if (bench->next_message_id == 0U) bench->next_message_id = 1U;
+            if (RobotMotionDiagnosticV1_EncodeResponse(&bench->diagnostic_ring,
+                    &diagnostic_request, response_message_id,
+                    bench->response_payload, sizeof(bench->response_payload),
+                    &diagnostic_length) == 0U)
+            {
+                bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+                bench->application_decode_errors++;
+                bench->response_payload_len = 0U;
+            }
+            else
+            {
+                bench->request.status = CZAR_STATUS_OK;
+                bench->response_payload_len = (uint16_t)diagnostic_length;
+            }
         }
         bench->processed = 1U;
         return 1U;

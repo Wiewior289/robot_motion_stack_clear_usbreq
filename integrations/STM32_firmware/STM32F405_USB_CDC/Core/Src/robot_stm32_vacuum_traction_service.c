@@ -41,6 +41,7 @@ static void clear_wheel_startup(
     RobotWheelStartupAcquisition_Cancel(
         &adapter->startup_acquisition[wheel]);
     adapter->startup_baseline_pending[wheel] = 0U;
+    adapter->startup_output_logged[wheel] = 0U;
 }
 
 static void latch_traction_fault(
@@ -389,13 +390,16 @@ static uint8_t apply_one_wheel(
         (void)memset(&adapter->stop_qualifier[wheel], 0,
                      sizeof(adapter->stop_qualifier[wheel]));
         if ((adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP) &&
-            (command != 0) && (adapter->diagnostic_observer != NULL))
+            (command != 0) &&
+            (adapter->startup_output_logged[wheel] == 0U))
         {
-            adapter->diagnostic_observer(
-                adapter->diagnostic_observer_context, now_us, 0x0018U,
-                0U, 0xFFFFFFFFUL, (int32_t)wheel, command,
-                (uint32_t)status,
-                (uint32_t)adapter->startup_acquisition[wheel].status);
+            if (adapter->diagnostic_observer != NULL)
+                adapter->diagnostic_observer(
+                    adapter->diagnostic_observer_context, now_us, 0x0018U,
+                    0U, 0xFFFFFFFFUL, (int32_t)wheel, command,
+                    (uint32_t)status,
+                    (uint32_t)adapter->startup_acquisition[wheel].status);
+            adapter->startup_output_logged[wheel] = 1U;
         }
         return 1U;
     }

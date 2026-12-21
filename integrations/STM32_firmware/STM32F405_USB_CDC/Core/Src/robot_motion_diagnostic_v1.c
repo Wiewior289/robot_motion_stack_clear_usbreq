@@ -52,7 +52,7 @@ uint8_t RobotMotionDiagnosticV1_DecodeRequest(const uint8_t *payload, size_t len
         (payload[2]!=0U)||(payload[3]!=0U)) return 0U;
     body=get_u16(payload+4);
     if ((body!=ROBOT_MOTION_DIAG_REQUEST_BODY_SIZE)||(payload[6]!=0U)||(payload[7]!=0U) ||
-        (payload[17]!=0U)||(get_u16(payload+18)!=0U)) return 0U;
+        (payload[14]!=0U)||(payload[15]!=0U)) return 0U;
     if ((payload[12]<1U)||(payload[12]>ROBOT_MOTION_DIAG_MAX_RECORDS)||(payload[13]!=0U)) return 0U;
     out->message_id=get_u32(payload+8); out->max_records=payload[12];
     return 1U;
@@ -74,7 +74,8 @@ uint8_t RobotMotionDiagnosticV1_EncodeResponse(
     out[0]=ROBOT_MOTION_SCHEMA_VERSION; out[1]=ROBOT_MOTION_DIAG_TYPE_RESPONSE;
     put_u16(out+4,(uint16_t)body_len); put_u32(out+8,response_message_id);
     put_u32(out+12,request->message_id);
-    put_u32(out+16,0U); /* response header starts after common application header */
+    put_u32(out+12,request->message_id);
+    put_u32(out+16,0U);
     put_u32(out+20,0U);
     put_u32(out+24,ring->total_drops);
     out[28]=count; out[29]=(ring->overflow_seen!=0U)?1U:0U;
@@ -87,11 +88,9 @@ uint8_t RobotMotionDiagnosticV1_EncodeResponse(
                    ((size_t)i*ROBOT_MOTION_DIAG_RECORD_SIZE),r);
         cursor=(uint16_t)((cursor+1U)%ROBOT_MOTION_DIAG_RING_CAPACITY);
     }
-    put_u32(out+16,request->message_id); /* IN_REPLY_TO_MESSAGE_ID */
-    put_u32(out+20,first); put_u32(out+24,last);
-    put_u32(out+28,ring->total_drops);
-    out[32]=count; out[33]=(ring->overflow_seen!=0U)?1U:0U;
-    /* reserved bytes 34..35 remain zero */
+    put_u32(out+16,first);
+    put_u32(out+20,last);
+    /* drops/count/flags were written above; reserved bytes 30..31 remain zero. */
     ring->tail=cursor;
     ring->count=(uint16_t)(ring->count-count);
     *out_length=total_len;

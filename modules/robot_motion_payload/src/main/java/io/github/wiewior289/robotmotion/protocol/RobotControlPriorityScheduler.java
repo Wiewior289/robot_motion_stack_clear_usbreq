@@ -17,6 +17,7 @@ public final class RobotControlPriorityScheduler<T> {
         IMU_BATCH,
         VISION_EVENT,
         SERVICE_TIMING,
+        MOTION_DIAGNOSTIC,
         BENCH_CONTROL
     }
 
@@ -130,7 +131,7 @@ public final class RobotControlPriorityScheduler<T> {
     public synchronized Entry<T> offerDiagnostic(T payload, long enqueuedAtNs) {
         if (payload == null) throw new IllegalArgumentException("payload == null");
         Entry<T> replaced = diagnosticRequest;
-        diagnosticRequest = new Entry<>(Kind.SERVICE_TIMING, payload, enqueuedAtNs);
+        diagnosticRequest = new Entry<>(Kind.MOTION_DIAGNOSTIC, payload, enqueuedAtNs);
         notifyAll();
         return replaced;
     }
@@ -144,12 +145,14 @@ public final class RobotControlPriorityScheduler<T> {
         }
         Entry<T> control = controlQueue.pollFirst();
         if (control != null) return control;
+        Entry<T> telemetry = telemetryQueue.pollFirst();
+        if (telemetry != null) return telemetry;
         if (diagnosticRequest != null) {
             Entry<T> result = diagnosticRequest;
             diagnosticRequest = null;
             return result;
         }
-        return telemetryQueue.pollFirst();
+        return null;
     }
 
     /**

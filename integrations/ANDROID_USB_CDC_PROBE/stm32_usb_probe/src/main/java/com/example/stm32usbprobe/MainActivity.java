@@ -2505,7 +2505,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             case 15: return "SET_WHEEL_RESULT"; case 16: return "OUTPUT_FAULT";
             case 17: return "PWM_REGISTER_SNAPSHOT"; case 18: return "GPIO_REGISTER_SNAPSHOT";
             case 19: return "SESSION_CHANGE"; case 20: return "WATCHDOG_EXPIRED";
-            case 21: return "COMMAND_LEASE_EXPIRED"; default: return "UNKNOWN";
+            case 21: return "COMMAND_LEASE_EXPIRED";
+            case 22: return "COMMAND_DEQUEUED";
+            case 23: return "APPLY_BODY_VELOCITY_RESULT";
+            case 24: return "STARTUP_OUTPUT_APPLIED";
+            default: return "UNKNOWN";
         }
     }
 

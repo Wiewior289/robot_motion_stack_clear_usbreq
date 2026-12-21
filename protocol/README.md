@@ -15,6 +15,7 @@ Implementation status does not belong in this wire-contract index. Consult [Curr
 7. **ROBOT FAULT FLAGS V1** — shared FAULT_FLAGS bitmask used by MOTION_STATUS and PLATFORM_TELEMETRY.
 8. **ROBOT SERVICE TIMING V1** — read-only service timing diagnostics.
 9. **BENCH CONTROL V1** — bench-only ARM/DISARM request and authoritative response; it does not modify frozen ROBOT CONTROL LINK V1 or CZAR V1.
+10. **MOTION DIAGNOSTIC EVENT CHANNEL V1** — opt-in polled causal event log for controller, relay and traction output diagnostics.
 
 Do not change CZAR V1 or existing core message bodies to add a new application feature. Use an additive message type with an explicit body contract and literal vectors, or introduce a new schema version only when an existing message's bytes/semantics must change.
 
@@ -36,6 +37,8 @@ Do not change CZAR V1 or existing core message bodies to add a new application f
 | 0x18 | SERVICE_TIMING_RESPONSE | STM32 → Android | ROBOT_SERVICE_TIMING_V1.md |
 | 0x19 | BENCH_CONTROL_COMMAND | Android → STM32 | BENCH_CONTROL_V1.md |
 | 0x1A | BENCH_CONTROL_RESPONSE | STM32 → Android | BENCH_CONTROL_V1.md |
+| 0x1B | MOTION_DIAGNOSTIC_REQUEST | Android → STM32 | MOTION_DIAGNOSTIC_EVENT_CHANNEL_V1.md |
+| 0x1C | MOTION_DIAGNOSTIC_RESPONSE | STM32 → Android | MOTION_DIAGNOSTIC_EVENT_CHANNEL_V1.md |
 | 0x20 | VISION_EVENT | Android → STM32 | No complete contract; reserved/proposal, must not be transmitted |
 | 0x30 | CONFIG_COMMAND | Android → STM32 | ROBOT_MOTION_CONFIG_V1.md |
 | 0x31 | CONFIG_RESPONSE | STM32 → Android | ROBOT_MOTION_CONFIG_V1.md |

@@ -307,6 +307,10 @@ uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
     if ((bench->config_session_id != 0U) &&
         (bench->config_session_id != request->session_id))
     {
+        (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring, rx_timestamp_us,
+            ROBOT_MOTION_DIAG_EVENT_SESSION_CHANGE, ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP,
+            0U, 0U, (int32_t)bench->config_session_id, (int32_t)request->session_id,
+            RobotControlDispatcher_GetState(&bench->control_dispatcher), 0U);
         RobotMotionConfig_Defaults(&bench->config);
         RobotControlDispatcher_ResetSession(&bench->control_dispatcher,
                                             request->session_id);
@@ -693,6 +697,41 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
 
         if (handled != 0U)
         {
+            if (decode_status == ROBOT_MOTION_STATUS_OK)
+            {
+                if (route == ROBOT_APPLICATION_ROUTE_HEARTBEAT)
+                {
+                    RobotControlHeartbeat heartbeat;
+                    if (RobotControlLinkV1_DecodeHeartbeat(bench->request_payload,
+                            bench->request_payload_len, &heartbeat) == ROBOT_MOTION_STATUS_OK)
+                        (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring,
+                            bench->rx_timestamp_us, ROBOT_MOTION_DIAG_EVENT_HEARTBEAT_STATE,
+                            ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U, 0U, 1,
+                            (int32_t)heartbeat.heartbeat_counter,
+                            (uint32_t)bench->request.session_id,
+                            (uint32_t)(bench->rx_timestamp_us -
+                                bench->control_dispatcher.last_heartbeat_us));
+                }
+                else
+                {
+                    RobotControlMotionStatus motion_status;
+                    if (RobotControlLinkV1_DecodeMotionStatus(bench->response_payload,
+                            control_length, &motion_status) == ROBOT_MOTION_STATUS_OK)
+                    {
+                        RobotControlMotionCommand motion_command;
+                        int32_t command_code = 0;
+                        if (RobotControlLinkV1_DecodeMotionCommand(bench->request_payload,
+                                bench->request_payload_len, &motion_command) == ROBOT_MOTION_STATUS_OK)
+                            command_code = motion_command.command_code;
+                        (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring,
+                            bench->rx_timestamp_us, ROBOT_MOTION_DIAG_EVENT_MOTION_COMMAND_RESULT,
+                            ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
+                            motion_status.command_id, command_code,
+                            motion_status.command_result, motion_status.motion_state,
+                            motion_status.fault_flags);
+                    }
+                }
+            }
             if (decode_status != ROBOT_MOTION_STATUS_OK)
             {
                 bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;

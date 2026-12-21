@@ -32,7 +32,7 @@ static void test_ring_and_response(void){
     assert(out[12]==0x44U && out[15]==0x11U); /* in_reply_to */
     assert(out[16]==1U && out[20]==8U); /* first/last record sequence */
     assert(out[24]==1U && out[28]==8U && out[29]==1U);
-    assert(out[36]==1U && out[40]==100U); /* first record sequence/timestamp */
+    assert(out[32]==1U && out[36]==100U); /* first record sequence/timestamp */
     assert(ring.count==120U);
     assert(RobotMotionDiagnosticV1_EncodeResponse(&ring,&req,9U,out,8U,&len)==0U);
     assert(ring.count==120U); /* encode failure never drains ring */

@@ -268,6 +268,22 @@ static uint32_t lcd_observed_command_id;
 static uint8_t lcd_observed_command_valid;
 #endif
 
+static void FirmwareMotionDiagnosticObserver(
+    void *context, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    RobotMotionBench *bench = (RobotMotionBench *)context;
+    if (bench == NULL)
+        return;
+    (void)RobotMotionBench_DiagnosticPush(
+        bench, timestamp_us, event_code,
+        (event_code == ROBOT_MOTION_DIAG_EVENT_STARTUP_OUTPUT_APPLIED) ?
+            ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT :
+            ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+        event_flags, command_id, arg0, arg1, arg2, arg3);
+}
+
 static void CZAR_OnFrame(void *context, const CzarRequest *request);
 static void CZAR_TxPump(void);
 static uint32_t MotionBench_NowUs(void *context);
@@ -1199,6 +1215,8 @@ uint8_t RobotFirmwareApp_HostTestInit(
   /* Controller readiness remains revoked until explicit BENCH_CONTROL ARM. */
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
+  RobotMotionController_SetDiagnosticObserver(
+      &motion_controller, FirmwareMotionDiagnosticObserver, &motion_bench);
   return 1U;
 }
 
@@ -1321,6 +1339,10 @@ void RobotFirmwareApp_Init(void)
       &motion_bench.control_dispatcher, 0U);
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
+  RobotMotionController_SetDiagnosticObserver(
+      &motion_controller, FirmwareMotionDiagnosticObserver, &motion_bench);
+  RobotStm32VacuumPlatformAdapter_SetDiagnosticObserver(
+      &motion_platform_adapter, FirmwareMotionDiagnosticObserver, &motion_bench);
 
   RobotMotionLed_Init();
 

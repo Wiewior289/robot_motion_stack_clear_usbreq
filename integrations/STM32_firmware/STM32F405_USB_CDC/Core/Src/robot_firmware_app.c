@@ -201,6 +201,8 @@ static RobotL298nDrive traction_drive;
 static uint32_t motion_diag_last_traction_sample_us;
 static uint8_t motion_diag_previous_wheel_mode[2] = {0xFFU, 0xFFU};
 static uint8_t motion_diag_previous_controller_state = 0xFFU;
+static uint8_t motion_diag_watchdog_logged;
+static uint8_t motion_diag_lease_logged;
 static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
     .wheel = {
         [ROBOT_WHEEL_ENCODER_LEFT] = {720U, 191640U, 100000U},
@@ -1313,6 +1315,42 @@ void RobotFirmwareApp_Service(void)
         RobotMotionController_Step(&motion_controller, control_now_us);
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         {
+          uint8_t expired = RobotControlDispatcher_IsLinkWatchdogExpired(
+              &motion_bench.control_dispatcher, control_now_us,
+              ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US);
+          if ((expired != 0U) && (motion_diag_watchdog_logged == 0U))
+          {
+            uint8_t unavailable = (motion_bench.control_dispatcher.heartbeat_seen == 0U);
+            uint32_t age_us = unavailable ? 0xFFFFFFFFUL :
+                (uint32_t)(control_now_us - motion_bench.control_dispatcher.last_heartbeat_us);
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench, control_now_us,
+                ROBOT_MOTION_DIAG_EVENT_WATCHDOG_EXPIRED,
+                ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, unavailable ? 2U : 0U,
+                motion_bench.control_dispatcher.active_command_id, 1, (int32_t)age_us,
+                RobotMotionController_GetState(&motion_controller),
+                RobotMotionController_GetFaultFlags(&motion_controller));
+            motion_diag_watchdog_logged = 1U;
+          }
+          else if (expired == 0U) motion_diag_watchdog_logged = 0U;
+
+          expired = RobotControlDispatcher_IsCommandLeaseExpired(
+              &motion_bench.control_dispatcher, control_now_us);
+          if ((expired != 0U) && (motion_diag_lease_logged == 0U))
+          {
+            uint32_t age_us = (uint32_t)(control_now_us -
+                motion_bench.control_dispatcher.command_lease_start_us);
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench, control_now_us,
+                ROBOT_MOTION_DIAG_EVENT_COMMAND_LEASE_EXPIRED,
+                ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
+                motion_bench.control_dispatcher.active_command_id, (int32_t)age_us,
+                RobotMotionController_GetState(&motion_controller),
+                RobotMotionController_GetFaultFlags(&motion_controller), 0U);
+            motion_diag_lease_logged = 1U;
+          }
+          else if (expired == 0U) motion_diag_lease_logged = 0U;
+        }
+        {
+
           uint8_t state = (uint8_t)RobotMotionController_GetState(&motion_controller);
           if (motion_diag_previous_controller_state != state)
           {

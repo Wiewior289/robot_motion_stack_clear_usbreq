@@ -889,8 +889,8 @@ static uint8_t FirmwareBenchControl(
     RobotMotionController *controller = (RobotMotionController *)context;
     RobotMotionArmReason reason = ROBOT_MOTION_ARM_REASON_NONE;
     uint8_t accepted = 0U;
-#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     uint32_t request_id = 0U;
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     LcdDiagnosticEvent lcd_event;
     if (motion_bench.request_payload_len >= 20U)
         request_id = (uint32_t)motion_bench.request_payload[12U] |

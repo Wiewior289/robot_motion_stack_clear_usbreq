@@ -267,6 +267,6 @@ Known interpretation limits:
 - CSV is stored under the Android app-private files directory. Export/share UX is not part
   of this V1 implementation.
 
-CI evidence: STM32 static observer, STM32 host tests/build/link and Android unit tests/APK assembly PASS for source commit `05513633abd019603764380366a29fd1328536ef`. The current branch HEAD also contains documentation-only follow-up. Hardware validation remains pending:
+CI evidence: STM32 static observer, STM32 host tests/build/link and Android unit tests/APK assembly PASS for source commit `05513633abd019603764380366a29fd1328536ef`. The additive command-path event implementation also passed STM32 CI run `50903073158` and Android CI run `50903073245` for source commit `be9927f4b5fe4ee02c282ef87e1d5ddf79331846`. Hardware validation remains pending. Hardware validation remains pending:
 USB detach/reconnect during a poll, response retry/ACK exhaustion, sustained IMU load,
 ring overflow accounting, and oscilloscope verification of PC1/ENA/ENB/IN1..IN4/PWM.

@@ -134,6 +134,18 @@ Unknown source IDs must be retained numerically by Android.
 | 0x0013 | SESSION_CHANGE | old session low 32 bits | new session low 32 bits | controller state | armed or 0xFFFFFFFF if unavailable |
 | 0x0014 | WATCHDOG_EXPIRED | watchdog type | age us | controller state | fault flags |
 | 0x0015 | COMMAND_LEASE_EXPIRED | command ID | age us | controller state | fault flags |
+| 0x0016 | COMMAND_DEQUEUED | command code | valid_for_ms | CZAR session ID | accepted_at_us |
+| 0x0017 | APPLY_BODY_VELOCITY_RESULT | requested linear mm/s | requested angular mrad/s | platform result (0=OK) | 0xFFFFFFFF unavailable |
+| 0x0018 | STARTUP_OUTPUT_APPLIED | wheel ID (0 left, 1 right) | signed startup command permille | L298N driver result (0=OK) | startup acquisition status |
+
+COMMAND_DEQUEUED is emitted only after RobotMotionController takes a queued command.
+APPLY_BODY_VELOCITY_RESULT is emitted around the platform callback and distinguishes a
+controller dequeue from successful target acceptance by the platform adapter. Its EVENT_FLAGS
+bit 1 is set because ARG3 is unavailable. STARTUP_OUTPUT_APPLIED is emitted only after
+RobotL298nDrive_SetWheel returns OK and the output sequencer confirms the applied command;
+it is an MCU software/driver observation, not a physical voltage or motor-motion measurement.
+COMMAND_ID is 0xFFFFFFFF for STARTUP_OUTPUT_APPLIED because the adapter does not own the
+application command identity; correlate it by timestamp with the controller events.
 
 The event list is additive. Unknown future EVENT_CODE values must be preserved by Android. EVENT_FLAGS bit 1 marks fields whose value is unavailable; 0xFFFFFFFF is used as the numeric sentinel for unavailable u32 fields.
 Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
@@ -241,6 +253,11 @@ Implemented on feature/motion-diagnostic-csv-2026-12-20:
   STOP/SET_MOTION/HEARTBEAT/BENCH_CONTROL and IMU_BATCH.
 - Top-level START DRIVE DIAGNOSTICS and STOP & SAVE controls; separate bounded asynchronous
   CSV writer and metadata for transport generation, polling lifecycle, errors and drops.
+
+New command-path events:
+- COMMAND_DEQUEUED records the controller taking a command from the dispatcher slot.
+- APPLY_BODY_VELOCITY_RESULT records the platform callback result separately from dispatcher acceptance.
+- STARTUP_OUTPUT_APPLIED records successful nonzero startup duty application through the L298N driver and output sequencer.
 
 Known interpretation limits:
 - L298N direction/SetWheel status is sampled from applied driver state; the direct driver

@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -43,8 +44,14 @@ final class MotionDiagnosticCsvWriter {
     }
 
     void metadata(String detail, long elapsedNs, long generation, long sessionId) {
-        offer(row("METADATA", elapsedNs, System.currentTimeMillis(), generation, sessionId,
-                "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", detail));
+        String[] fields = new String[24];
+        Arrays.fill(fields, "");
+        fields[0] = Long.toString(elapsedNs);
+        fields[1] = Long.toString(System.currentTimeMillis());
+        fields[2] = Long.toString(generation);
+        fields[3] = Long.toUnsignedString(sessionId);
+        fields[23] = detail == null ? "" : detail;
+        offer(row("METADATA", (Object[]) fields));
     }
 
     private void runWriter() {

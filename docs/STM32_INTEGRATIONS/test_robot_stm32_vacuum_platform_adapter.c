@@ -432,8 +432,6 @@ static void test_l298n_binding_and_nonblocking_reversal(void)
     RobotL298nDrive drive;
     RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
-    StartupDiagnosticCapture startup_capture = {0};
-
     memset(&encoder, 0, sizeof(encoder));
     memset(&drive, 0, sizeof(drive));
     memset(&g_snapshot, 0, sizeof(g_snapshot));
@@ -874,6 +872,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     RobotL298nDrive drive;
     RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    StartupDiagnosticCapture startup_capture = {0};
 
     memset(&encoder, 0, sizeof(encoder));
     memset(&drive, 0, sizeof(drive));

@@ -2414,6 +2414,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             diagnosticPollPending.set(false);
             return;
         }
+        MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+        if (writer != null) writer.metadata("POLL_QUEUED", now,
+                activeTransportGeneration, Integer.toUnsignedLong(sessionId));
         ensureTxOwnerRunning();
     }
 
@@ -2426,6 +2429,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             byte[] payload = MotionDiagnosticEventV1.encodeRequest(
                     Integer.toUnsignedLong(messageId), maxRecords);
             long sendNs = SystemClock.elapsedRealtimeNanos();
+            MotionDiagnosticCsvWriter queuedWriter = diagnosticCsvWriter;
+            if (queuedWriter != null) queuedWriter.metadata("POLL_DEQUEUED;queue_wait_ns="
+                    + Math.max(0L, dequeuedAtNs - enqueuedAtNs), sendNs,
+                    queuedGeneration, Integer.toUnsignedLong(sessionId));
             RawTransaction raw = executeCzarRaw(payload);
             if (!raw.ok || raw.response == null) {
                 MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
@@ -2437,6 +2444,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     MotionDiagnosticEventV1.decodeResponse(raw.response.payload,
                             Integer.toUnsignedLong(messageId), maxRecords);
             MotionDiagnosticCsvWriter writer = diagnosticCsvWriter;
+            if (writer != null) writer.metadata("POLL_COMPLETED;records=" + response.records.size()
+                    + ";rtt_ns=" + raw.rttNs, SystemClock.elapsedRealtimeNanos(),
+                    queuedGeneration, Integer.toUnsignedLong(raw.response.sessionId));
             if (writer == null || !diagnosticRecorderActive.get()) return;
             long elapsed = SystemClock.elapsedRealtimeNanos();
             long wall = System.currentTimeMillis();

@@ -979,11 +979,12 @@ static uint8_t FirmwareBenchControl(
     (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
         (operation == 1U) ? ROBOT_MOTION_DIAG_EVENT_ARM_REQUEST :
                             ROBOT_MOTION_DIAG_EVENT_DISARM_REQUEST,
-        ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U, request_id,
+        ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+        ((controller != NULL) && (controller->initialized != 0U)) ? 0U : 2U,
+        request_id, (int32_t)operation,
         (controller != NULL) ? (int32_t)RobotMotionController_GetState(controller) : -1,
-        (controller != NULL) ? (int32_t)controller->armed : 0,
-        (controller != NULL) ? RobotMotionController_GetFaultFlags(controller) : 0x80000000UL,
-        0U);
+        (controller != NULL) ? (uint32_t)controller->armed : 0xFFFFFFFFUL,
+        (controller != NULL) ? RobotMotionController_GetFaultFlags(controller) : 0xFFFFFFFFUL);
 
     if ((controller == NULL) || (controller->initialized == 0U))
     {
@@ -1004,6 +1005,12 @@ static uint8_t FirmwareBenchControl(
         lcd_event.argument2 = 0x80000000UL;
         LCD_DiagnosticPublishEvent(&lcd_event);
 #endif
+        (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+            (operation == 1U) ? ROBOT_MOTION_DIAG_EVENT_ARM_RESULT :
+                                ROBOT_MOTION_DIAG_EVENT_DISARM_RESULT,
+            ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 2U, request_id,
+            0, (int32_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED,
+            0xFFFFFFFFUL, 0x80000000UL);
         return 0U;
     }
 
@@ -1023,8 +1030,8 @@ static uint8_t FirmwareBenchControl(
                     &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_ARM_ACCEPTED);
                 (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
                     ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
-                    ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
-                    ROBOT_RELAY_POLICY_ARM_ACCEPTED, relay_result, 1U, 0U);
+                    ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 2U, request_id,
+                    ROBOT_RELAY_POLICY_ARM_ACCEPTED, relay_result, 1U, 0xFFFFFFFFUL);
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
                 FirmwareDiagnostic_TraceRelayGpio(now_us, request_id);
 #endif
@@ -1045,8 +1052,8 @@ static uint8_t FirmwareBenchControl(
                 &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_DISARM);
             (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
                 ROBOT_MOTION_DIAG_EVENT_RELAY_PERMIT_ACTION,
-                ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 0U, request_id,
-                ROBOT_RELAY_POLICY_DISARM, relay_result, 0U, 0U);
+                ROBOT_MOTION_DIAG_SOURCE_RELAY_PERMIT_POLICY, 2U, request_id,
+                ROBOT_RELAY_POLICY_DISARM, relay_result, 0U, 0xFFFFFFFFUL);
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
             FirmwareDiagnostic_TraceRelayGpio(now_us, request_id);
 #endif
@@ -1080,12 +1087,17 @@ static uint8_t FirmwareBenchControl(
     lcd_event.argument2 = RobotMotionController_GetFaultFlags(controller);
     LCD_DiagnosticPublishEvent(&lcd_event);
 #endif
-    (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
-        (operation == 1U) ? ROBOT_MOTION_DIAG_EVENT_ARM_RESULT :
-                            ROBOT_MOTION_DIAG_EVENT_DISARM_RESULT,
-        ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U, request_id,
-        accepted, (int32_t)reason, (int32_t)RobotMotionController_GetState(controller),
-        RobotMotionController_GetFaultFlags(controller));
+    if (operation == 1U)
+        (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+            ROBOT_MOTION_DIAG_EVENT_ARM_RESULT, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+            0U, request_id, accepted, (int32_t)reason,
+            (int32_t)RobotMotionController_GetState(controller),
+            RobotMotionController_GetFaultFlags(controller));
+    else
+        (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+            ROBOT_MOTION_DIAG_EVENT_DISARM_RESULT, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+            0U, request_id, accepted, (int32_t)RobotMotionController_GetState(controller),
+            (uint32_t)controller->armed, RobotMotionController_GetFaultFlags(controller));
     return accepted;
 }
 

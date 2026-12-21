@@ -134,19 +134,6 @@ static uint8_t motion_scheduler_fault_handled;
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 static uint8_t host_relay_permit;
-#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-static void FirmwareDiagnostic_TraceRelayGpio(uint32_t now_us, uint32_t command_id)
-{
-  uint32_t odr = (GPIOC->ODR & GPIO_PIN_1) ? 1U : 0U;
-  uint32_t idr = (GPIOC->IDR & GPIO_PIN_1) ? 1U : 0U;
-  uint32_t mode = (GPIOC->MODER >> 2U) & 3U;
-  (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
-      ROBOT_MOTION_DIAG_EVENT_GPIO_REGISTER_SNAPSHOT,
-      ROBOT_MOTION_DIAG_SOURCE_STM32_TIMER_GPIO, 1U, command_id,
-      0x0C01, (int32_t)odr, idr, mode);
-}
-#endif
-
 static uint8_t FirmwareRelayPermitEnable(void *context)
 {
   (void)context;
@@ -159,6 +146,17 @@ static void FirmwareRelayPermitDisable(void *context)
   host_relay_permit = 0U;
 }
 #else
+static void FirmwareDiagnostic_TraceRelayGpio(uint32_t now_us, uint32_t command_id)
+{
+  uint32_t odr = (GPIOC->ODR & GPIO_PIN_1) ? 1U : 0U;
+  uint32_t idr = (GPIOC->IDR & GPIO_PIN_1) ? 1U : 0U;
+  uint32_t mode = (GPIOC->MODER >> 2U) & 3U;
+  (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+      ROBOT_MOTION_DIAG_EVENT_GPIO_REGISTER_SNAPSHOT,
+      ROBOT_MOTION_DIAG_SOURCE_STM32_TIMER_GPIO, 1U, command_id,
+      0x0C01, (int32_t)odr, idr, mode);
+}
+
 static uint8_t FirmwareRelayPermitEnable(void *context)
 {
   (void)context;

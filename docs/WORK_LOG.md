@@ -148,3 +148,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - The probe compiled successfully. ELF size report: text=616, data=0, bss=0, total=616 bytes (0x268); ELF/MAP artifact uploaded successfully (10,990 bytes compressed artifact).
 - The APT archive cache was saved under `arm-none-eabi-apt-ubuntu-22.04-gcc-10.3.2021.07-v1`.
 - Renode job `157904100481` successfully downloaded the artifact and was still executing at the time of this entry. Overall workflow status remains IN PROGRESS; no Renode PASS is claimed.
+
+### RENODE-002 Renode lifecycle diagnosis and correction
+
+- Run `51131605252`, Renode job `157904100481`: FAIL. The ELF artifact download passed. Renode suite failed immediately with `Could not find machine named stm32f405-probe in the emulation`.
+- Inspected the exact Renode source revision used by the run, `93cc2400fb754f6d14e9360163a1ac8d73f886f1`. Its `tests/robot_tests_provider.py` injects `Renode Test Setup` when a test has no explicit setup. The helper in `tests/renode-keywords.robot` calls `Reset Emulation` from `Renode Test Setup`.
+- Confirmed lifecycle defect: the previous probe loader ran in `Suite Setup`; the automatically injected per-test setup then cleared that machine before the test case. This explains the missing named machine; no inference about the Renode machine API is needed.
+- Fix commit `4f14d7ecae4eec0e092ee4df6da0f2b6012e1b3f`: leave suite setup/teardown for Renode server lifecycle, and define per-test setup as `Renode Test Setup AND Load STM32F405 Output Probe`, with standard `Renode Test Teardown`. Probe creation therefore runs after the reset and survives into the test body. Only the Robot test harness changed; no firmware/probe C code or register expectations changed.
+- Updated `tests/renode/README.md` to explain this lifecycle ordering.
+- Validation: the fix is committed and will trigger a new Actions run through the Renode test path filter. No test PASS is claimed until that run completes.

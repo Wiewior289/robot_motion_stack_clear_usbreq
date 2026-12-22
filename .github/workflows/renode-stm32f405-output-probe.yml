@@ -17,21 +17,61 @@ permissions:
   contents: read
 
 jobs:
-  stm32f405-l298n-register-probe:
+  build-l298n-probe:
+    name: Build Cortex-M4 output probe
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install ARM bare-metal toolchain
+      # Cache downloaded .deb files, not /usr. GitHub-hosted runners are
+      # ephemeral, so the package is installed once in this job per run;
+      # cache hits avoid downloading the compiler again.
+      - name: Restore ARM toolchain package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apt/archives
+          key: arm-none-eabi-apt-ubuntu-22.04-gcc-10.3.2021.07-v1
+
+      - name: Install minimal ARM bare-metal toolchain
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-none-eabi
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/apt/archives/partial"
+          APT_CACHE_ARGS=(
+            -o "Dir::Cache::archives=$HOME/.cache/apt/archives"
+            -o "Acquire::Retries=3"
+            -o "Acquire::http::Timeout=30"
+            -o "Acquire::https::Timeout=30"
+          )
+
+          echo "APT index refresh started: $(date -u +%FT%TZ)"
+          timeout --signal=TERM --kill-after=30s 5m \
+            sudo apt-get "${APT_CACHE_ARGS[@]}" update
+          echo "APT index refresh finished: $(date -u +%FT%TZ)"
+
+          # The probe is freestanding C (-nostdlib). Newlib and the
+          # 347 MB target libstdc++ archive are not required.
+          echo "ARM compiler install started: $(date -u +%FT%TZ)"
+          timeout --signal=TERM --kill-after=30s 25m \
+            sudo apt-get "${APT_CACHE_ARGS[@]}" install -y --no-install-recommends \
+              gcc-arm-none-eabi=15:10.3-2021.07-4
+          echo "ARM compiler install finished: $(date -u +%FT%TZ)"
+
+          arm-none-eabi-gcc --version
+          arm-none-eabi-size --version
+          dpkg-query -W -f='${Version}\n' gcc-arm-none-eabi
+          if dpkg-query -W libstdc++-arm-none-eabi-newlib >/dev/null 2>&1; then
+            echo "Unexpected ARM target C++ runtime package was installed."
+            exit 1
+          fi
 
       - name: Build isolated Cortex-M4 output probe
         working-directory: tests/renode/l298n_output_probe
         run: |
+          set -euo pipefail
           arm-none-eabi-gcc \
             -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
             -std=c11 -Os -g3 -Wall -Wextra -Werror \
@@ -44,6 +84,33 @@ jobs:
           arm-none-eabi-size renode_output_probe.elf
           arm-none-eabi-readelf -h renode_output_probe.elf
 
+      - name: Upload compiled probe for Renode job
+        uses: actions/upload-artifact@v4
+        with:
+          name: renode-output-probe-elf
+          path: |
+            tests/renode/l298n_output_probe/renode_output_probe.elf
+            tests/renode/l298n_output_probe/renode_output_probe.map
+          if-no-files-found: error
+          retention-days: 1
+
+  run-renode-probe:
+    name: Run STM32F405 output-register tests
+    needs: build-l298n-probe
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download compiled probe
+        uses: actions/download-artifact@v4
+        with:
+          name: renode-output-probe-elf
+          path: tests/renode/l298n_output_probe
+
+      # The Renode action has its own revision-keyed cache for the Renode build.
+      # No ARM cross-toolchain is installed in this job.
       - name: Run STM32F405 output-register tests in Renode
         uses: antmicro/renode-test-action@dbc7b9d4a8aeb4a714be9b5421849bdf8702789d
         with:

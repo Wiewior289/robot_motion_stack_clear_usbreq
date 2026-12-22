@@ -91,4 +91,7 @@ These events close the software-observation gap between dispatcher acceptance, c
 
 
 
-| CI-RENODE-OUTPUT-PROBE-2026-12-22-C | Split build/artifact/Renode workflow with minimal ARM toolchain install and cache | 6c07253fe7f0a8774e0a2669e154c7ca5b337809 | PENDING | Separates compiler installation/ELF build from Renode execution; Renode job consumes the compiled artifact and has a 90-minute timeout. | No PASS conclusion until the new workflow run completes. No production driver, analog PWM or physical motor evidence. |
+| CI-RENODE-OUTPUT-PROBE-2026-12-22-C | Split build/artifact/Renode workflow with minimal ARM toolchain install and cache | 6c07253fe7f0a8774e0a2669e154c7ca5b337809 | FAIL, run 51131332958 | APT selected only GCC and binutils (50.7 MB); package installation succeeded. A faulty dpkg-query assertion then failed before ELF compilation. | Does not establish ELF build or Renode behavior; failure is in the additional workflow assertion, not the compiler install. |
+
+
+| CI-RENODE-OUTPUT-PROBE-2026-12-22-D | Corrected split build/artifact/Renode workflow | 27026fd8258b11d998ac52c5970e45eba8fa6f14 | IN PROGRESS, run 51131605252 | Corrects the installed-package status assertion; also fixes APT archive temporary-directory ownership for cache saving. | No PASS conclusion until build and Renode jobs complete. |

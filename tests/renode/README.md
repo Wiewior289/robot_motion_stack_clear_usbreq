@@ -13,7 +13,7 @@ The ELF compiles and executes the repository's production sources unchanged. The
 
 A test-only, MMIO-backed HAL compatibility shim supplies the small subset used by those modules: GPIO WritePin, timer autoreload/compare access and PWM start/stop. The shim maps these operations to the Renode STM32F4 peripheral registers. It is not the ST vendor HAL implementation and does not model every side effect of the real HAL. The test harness configures the GPIO alternate-function and timer PWM mode registers before calling the production driver.
 
-The test covers safe initialization, PWM start at zero, prepared forward/reverse direction, signed duty application, invalid duty rejection, electrical brake output and coast stop. The test no longer contains a second hand-written L298N control sequence.
+The test covers safe initialization, PWM start at zero, prepared forward/reverse direction, signed duty application, invalid duty rejection, electrical brake output and coast stop. The INIT command also publishes a test-only preflight snapshot: raw TIM1/TIM3 ARR values and the independent return statuses from `RobotStm32PwmOutput_Init()` for each timer. This snapshot isolates timer-register/configuration input from the enclosing `RobotL298nDrive_Init()` result; it does not change production code. The test no longer contains a second hand-written L298N control sequence.
 
 The target uses the STM32F4 memory map and checks the same output register groups selected by the current CubeMX configuration:
 

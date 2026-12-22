@@ -109,3 +109,15 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Corrected TILT math: quaternion path uses sensor-frame gravity direction; gyro path propagates gravity with `dg/dt = -omega × g`. Raw three-channel sensor profile and existing baseline/window/latch/rearm are retained. No eight-sector XY classification was included.
 - Physical validation was NOT RUN: real wheel movement/direction, physical deceleration/stop time-distance, encoder quiet cross-check, target-phone IMU traces, USB detach, relay contacts and NC E-STOP remain UNVERIFIED.
 - Status: HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.
+
+## 2026-12-22 — RENODE-001 — Explicit monitor machine binding
+
+- Branch: `test/renode-l298n-output-target-2026-12-22`.
+- Baseline: `eae723c7f6bd892ae9fbac4f28d1244998f8e188`; test implementation commit: `ac61fe11ddf8f849dc781c61b21d46fb758ec6e5`; documentation commit: `5876d1304878ffb56db8b5e408d50c7f62504daf`.
+- Failure evidence: Renode run `51041296301` built the Cortex-M4 probe ELF and Renode successfully, then failed on the first mailbox write with `No such command or device: sysbus`. Boot-marker polling in suite setup had previously succeeded. The failure is at the Robot/Renode monitor command boundary, before the next mailbox sequence can run.
+- Upstream API inspection: `RenodeKeywords.ExecuteCommand(string command, string machine = null)` supports explicit machine selection; Renode's `mach create` supports a stable custom machine name.
+- Change: create `stm32f405-probe` and pass that name as the second argument to every machine-scoped `Execute Command` operation, including platform/ELF load, mailbox, register accesses and pause. Global `emulation RunFor` remains unbound. No firmware, register sequence, pin mapping, linker or startup changes.
+- Updated `tests/renode/README.md` to document explicit machine binding.
+- Validation at entry: Renode Actions run `51105023967` for implementation commit `ac61fe11` was IN PROGRESS. Android workflows were also triggered by the pushes; they do not validate Renode behavior.
+- Evidence boundary: this is a test-harness correction only. No production L298N module execution, real PWM waveform or physical motor behavior is established.
+- Status: IMPLEMENTED / RENODE CI PENDING / HARDWARE NOT IN SCOPE.

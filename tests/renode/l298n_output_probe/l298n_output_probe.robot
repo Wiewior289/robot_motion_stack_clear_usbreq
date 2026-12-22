@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     STM32F405 L298N output-register smoke tests. Checks MMIO state, not analog PWM waveforms or motor physics.
+Documentation     Executes production L298N/PWM C modules against a narrow Renode MMIO-backed HAL shim. Checks register state, not analog waveforms or motor physics.
 Suite Setup       Renode Suite Setup
 Suite Teardown    Renode Suite Teardown
 Test Setup        Run Keywords    Renode Test Setup    AND    Load STM32F405 Output Probe
@@ -11,13 +11,9 @@ ${MACHINE}         stm32f405-probe
 
 *** Keywords ***
 Load STM32F405 Output Probe
-    # Give the machine a stable name. Every machine-scoped monitor command below
-    # also passes this name to Execute Command, avoiding implicit monitor context.
     Execute Command    mach create "${MACHINE}"
     Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl    ${MACHINE}
     Execute Command    sysbus LoadELF @${ELF}    ${MACHINE}
-    # Start once, then wait for the firmware's boot marker before pausing.
-    # This proves the CPU executed the reset handler and completed GPIO/timer setup.
     Start Emulation
     Wait Until Keyword Succeeds    5s    10ms    Probe Boot Marker Should Be Present
     Execute Command    pause    ${MACHINE}
@@ -27,7 +23,6 @@ Probe Boot Marker Should Be Present
     Should Contain    ${boot}    B0070001
 
 Advance Probe Emulation
-    # Keep the already-started emulation paused between bounded virtual-time steps.
     Execute Command    emulation RunFor "0.001"
     ${started}=    Execute Command    emulation IsStarted
     Should Contain    ${started}    False
@@ -45,29 +40,34 @@ Read Register
     Should Contain    ${value}    ${expected}
 
 *** Test Cases ***
-L298N Output Register Sequence
+Production L298N Driver Register Sequence
     Issue Command And Check Result    1    B0070002
     Read Register    0x40020414    00000000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000
-    Read Register    0x40010020    00000000
-    Read Register    0x40000420    00000000
+    Read Register    0x40010020    00000001
+    Read Register    0x40000420    00000010
 
     Issue Command And Check Result    2    B0070003
     Read Register    0x40020414    00005000
     Read Register    0x40010034    000000C8
     Read Register    0x40000438    000000C8
-    Read Register    0x40010020    00000001
-    Read Register    0x40000420    00000010
 
     Issue Command And Check Result    3    B0070004
     Read Register    0x40020414    0000A000
     Read Register    0x40010034    000000C8
     Read Register    0x40000438    000000C8
 
-    Issue Command And Check Result    4    B0070005
+    Issue Command And Check Result    4    B0070007
+    Read Register    0x40020414    0000A000
+    Read Register    0x40010034    000000C8
+
+    Issue Command And Check Result    5    B0070005
+    Read Register    0x40020414    0000F000
+    Read Register    0x40010034    00000000
+    Read Register    0x40000438    00000000
+
+    Issue Command And Check Result    6    B0070006
     Read Register    0x40020414    00000000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000
-    Read Register    0x40010020    00000000
-    Read Register    0x40000420    00000000

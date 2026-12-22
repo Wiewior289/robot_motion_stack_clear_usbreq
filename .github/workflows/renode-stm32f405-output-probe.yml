@@ -80,6 +80,7 @@ jobs:
         working-directory: tests/renode/l298n_output_probe
         run: |
           set -euo pipefail
+          FW=../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
           arm-none-eabi-gcc \
             -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
             -std=c11 -Os -g3 -Wall -Wextra -Werror \
@@ -87,7 +88,11 @@ jobs:
             -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
             -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
             -Wl,-Map=renode_output_probe.map \
+            -I include -I "$FW/Inc" \
             -T renode_output_probe.ld startup.S renode_output_probe.c \
+            "$FW/Src/robot_l298n_drive.c" \
+            "$FW/Src/robot_stm32_pwm_output.c" \
+            "$FW/Src/robot_pwm_duty.c" \
             -o renode_output_probe.elf
           arm-none-eabi-size renode_output_probe.elf
           arm-none-eabi-readelf -h renode_output_probe.elf

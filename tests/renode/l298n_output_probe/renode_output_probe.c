@@ -1,166 +1,144 @@
 #include <stdint.h>
+#include "robot_l298n_drive.h"
 
 #define REG32(address) (*(volatile uint32_t *)(address))
-
-#define RCC_AHB1ENR   REG32(0x40023830U)
-#define RCC_APB1ENR   REG32(0x40023840U)
-#define RCC_APB2ENR   REG32(0x40023844U)
-
-#define GPIOA_MODER   REG32(0x40020000U)
-#define GPIOA_AFRL    REG32(0x40020020U)
-#define GPIOA_AFRH    REG32(0x40020024U)
-#define GPIOB_MODER   REG32(0x40020400U)
-#define GPIOB_ODR     REG32(0x40020414U)
-#define GPIOB_BSRR    REG32(0x40020418U)
-
-#define TIM1_CR1      REG32(0x40010000U)
-#define TIM1_CCMR1    REG32(0x40010018U)
-#define TIM1_CCER     REG32(0x40010020U)
-#define TIM1_CNT      REG32(0x40010024U)
-#define TIM1_PSC      REG32(0x40010028U)
-#define TIM1_ARR      REG32(0x4001002CU)
-#define TIM1_CCR1     REG32(0x40010034U)
-#define TIM1_BDTR     REG32(0x40010044U)
-
-#define TIM3_CR1      REG32(0x40000400U)
-#define TIM3_CCMR1    REG32(0x40000418U)
-#define TIM3_CCER     REG32(0x40000420U)
-#define TIM3_CNT      REG32(0x40000424U)
-#define TIM3_PSC      REG32(0x40000428U)
-#define TIM3_ARR      REG32(0x4000042CU)
-#define TIM3_CCR2     REG32(0x40000438U)
-
-/* Robot Framework mailbox in SRAM: command at +0, result at +4. */
+#define RCC_AHB1ENR REG32(0x40023830U)
+#define RCC_APB1ENR REG32(0x40023840U)
+#define RCC_APB2ENR REG32(0x40023844U)
+#define GPIOA_MODER REG32(0x40020000U)
+#define GPIOA_AFRL REG32(0x40020020U)
+#define GPIOA_AFRH REG32(0x40020024U)
+#define GPIOB_MODER REG32(0x40020400U)
+#define GPIOB_ODR REG32(0x40020414U)
+#define TIM1_CR1 REG32(0x40010000U)
+#define TIM1_CCMR1 REG32(0x40010018U)
+#define TIM1_CCER REG32(0x40010020U)
+#define TIM1_PSC REG32(0x40010028U)
+#define TIM1_ARR REG32(0x4001002CU)
+#define TIM1_CCR1 REG32(0x40010034U)
+#define TIM1_BDTR REG32(0x40010044U)
+#define TIM3_CR1 REG32(0x40000400U)
+#define TIM3_CCMR1 REG32(0x40000418U)
+#define TIM3_CCER REG32(0x40000420U)
+#define TIM3_PSC REG32(0x40000428U)
+#define TIM3_ARR REG32(0x4000042CU)
+#define TIM3_CCR2 REG32(0x40000438U)
 #define MAILBOX_COMMAND REG32(0x20000000U)
-#define MAILBOX_RESULT  REG32(0x20000004U)
+#define MAILBOX_RESULT REG32(0x20000004U)
 
-enum {
-    CMD_NONE = 0U,
-    CMD_INIT_SAFE = 1U,
-    CMD_FORWARD = 2U,
-    CMD_REVERSE = 3U,
-    CMD_STOP = 4U
-};
+enum { CMD_NONE=0U, CMD_INIT=1U, CMD_FORWARD=2U, CMD_REVERSE=3U,
+       CMD_BRAKE=4U, CMD_STOP=5U, CMD_BAD_DUTY=6U };
+enum { BOOT=0xB0070001U, INIT=0xB0070002U, FORWARD=0xB0070003U,
+       REVERSE=0xB0070004U, BRAKE=0xB0070005U, STOP=0xB0070006U,
+       BAD_DUTY=0xB0070007U, ERROR=0xB00700FFU };
 
-enum {
-    RESULT_BOOTED = 0xB0070001U,
-    RESULT_INIT_SAFE = 0xB0070002U,
-    RESULT_FORWARD = 0xB0070003U,
-    RESULT_REVERSE = 0xB0070004U,
-    RESULT_STOP = 0xB0070005U,
-    RESULT_BAD_COMMAND = 0xB00700FFU
-};
+static TIM_HandleTypeDef left_timer = { .Instance=TIM1, .Init={.Period=999U} };
+static TIM_HandleTypeDef right_timer = { .Instance=TIM3, .Init={.Period=999U} };
+static RobotL298nDrive drive;
 
-static void configure_gpio_and_timers(void)
+void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
 {
-    /* Enable GPIOA/GPIOB and TIM1/TIM3 clocks. No PLL or RCC clock-tree setup. */
-    RCC_AHB1ENR |= (1U << 0) | (1U << 1);
-    RCC_APB2ENR |= (1U << 0);
-    RCC_APB1ENR |= (1U << 1);
-    (void)RCC_AHB1ENR;
-    (void)RCC_APB2ENR;
-    (void)RCC_APB1ENR;
+    uint32_t set = (state == GPIO_PIN_SET) ? pin : 0U;
+    uint32_t reset = (state == GPIO_PIN_RESET) ? ((uint32_t)pin << 16) : 0U;
+    port->BSRR = set | reset;
+}
+uint32_t HAL_TIM_PWM_Start(TIM_HandleTypeDef *timer, uint32_t channel)
+{
+    uint32_t bit = (channel == TIM_CHANNEL_1) ? 0U :
+                   (channel == TIM_CHANNEL_2) ? 4U :
+                   (channel == TIM_CHANNEL_3) ? 8U : 12U;
+    timer->Instance->CCER |= (1U << bit);
+    if (timer->Instance == TIM1) timer->Instance->BDTR |= (1U << 15);
+    timer->Instance->CR1 |= 1U;
+    return HAL_OK;
+}
+uint32_t HAL_TIM_PWM_Stop(TIM_HandleTypeDef *timer, uint32_t channel)
+{
+    uint32_t bit = (channel == TIM_CHANNEL_1) ? 0U :
+                   (channel == TIM_CHANNEL_2) ? 4U :
+                   (channel == TIM_CHANNEL_3) ? 8U : 12U;
+    timer->Instance->CCER &= ~(1U << bit);
+    if (timer->Instance == TIM1) timer->Instance->BDTR &= ~(1U << 15);
+    timer->Instance->CR1 &= ~1U;
+    return HAL_OK;
+}
 
-    /* PB12..PB15 are push-pull direction outputs, initially low. */
+static void configure_target(void)
+{
+    RCC_AHB1ENR |= 3U;
+    RCC_APB2ENR |= 1U;
+    RCC_APB1ENR |= 2U;
+    (void)RCC_AHB1ENR; (void)RCC_APB2ENR; (void)RCC_APB1ENR;
     GPIOB_MODER = (GPIOB_MODER & ~(0xFFU << 24)) | (0x55U << 24);
-    GPIOB_BSRR = (0xFU << (12U + 16U));
-
-    /* PA8 = AF1 TIM1_CH1, PA7 = AF2 TIM3_CH2. */
     GPIOA_MODER = (GPIOA_MODER & ~((3U << 16) | (3U << 14))) |
                   (2U << 16) | (2U << 14);
-    GPIOA_AFRH = (GPIOA_AFRH & ~(0xFU << 0)) | (1U << 0);
+    GPIOA_AFRH = (GPIOA_AFRH & ~0xFU) | 1U;
     GPIOA_AFRL = (GPIOA_AFRL & ~(0xFU << 28)) | (2U << 28);
-
-    /* TIM1 CH1: PSC=167, ARR=999, PWM mode 1, output initially disabled. */
-    TIM1_CR1 = 0U;
-    TIM1_PSC = 167U;
-    TIM1_ARR = 999U;
-    TIM1_CCR1 = 0U;
-    TIM1_CCMR1 = (TIM1_CCMR1 & ~0xFFU) | (6U << 4) | (1U << 3);
-    TIM1_CCER &= ~1U;
-    TIM1_BDTR &= ~(1U << 15);
-    TIM1_CNT = 0U;
-
-    /* TIM3 CH2: PSC=83, ARR=999, PWM mode 1, output initially disabled. */
-    TIM3_CR1 = 0U;
-    TIM3_PSC = 83U;
-    TIM3_ARR = 999U;
-    TIM3_CCR2 = 0U;
-    TIM3_CCMR1 = (TIM3_CCMR1 & ~(0xFFU << 8)) |
-                 (6U << 12) | (1U << 11);
-    TIM3_CCER &= ~(1U << 4);
-    TIM3_CNT = 0U;
+    TIM1_CR1=0U; TIM1_PSC=167U; TIM1_ARR=999U; TIM1_CCR1=0U;
+    TIM1_CCMR1=(TIM1_CCMR1 & ~0xFFU) | (6U<<4) | (1U<<3);
+    TIM1_CCER=0U; TIM1_BDTR=0U;
+    TIM3_CR1=0U; TIM3_PSC=83U; TIM3_ARR=999U; TIM3_CCR2=0U;
+    TIM3_CCMR1=(TIM3_CCMR1 & ~(0xFFU<<8)) | (6U<<12) | (1U<<11);
+    TIM3_CCER=0U;
 }
 
-static void set_direction(uint8_t reverse)
+static uint32_t initialize_drive(void)
 {
-    uint32_t set_mask = reverse ? ((1U << 13) | (1U << 15))
-                                : ((1U << 12) | (1U << 14));
-    uint32_t reset_mask = reverse ? ((1U << 12) | (1U << 14))
-                                  : ((1U << 13) | (1U << 15));
-    GPIOB_BSRR = set_mask | (reset_mask << 16);
-}
-
-static void apply_duty(uint16_t duty_permille)
-{
-    uint32_t compare = ((1000U * duty_permille) + 500U) / 1000U;
-    TIM1_CCR1 = compare;
-    TIM3_CCR2 = compare;
-    TIM1_CCER |= 1U;
-    TIM3_CCER |= (1U << 4);
-    TIM1_BDTR |= (1U << 15);
-    TIM1_CR1 |= 1U;
-    TIM3_CR1 |= 1U;
-}
-
-static void stop_outputs(void)
-{
-    TIM1_CCR1 = 0U;
-    TIM3_CCR2 = 0U;
-    TIM1_CCER &= ~1U;
-    TIM3_CCER &= ~(1U << 4);
-    TIM1_BDTR &= ~(1U << 15);
-    TIM1_CR1 &= ~1U;
-    TIM3_CR1 &= ~1U;
-    GPIOB_BSRR = 0xF0000000U;
+    if (RobotL298nDrive_Init(&drive, &left_timer, TIM_CHANNEL_1,
+                             &right_timer, TIM_CHANNEL_2, 0U, 0U) != ROBOT_L298N_OK)
+        return 0U;
+    if (RobotL298nDrive_StartZero(&drive) != ROBOT_L298N_OK)
+        return 0U;
+    return 1U;
 }
 
 int main(void)
 {
-    uint32_t last_command = CMD_NONE;
-    configure_gpio_and_timers();
-    MAILBOX_RESULT = RESULT_BOOTED;
-
+    uint32_t last=CMD_NONE;
+    configure_target();
+    MAILBOX_RESULT=BOOT;
     for (;;) {
-        uint32_t command = MAILBOX_COMMAND;
-        if ((command == CMD_NONE) || (command == last_command))
-            continue;
-
-        last_command = command;
-        switch (command) {
-        case CMD_INIT_SAFE:
-            stop_outputs();
-            MAILBOX_RESULT = RESULT_INIT_SAFE;
+        uint32_t command=MAILBOX_COMMAND;
+        if (command==CMD_NONE || command==last) continue;
+        last=command;
+        switch(command) {
+        case CMD_INIT:
+            if (initialize_drive()) MAILBOX_RESULT=INIT; else MAILBOX_RESULT=ERROR;
             break;
         case CMD_FORWARD:
-            set_direction(0U);
-            apply_duty(200U);
-            MAILBOX_RESULT = RESULT_FORWARD;
+            if (RobotL298nDrive_PrepareDirection(&drive,ROBOT_L298N_WHEEL_LEFT,1)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_PrepareDirection(&drive,ROBOT_L298N_WHEEL_RIGHT,1)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_SetWheel(&drive,ROBOT_L298N_WHEEL_LEFT,200)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_SetWheel(&drive,ROBOT_L298N_WHEEL_RIGHT,200)!=ROBOT_L298N_OK)
+                MAILBOX_RESULT=ERROR;
+            else MAILBOX_RESULT=FORWARD;
             break;
         case CMD_REVERSE:
-            stop_outputs();
-            set_direction(1U);
-            apply_duty(200U);
-            MAILBOX_RESULT = RESULT_REVERSE;
+            if (RobotL298nDrive_Coast(&drive,ROBOT_L298N_WHEEL_LEFT)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_Coast(&drive,ROBOT_L298N_WHEEL_RIGHT)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_PrepareDirection(&drive,ROBOT_L298N_WHEEL_LEFT,-1)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_PrepareDirection(&drive,ROBOT_L298N_WHEEL_RIGHT,-1)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_SetWheel(&drive,ROBOT_L298N_WHEEL_LEFT,-200)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_SetWheel(&drive,ROBOT_L298N_WHEEL_RIGHT,-200)!=ROBOT_L298N_OK)
+                MAILBOX_RESULT=ERROR;
+            else MAILBOX_RESULT=REVERSE;
+            break;
+        case CMD_BRAKE:
+            if (RobotL298nDrive_Brake(&drive,ROBOT_L298N_WHEEL_LEFT)!=ROBOT_L298N_OK ||
+                RobotL298nDrive_Brake(&drive,ROBOT_L298N_WHEEL_RIGHT)!=ROBOT_L298N_OK)
+                MAILBOX_RESULT=ERROR;
+            else MAILBOX_RESULT=BRAKE;
             break;
         case CMD_STOP:
-            stop_outputs();
-            MAILBOX_RESULT = RESULT_STOP;
+            if (RobotL298nDrive_Stop(&drive)!=ROBOT_L298N_OK) MAILBOX_RESULT=ERROR;
+            else MAILBOX_RESULT=STOP;
             break;
-        default:
-            stop_outputs();
-            MAILBOX_RESULT = RESULT_BAD_COMMAND;
+        case CMD_BAD_DUTY:
+            if (RobotL298nDrive_SetWheel(&drive,ROBOT_L298N_WHEEL_LEFT,1001)!=ROBOT_L298N_BAD_ARGUMENT)
+                MAILBOX_RESULT=ERROR;
+            else MAILBOX_RESULT=BAD_DUTY;
             break;
+        default: (void)RobotL298nDrive_Stop(&drive); MAILBOX_RESULT=ERROR; break;
         }
     }
 }

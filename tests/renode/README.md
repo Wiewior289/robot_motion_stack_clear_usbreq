@@ -4,9 +4,18 @@
 
 Path: `tests/renode/l298n_output_probe/`
 
-This is the first isolated Renode target for the vacuum-platform motion-output boundary. It does not boot the complete STM32 application.
+This is an isolated Renode target for the vacuum-platform motion-output boundary. It does not boot the complete STM32 application.
 
-The target is a small Cortex-M4F ELF that uses the STM32F4 memory map and writes the same output register groups selected by the current CubeMX configuration:
+The ELF compiles and executes the repository's production sources unchanged:
+- `robot_l298n_drive.c`
+- `robot_stm32_pwm_output.c`
+- `robot_pwm_duty.c`
+
+A test-only, MMIO-backed HAL compatibility shim supplies the small subset used by those modules: GPIO WritePin, timer autoreload/compare access and PWM start/stop. The shim maps these operations to the Renode STM32F4 peripheral registers. It is not the ST vendor HAL implementation and does not model every side effect of the real HAL. The test harness configures the GPIO alternate-function and timer PWM mode registers before calling the production driver.
+
+The test covers safe initialization, PWM start at zero, prepared forward/reverse direction, signed duty application, invalid duty rejection, electrical brake output and coast stop. The test no longer contains a second hand-written L298N control sequence.
+
+The target uses the STM32F4 memory map and checks the same output register groups selected by the current CubeMX configuration:
 
 - PB12..PB15: L298N direction outputs.
 - PA8 / TIM1_CH1: left-wheel PWM output.
@@ -28,7 +37,7 @@ When the workflow passes, it demonstrates that:
 
 ### What this does not prove
 
-This initial probe is deliberately a model-validation target, not yet an execution test of `robot_l298n_drive.c`, `robot_stm32_pwm_output.c`, the platform adapter or the motion controller.
+This target executes the production L298N and PWM output modules through the test HAL shim. It does not execute the vacuum platform adapter, traction service, motion controller or the full firmware startup/runtime.
 
 It does not prove:
 - an analog PWM waveform at PA7/PA8;
@@ -42,9 +51,8 @@ Renode's generic STM32F4 timer model is documented by upstream as a limited/stub
 
 Only after this target passes on GitHub Actions:
 1. Confirm Renode's observed GPIO/timer register semantics and pin alternate-function mapping.
-2. Build a thin test seam around the production L298N/PWM output modules, without duplicating their control logic.
-3. Replace the probe's hand-written output sequence with calls into the production modules where the HAL/MMIO boundary can be represented faithfully.
-4. Add encoder input injection and traction STARTUP/STOP scenarios in a separate target.
+2. Add the production vacuum platform adapter and traction service only after their timer/encoder dependencies have a faithful Renode seam.
+3. Add encoder input injection and traction STARTUP/STOP scenarios in a separate target.
 
 Keep this target separate from the full firmware build. A Renode model limitation must be reported as a model limitation, not misclassified as a firmware defect.
 

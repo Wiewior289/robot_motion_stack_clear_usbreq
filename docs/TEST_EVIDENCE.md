@@ -80,3 +80,12 @@ Historical synthetic-run counts from the audit-base generator remain observation
 | MOTION-DIAG-PATH-001 | STM32 controller/adapter diagnostic observer | HOST_TESTED / CI_CONFIRMED | Added COMMAND_DEQUEUED (0x0016), APPLY_BODY_VELOCITY_RESULT (0x0017) and STARTUP_OUTPUT_APPLIED (0x0018). Tests verify dequeue/apply ordering and that startup output is reported only after successful L298N SetWheel plus sequencer confirmation. Startup output event is emitted once per startup epoch per wheel. | STM32 CI run 50903073158 and Android CI run 50903073245 passed for source commit be9927f4b5fe4ee02c282ef87e1d5ddf79331846. Flash and execute on the vacuum platform; verify event sequence and physical motor behavior separately. |
 
 These events close the software-observation gap between dispatcher acceptance, controller dequeue, platform target acceptance and startup duty application. They do not prove physical voltage at the driver, IR input edges, wheel rotation or direction.
+
+
+## Renode output-probe harness evidence — 2026-12-22
+
+| Evidence ID | Layer | Commit | Result | What it establishes | What it does not establish |
+|---|---|---|---|---|---|
+| CI-RENODE-OUTPUT-PROBE-2026-12-22-A | Renode isolated Cortex-M4 L298N MMIO probe | eae723c7f6bd892ae9fbac4f28d1244998f8e188 | FAIL, run 51041296301 | ARM toolchain, probe ELF build and Renode build succeeded. Test entered the Robot case but the first mailbox write failed because the monitor reported no `sysbus` device. | No conclusion about mailbox command handling, GPIO/timer register sequence, production driver execution, PWM waveform or physical motor behavior. |
+| CI-RENODE-OUTPUT-PROBE-2026-12-22-B | Renode isolated Cortex-M4 L298N MMIO probe with explicit machine selection | ac61fe11ddf8f849dc781c61b21d46fb758ec6e5 | IN PROGRESS at documentation update, run 51105023967 | Adds a named Renode machine and explicitly selects it for machine-scoped Robot monitor commands. | No PASS conclusion until Actions completes; no production driver, analog PWM or physical motor evidence. |
+

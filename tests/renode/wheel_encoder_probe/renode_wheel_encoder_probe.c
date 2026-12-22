@@ -13,7 +13,6 @@
 TIM_HandleTypeDef htim2;
 static TIM_HandleTypeDef htim5;
 static RobotWheelEncoder encoder;
-static uint32_t active_channel;
 static uint32_t start_calls;
 static uint32_t stop_calls;
 static uint32_t fail_start_channel;
@@ -82,13 +81,14 @@ static void test_init_and_atomic_snapshot(void)
     CHECK(s.snapshot_timestamp_us == 1700U);
     CHECK(s.capture_active == 1U);
     CHECK(disable_count == 1U && enable_count == 1U && primask == 0U);
+    RobotWheelEncoder_DeInit(&encoder);
+    CHECK(stop_calls == 2U);
 }
 
 static void test_capture_wrap_and_channel_isolation(void)
 {
     RobotWheelEncoderSnapshot s;
     memset(&encoder, 0, sizeof(encoder));
-    active_channel = 0U;
     CHECK(RobotWheelEncoder_Init(&encoder, &htim5) == 1U);
     inject_capture(TIM_CHANNEL_1, 0xFFFFFF00U, 2000U);
     inject_capture(TIM_CHANNEL_1, 0x00000100U, 2300U);

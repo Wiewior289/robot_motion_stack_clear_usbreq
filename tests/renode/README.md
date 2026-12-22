@@ -66,3 +66,23 @@ The Renode workflow is split into two jobs so the target compiler is not install
 The build job uses `--no-install-recommends`. The probe is freestanding C and is linked with `-nostdlib`, a test-only `memset` implementation and GCC's `libgcc` compiler-support routines. It therefore does not need the recommended bare-metal Newlib/C++ runtime packages. The package archive cache is keyed to Ubuntu 22.04 and the pinned GCC package version; a cache hit avoids downloading the compiler archives again. GitHub-hosted runners are ephemeral, so the build job still performs the local package installation on each workflow run. The separate Renode action also has its own cache keyed by the resolved Renode revision.
 
 Timeouts are scoped by stage: 40 minutes for toolchain/build and 90 minutes for Renode. The APT index refresh and toolchain installation have shorter command-level limits, retries and timestamped start/end markers. A timeout in the build job is therefore distinguishable from a Renode test failure.
+
+
+## STM32F405 production wheel-encoder callback probe
+
+Path: `tests/renode/wheel_encoder_probe/`
+
+This is a separate Cortex-M4 Renode target that compiles the production `robot_wheel_encoder.c` unchanged. The test HAL shim supplies only the TIM handle, capture-start/stop calls, active-channel selection, captured-value reads and interrupt-mask primitives used by that source.
+
+The probe exercises:
+- TIM5-only initialization and rejection of a different timer instance;
+- starting both capture channels and rollback when channel 2 start fails;
+- dispatch of production `HAL_TIM_IC_CaptureCallback()` for left CH1 and right CH2;
+- independent pulse counters, first-edge state, capture-period calculation and timestamp capture;
+- unsigned 32-bit capture-counter wrap;
+- atomic left+right snapshot copying and preservation of an already-masked PRIMASK state;
+- deinitialization and stopping both capture channels.
+
+**Evidence boundary:** capture events are injected by the test harness by setting the modeled CCR value and HAL active-channel value, then calling the production callback. This verifies production callback/snapshot logic and its HAL-facing contract. It does not prove that the Renode TIM5 model generates physical input-capture events, that NVIC dispatch works for TIM5, that PA0/PA1 electrical edges are captured, or that the configured timer clock/prescaler yields the expected real microsecond scale. Those require a faithful peripheral model and on-target measurement.
+
+The target intentionally does not include the vacuum platform adapter or traction service. The existing host adapter suite already exercises those higher-level state transitions with a controlled snapshot seam. The next integration step is to connect a verified encoder event source to the adapter test boundary, not to infer capture IRQ behavior from a callback-only test.

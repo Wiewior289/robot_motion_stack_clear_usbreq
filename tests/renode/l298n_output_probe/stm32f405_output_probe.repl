@@ -1,0 +1,7 @@
+using "platforms/cpus/stm32f4.repl"
+
+cpu:
+    cpuType: "cortex-m4f"
+
+nvic:
+    systickFrequency: 168000000

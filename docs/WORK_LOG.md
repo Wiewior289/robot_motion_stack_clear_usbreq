@@ -134,3 +134,9 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Scope: CI workflow and documentation only. No firmware, Android, protocol, production L298N driver or probe C/assembly logic changed.
 - Validation at log entry: workflow file committed; Actions result for the new pipeline is pending. No Renode PASS is claimed.
 - Status: IMPLEMENTED / CI PENDING / HARDWARE NOT IN SCOPE.
+
+### RENODE-002 validation correction
+
+- First split-workflow run `51131332958` (commit `6c07253fe7f0a8774e0a2669e154c7ca5b337809`) confirmed the package reduction: APT selected only `gcc-arm-none-eabi` and `binutils-arm-none-eabi`, requiring 50.7 MB instead of 442 MB. Download completed in approximately 1.3 seconds and package setup completed in approximately 2 seconds.
+- The job then failed in the additional package assertion. `dpkg-query -W package` was used as an existence test, but its exit status did not establish that the package state was `installed`. The compiler install itself succeeded; ELF compilation was skipped because of that faulty assertion.
+- Corrected the assertion to inspect `db:Status-Status` and adjusted ownership of the APT cache's temporary-download directory. Follow-up run `51131605252` on commit `27026fd8258b11d998ac52c5970e45eba8fa6f14` is the current validation run.

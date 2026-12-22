@@ -1,25 +1,30 @@
 *** Settings ***
 Documentation     STM32F405 L298N output-register smoke tests. Checks MMIO state, not analog PWM waveforms or motor physics.
-Suite Setup       Run Keywords    Renode Suite Setup    AND    Start STM32F405 Output Probe
+Suite Setup       Run Keywords    Renode Suite Setup    AND    Load STM32F405 Output Probe
 Suite Teardown    Renode Suite Teardown
 
 *** Variables ***
 ${ELF}             ${CURDIR}/renode_output_probe.elf
 
 *** Keywords ***
-Start STM32F405 Output Probe
+Load STM32F405 Output Probe
     Execute Command    mach create
     Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl
     Execute Command    sysbus LoadELF @${ELF}
-    Start Emulation
-    Execute Command    emulation RunFor "0.001"
+    Advance Probe Emulation
     ${boot}=    Execute Command    sysbus ReadDoubleWord 0x20000004
     Should Contain    ${boot}    B0070001
+
+Advance Probe Emulation
+    # RunFor advances virtual time while Renode remains paused; do not Start Emulation here.
+    Execute Command    emulation RunFor "0.001"
+    ${started}=    Execute Command    emulation IsStarted
+    Should Contain    ${started}    False
 
 Issue Command And Check Result
     [Arguments]    ${command}    ${expected}
     Execute Command    sysbus WriteDoubleWord 0x20000000 ${command}
-    Execute Command    emulation RunFor "0.001"
+    Advance Probe Emulation
     ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004
     Should Contain    ${result}    ${expected}
 

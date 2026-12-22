@@ -34,6 +34,10 @@ void *memset(void *destination, int value, size_t count)
 #define TIM3_CCR2 REG32(0x40000438U)
 #define MAILBOX_COMMAND REG32(0x20000000U)
 #define MAILBOX_RESULT REG32(0x20000004U)
+#define MAILBOX_DIAG_TIM1_ARR REG32(0x20000008U)
+#define MAILBOX_DIAG_TIM3_ARR REG32(0x2000000CU)
+#define MAILBOX_DIAG_LEFT_PWM_INIT REG32(0x20000010U)
+#define MAILBOX_DIAG_RIGHT_PWM_INIT REG32(0x20000014U)
 
 enum { CMD_NONE=0U, CMD_INIT=1U, CMD_FORWARD=2U, CMD_REVERSE=3U,
        CMD_BRAKE=4U, CMD_STOP=5U, CMD_BAD_DUTY=6U };
@@ -94,6 +98,24 @@ static void configure_target(void)
 static uint32_t initialize_drive(void)
 {
     RobotL298nStatus status;
+    RobotStm32PwmOutput left_probe;
+    RobotStm32PwmOutput right_probe;
+    RobotStm32PwmOutputStatus left_probe_status;
+    RobotStm32PwmOutputStatus right_probe_status;
+
+    /*
+     * Diagnostic preflight: call the exact production PWM initializer
+     * independently for each timer and publish its inputs/results.
+     * This is test-only instrumentation; production sources remain unchanged.
+     */
+    MAILBOX_DIAG_TIM1_ARR = TIM1_ARR;
+    MAILBOX_DIAG_TIM3_ARR = TIM3_ARR;
+    left_probe_status = RobotStm32PwmOutput_Init(
+        &left_probe, &left_timer, TIM_CHANNEL_1);
+    right_probe_status = RobotStm32PwmOutput_Init(
+        &right_probe, &right_timer, TIM_CHANNEL_2);
+    MAILBOX_DIAG_LEFT_PWM_INIT = (uint32_t)left_probe_status;
+    MAILBOX_DIAG_RIGHT_PWM_INIT = (uint32_t)right_probe_status;
 
     status = RobotL298nDrive_Init(&drive, &left_timer, TIM_CHANNEL_1,
                                   &right_timer, TIM_CHANNEL_2, 0U, 0U);

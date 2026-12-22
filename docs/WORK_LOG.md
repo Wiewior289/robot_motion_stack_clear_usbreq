@@ -145,6 +145,6 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 
 - Run `51131605252`, build job `157903500675`: PASS.
 - APT selected only `gcc-arm-none-eabi` and `binutils-arm-none-eabi`; it required 50.7 MB of archives and completed the download in approximately 1.2 seconds. Package installation and compiler verification passed.
-- The probe compiled successfully. ELF size report: 616 bytes total image size (268 bytes reported by the size tool in the text section column set for this linker output); ELF/MAP artifact uploaded successfully (10,990 bytes compressed artifact).
+- The probe compiled successfully. ELF size report: text=616, data=0, bss=0, total=616 bytes (0x268); ELF/MAP artifact uploaded successfully (10,990 bytes compressed artifact).
 - The APT archive cache was saved under `arm-none-eabi-apt-ubuntu-22.04-gcc-10.3.2021.07-v1`.
 - Renode job `157904100481` successfully downloaded the artifact and was still executing at the time of this entry. Overall workflow status remains IN PROGRESS; no Renode PASS is claimed.

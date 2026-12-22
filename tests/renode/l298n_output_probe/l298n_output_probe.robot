@@ -11,10 +11,13 @@ Load STM32F405 Output Probe
     Execute Command    mach create
     Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl
     Execute Command    sysbus LoadELF @${ELF}
-    # A fresh machine must be started once before RunFor can advance its CPU.
+    # Start once, then wait for the firmware's boot marker before pausing.
+    # This proves the CPU executed the reset handler and completed GPIO/timer setup.
     Start Emulation
+    Wait Until Keyword Succeeds    5s    10ms    Probe Boot Marker Should Be Present
     Execute Command    pause
-    Advance Probe Emulation
+
+Probe Boot Marker Should Be Present
     ${boot}=    Execute Command    sysbus ReadDoubleWord 0x20000004
     Should Contain    ${boot}    B0070001
 

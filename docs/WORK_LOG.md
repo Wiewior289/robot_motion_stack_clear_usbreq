@@ -167,3 +167,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Measured optimization: previous package transaction requested 442 MB; minimal toolchain archive set is 50.7 MB. On run #14 the cached archive download requirement was 0 B. Renode source/build cache also hit. Note: APT index metadata was still refreshed (23.5 MB); the compiler archives themselves were reused from cache.
 - Evidence boundary: this is an isolated bare-metal MMIO probe on Renode's generic STM32F4 model. It does not execute the production L298N driver, adapter or Motion Controller; it does not prove analog PWM waveform, exact STM32F405RGT6 pin/timer behavior or physical motor movement.
 - Status: RENODE PROBE CI PASS / PRODUCTION DRIVER INTEGRATION NOT YET TESTED / HARDWARE UNVERIFIED.
+
+### RENODE-003 production-driver probe SRAM mailbox collision fix
+
+- Action #27 (`51154383379`) failed in the production L298N driver INIT path with `ROBOT_L298N_PWM_ERROR`.
+- Artifact/disassembly inspection established the cause: the mailbox command word at `0x20000000` aliased `.data.left_timer`, whose first member is `TIM_HandleTypeDef.Instance`. A mailbox write replaced the TIM1 pointer with the command value. The invalid timer instance explains the Renode accesses at offsets `0x2C`/`0x30` and writes at `0x35..0x38`.
+- Corrected `renode_output_probe.ld`: reserve `0x20000000` through `0x200000FF` as a dedicated MAILBOX region; move ordinary RAM to `0x20000100` through `0x2001FFFF`; keep `_estack` at `0x20020000`. Add linker assertions for mailbox reservation size and `.bss` bounds.
+- Kept the mailbox ABI and Robot Framework addresses unchanged. Production driver sources and the HAL shim are unchanged by this fix.
+- Validation is pending the Actions run for this commit. No PASS is claimed until both build and Renode jobs complete and the test log confirms the production-driver register sequence.
+

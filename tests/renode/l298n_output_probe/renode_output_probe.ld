@@ -12,6 +12,7 @@ SECTIONS
 {
     .text :
     {
+        . = ALIGN(128);
         KEEP(*(.isr_vector))
         *(.text*)
         *(.rodata*)

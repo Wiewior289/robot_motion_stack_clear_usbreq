@@ -6,7 +6,7 @@ Path: `tests/renode/l298n_output_probe/`
 
 This is an isolated Renode target for the vacuum-platform motion-output boundary. It does not boot the complete STM32 application.
 
-The ELF compiles and executes the repository's production sources unchanged:
+The ELF compiles and executes the repository's production sources unchanged. The probe supplies a test-only freestanding C runtime shim for the production modules' sole C-library dependency, `memset`; it does not pull Newlib or alter the production source:
 - `robot_l298n_drive.c`
 - `robot_stm32_pwm_output.c`
 - `robot_pwm_duty.c`

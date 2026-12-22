@@ -80,7 +80,7 @@ jobs:
         working-directory: tests/renode/l298n_output_probe
         run: |
           set -euo pipefail
-          FW=../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
+          FW=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
           arm-none-eabi-gcc \
             -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
             -std=c11 -Os -g3 -Wall -Wextra -Werror \

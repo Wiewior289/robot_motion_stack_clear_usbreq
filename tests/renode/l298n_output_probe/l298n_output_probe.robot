@@ -34,11 +34,6 @@ Issue Command And Check Result
     ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
     Should Contain    ${result}    ${expected}
 
-Issue Command Result Already Sent
-    [Arguments]    ${expected}
-    ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
-    Should Contain    ${result}    ${expected}
-
 Read Register
     [Arguments]    ${address}    ${expected}
     ${value}=    Execute Command    sysbus ReadDoubleWord ${address}    ${MACHINE}
@@ -48,6 +43,9 @@ Read Register
 Production L298N Driver Register Sequence
     Execute Command    sysbus WriteDoubleWord 0x20000000 1    ${MACHINE}
     Advance Probe Emulation
+
+    # PWM init status enum: OK=0. Fail here before any subsequent command can
+    # run against a drive object whose initialization failed.
     ${tim1_arr}=    Execute Command    sysbus ReadDoubleWord 0x20000008    ${MACHINE}
     ${tim3_arr}=    Execute Command    sysbus ReadDoubleWord 0x2000000C    ${MACHINE}
     ${left_pwm_init}=    Execute Command    sysbus ReadDoubleWord 0x20000010    ${MACHINE}
@@ -56,7 +54,11 @@ Production L298N Driver Register Sequence
     Log    TIM3 ARR observed by probe: ${tim3_arr}
     Log    Left RobotStm32PwmOutput_Init status: ${left_pwm_init}
     Log    Right RobotStm32PwmOutput_Init status: ${right_pwm_init}
-    Issue Command Result Already Sent    B0070002
+    Should Contain    ${tim1_arr}    000003E7
+    Should Contain    ${tim3_arr}    000003E7
+    Should Contain    ${left_pwm_init}    00000000
+    Should Contain    ${right_pwm_init}    00000000
+    Read Register    0x20000004    B0070002
     Read Register    0x40020414    00000000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000

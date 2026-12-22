@@ -140,3 +140,11 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - First split-workflow run `51131332958` (commit `6c07253fe7f0a8774e0a2669e154c7ca5b337809`) confirmed the package reduction: APT selected only `gcc-arm-none-eabi` and `binutils-arm-none-eabi`, requiring 50.7 MB instead of 442 MB. Download completed in approximately 1.3 seconds and package setup completed in approximately 2 seconds.
 - The job then failed in the additional package assertion. `dpkg-query -W package` was used as an existence test, but its exit status did not establish that the package state was `installed`. The compiler install itself succeeded; ELF compilation was skipped because of that faulty assertion.
 - Corrected the assertion to inspect `db:Status-Status` and adjusted ownership of the APT cache's temporary-download directory. Follow-up run `51131605252` on commit `27026fd8258b11d998ac52c5970e45eba8fa6f14` is the current validation run.
+
+### RENODE-002 first successful build-stage execution
+
+- Run `51131605252`, build job `157903500675`: PASS.
+- APT selected only `gcc-arm-none-eabi` and `binutils-arm-none-eabi`; it required 50.7 MB of archives and completed the download in approximately 1.2 seconds. Package installation and compiler verification passed.
+- The probe compiled successfully. ELF size report: 616 bytes total image size (268 bytes reported by the size tool in the text section column set for this linker output); ELF/MAP artifact uploaded successfully (10,990 bytes compressed artifact).
+- The APT archive cache was saved under `arm-none-eabi-apt-ubuntu-22.04-gcc-10.3.2021.07-v1`.
+- Renode job `157904100481` successfully downloaded the artifact and was still executing at the time of this entry. Overall workflow status remains IN PROGRESS; no Renode PASS is claimed.

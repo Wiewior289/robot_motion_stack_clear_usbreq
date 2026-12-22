@@ -93,12 +93,18 @@ static void configure_target(void)
 
 static uint32_t initialize_drive(void)
 {
-    if (RobotL298nDrive_Init(&drive, &left_timer, TIM_CHANNEL_1,
-                             &right_timer, TIM_CHANNEL_2, 0U, 0U) != ROBOT_L298N_OK)
-        return 0U;
-    if (RobotL298nDrive_StartZero(&drive) != ROBOT_L298N_OK)
-        return 0U;
-    return 1U;
+    RobotL298nStatus status;
+
+    status = RobotL298nDrive_Init(&drive, &left_timer, TIM_CHANNEL_1,
+                                  &right_timer, TIM_CHANNEL_2, 0U, 0U);
+    if (status != ROBOT_L298N_OK)
+        return 0xB0070100U | (uint32_t)status;
+
+    status = RobotL298nDrive_StartZero(&drive);
+    if (status != ROBOT_L298N_OK)
+        return 0xB0070200U | (uint32_t)status;
+
+    return INIT;
 }
 
 int main(void)
@@ -112,7 +118,7 @@ int main(void)
         last=command;
         switch(command) {
         case CMD_INIT:
-            if (initialize_drive()) MAILBOX_RESULT=INIT; else MAILBOX_RESULT=ERROR;
+            MAILBOX_RESULT=initialize_drive();
             break;
         case CMD_FORWARD:
             if (RobotL298nDrive_PrepareDirection(&drive,ROBOT_L298N_WHEEL_LEFT,1)!=ROBOT_L298N_OK ||

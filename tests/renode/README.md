@@ -6,7 +6,7 @@ Path: `tests/renode/l298n_output_probe/`
 
 This is an isolated Renode target for the vacuum-platform motion-output boundary. It does not boot the complete STM32 application.
 
-The ELF compiles and executes the repository's production sources unchanged. The probe supplies a test-only freestanding C runtime shim for the production modules' sole C-library dependency, `memset`; it does not pull Newlib or alter the production source:
+The ELF compiles and executes the repository's production sources unchanged. The probe supplies a test-only freestanding C runtime shim for the production modules' C-library dependency, `memset`. The production duty calculation also requires the GCC ARM EABI helper `__aeabi_uldivmod`, so the link explicitly includes the compiler's `libgcc` support library. It does not pull Newlib or alter the production source:
 - `robot_l298n_drive.c`
 - `robot_stm32_pwm_output.c`
 - `robot_pwm_duty.c`
@@ -63,6 +63,6 @@ The Renode workflow is split into two jobs so the target compiler is not install
 1. `build-l298n-probe` installs the pinned `gcc-arm-none-eabi` package, builds the ELF/MAP and uploads them as a short-lived workflow artifact.
 2. `run-renode-probe` downloads that exact artifact and runs Robot Framework/Renode. It does not install or invoke the ARM cross-toolchain.
 
-The build job uses `--no-install-recommends`. This probe is freestanding C and is linked with `-nostdlib`, so it does not need the recommended bare-metal Newlib/C++ runtime packages. The package archive cache is keyed to Ubuntu 22.04 and the pinned GCC package version; a cache hit avoids downloading the compiler archives again. GitHub-hosted runners are ephemeral, so the build job still performs the local package installation on each workflow run. The separate Renode action also has its own cache keyed by the resolved Renode revision.
+The build job uses `--no-install-recommends`. The probe is freestanding C and is linked with `-nostdlib`, a test-only `memset` implementation and GCC's `libgcc` compiler-support routines. It therefore does not need the recommended bare-metal Newlib/C++ runtime packages. The package archive cache is keyed to Ubuntu 22.04 and the pinned GCC package version; a cache hit avoids downloading the compiler archives again. GitHub-hosted runners are ephemeral, so the build job still performs the local package installation on each workflow run. The separate Renode action also has its own cache keyed by the resolved Renode revision.
 
 Timeouts are scoped by stage: 40 minutes for toolchain/build and 90 minutes for Renode. The APT index refresh and toolchain installation have shorter command-level limits, retries and timestamped start/end markers. A timeout in the build job is therefore distinguishable from a Renode test failure.

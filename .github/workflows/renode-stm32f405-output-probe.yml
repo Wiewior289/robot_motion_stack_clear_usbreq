@@ -40,6 +40,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.cache/apt/archives/partial"
+          # APT drops temporary downloads as _apt; restore runner ownership before
+          # the cache post-step saves the archive directory.
+          sudo chown _apt:root "$HOME/.cache/apt/archives/partial"
+          sudo chmod 700 "$HOME/.cache/apt/archives/partial"
           APT_CACHE_ARGS=(
             -o "Dir::Cache::archives=$HOME/.cache/apt/archives"
             -o "Acquire::Retries=3"
@@ -63,10 +67,14 @@ jobs:
           arm-none-eabi-gcc --version
           arm-none-eabi-size --version
           dpkg-query -W -f='${Version}\n' gcc-arm-none-eabi
-          if dpkg-query -W libstdc++-arm-none-eabi-newlib >/dev/null 2>&1; then
+          cpp_runtime_status="$(dpkg-query -W -f='${db:Status-Status}' libstdc++-arm-none-eabi-newlib 2>/dev/null || true)"
+          echo "ARM target libstdc++ package status: ${cpp_runtime_status:-not present}"
+          if [[ "$cpp_runtime_status" == "installed" ]]; then
             echo "Unexpected ARM target C++ runtime package was installed."
             exit 1
           fi
+
+          sudo chown -R "$USER":"$USER" "$HOME/.cache/apt/archives"
 
       - name: Build isolated Cortex-M4 output probe
         working-directory: tests/renode/l298n_output_probe

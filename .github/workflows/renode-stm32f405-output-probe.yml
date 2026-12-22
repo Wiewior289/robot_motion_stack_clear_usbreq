@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   stm32f405-l298n-register-probe:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Checkout

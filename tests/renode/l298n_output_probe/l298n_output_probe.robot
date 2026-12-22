@@ -5,20 +5,23 @@ Suite Teardown    Renode Suite Teardown
 
 *** Variables ***
 ${ELF}             ${CURDIR}/renode_output_probe.elf
+${MACHINE}         stm32f405-probe
 
 *** Keywords ***
 Load STM32F405 Output Probe
-    Execute Command    mach create
-    Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl
-    Execute Command    sysbus LoadELF @${ELF}
+    # Give the machine a stable name. Every machine-scoped monitor command below
+    # also passes this name to Execute Command, avoiding implicit monitor context.
+    Execute Command    mach create "${MACHINE}"
+    Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl    ${MACHINE}
+    Execute Command    sysbus LoadELF @${ELF}    ${MACHINE}
     # Start once, then wait for the firmware's boot marker before pausing.
     # This proves the CPU executed the reset handler and completed GPIO/timer setup.
     Start Emulation
     Wait Until Keyword Succeeds    5s    10ms    Probe Boot Marker Should Be Present
-    Execute Command    pause
+    Execute Command    pause    ${MACHINE}
 
 Probe Boot Marker Should Be Present
-    ${boot}=    Execute Command    sysbus ReadDoubleWord 0x20000004
+    ${boot}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
     Should Contain    ${boot}    B0070001
 
 Advance Probe Emulation
@@ -29,14 +32,14 @@ Advance Probe Emulation
 
 Issue Command And Check Result
     [Arguments]    ${command}    ${expected}
-    Execute Command    sysbus WriteDoubleWord 0x20000000 ${command}
+    Execute Command    sysbus WriteDoubleWord 0x20000000 ${command}    ${MACHINE}
     Advance Probe Emulation
-    ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004
+    ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
     Should Contain    ${result}    ${expected}
 
 Read Register
     [Arguments]    ${address}    ${expected}
-    ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
+    ${value}=    Execute Command    sysbus ReadDoubleWord ${address}    ${MACHINE}
     Should Contain    ${value}    ${expected}
 
 *** Test Cases ***

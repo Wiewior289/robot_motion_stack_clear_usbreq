@@ -47,3 +47,14 @@ Only after this target passes on GitHub Actions:
 4. Add encoder input injection and traction STARTUP/STOP scenarios in a separate target.
 
 Keep this target separate from the full firmware build. A Renode model limitation must be reported as a model limitation, not misclassified as a firmware defect.
+
+## GitHub Actions workflow
+
+The Renode workflow is split into two jobs so the target compiler is not installed in the Renode test job:
+
+1. `build-l298n-probe` installs the pinned `gcc-arm-none-eabi` package, builds the ELF/MAP and uploads them as a short-lived workflow artifact.
+2. `run-renode-probe` downloads that exact artifact and runs Robot Framework/Renode. It does not install or invoke the ARM cross-toolchain.
+
+The build job uses `--no-install-recommends`. This probe is freestanding C and is linked with `-nostdlib`, so it does not need the recommended bare-metal Newlib/C++ runtime packages. The package archive cache is keyed to Ubuntu 22.04 and the pinned GCC package version; a cache hit avoids downloading the compiler archives again. GitHub-hosted runners are ephemeral, so the build job still performs the local package installation on each workflow run. The separate Renode action also has its own cache keyed by the resolved Renode revision.
+
+Timeouts are scoped by stage: 40 minutes for toolchain/build and 90 minutes for Renode. The APT index refresh and toolchain installation have shorter command-level limits, retries and timestamped start/end markers. A timeout in the build job is therefore distinguishable from a Renode test failure.

@@ -34,6 +34,11 @@ Issue Command And Check Result
     ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
     Should Contain    ${result}    ${expected}
 
+Issue Command Result Already Sent
+    [Arguments]    ${expected}
+    ${result}=    Execute Command    sysbus ReadDoubleWord 0x20000004    ${MACHINE}
+    Should Contain    ${result}    ${expected}
+
 Read Register
     [Arguments]    ${address}    ${expected}
     ${value}=    Execute Command    sysbus ReadDoubleWord ${address}    ${MACHINE}
@@ -41,7 +46,17 @@ Read Register
 
 *** Test Cases ***
 Production L298N Driver Register Sequence
-    Issue Command And Check Result    1    B0070002
+    Execute Command    sysbus WriteDoubleWord 0x20000000 1    ${MACHINE}
+    Advance Probe Emulation
+    ${tim1_arr}=    Execute Command    sysbus ReadDoubleWord 0x20000008    ${MACHINE}
+    ${tim3_arr}=    Execute Command    sysbus ReadDoubleWord 0x2000000C    ${MACHINE}
+    ${left_pwm_init}=    Execute Command    sysbus ReadDoubleWord 0x20000010    ${MACHINE}
+    ${right_pwm_init}=    Execute Command    sysbus ReadDoubleWord 0x20000014    ${MACHINE}
+    Log    TIM1 ARR observed by probe: ${tim1_arr}
+    Log    TIM3 ARR observed by probe: ${tim3_arr}
+    Log    Left RobotStm32PwmOutput_Init status: ${left_pwm_init}
+    Log    Right RobotStm32PwmOutput_Init status: ${right_pwm_init}
+    Issue Command Result Already Sent    B0070002
     Read Register    0x40020414    00000000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000

@@ -75,16 +75,19 @@ Production L298N Driver Register Sequence
     Read Register    0x40010034    000000C8
     Read Register    0x40000438    000000C8
 
-    Issue Command And Check Result    4    B0070007
+    # BAD_DUTY=6 must be rejected without changing the active reverse output.
+    Issue Command And Check Result    6    B0070007
     Read Register    0x40020414    0000A000
     Read Register    0x40010034    000000C8
 
-    Issue Command And Check Result    5    B0070005
+    # BRAKE=4 drives both direction inputs high and clears both PWM compares.
+    Issue Command And Check Result    4    B0070005
     Read Register    0x40020414    0000F000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000
 
-    Issue Command And Check Result    6    B0070006
+    # STOP=5 coasts the bridge and clears direction/PWM outputs.
+    Issue Command And Check Result    5    B0070006
     Read Register    0x40020414    00000000
     Read Register    0x40010034    00000000
     Read Register    0x40000438    00000000

@@ -16,7 +16,7 @@ The target is a small Cortex-M4F ELF that uses the STM32F4 memory map and writes
 
 Robot Framework sends commands through a mailbox in SRAM and inspects peripheral registers after each command. The scenario covers safe initialization, forward output, reverse output and STOP.
 
-The suite uses the Renode runner's `Renode Suite Setup` / `Renode Suite Teardown` lifecycle. It creates the machine and loads the ELF while the emulation is paused, then advances it with bounded `emulation RunFor` steps. It deliberately does not call `Start Emulation`: that switches the emulator into continuous running mode, where `RunFor` is unavailable. Each bounded step checks that `emulation IsStarted` remains false.
+The suite uses the Renode runner's `Renode Suite Setup` / `Renode Suite Teardown` lifecycle. It creates the machine and loads the ELF, starts the emulation once so the CPU begins executing, then pauses it with the Renode monitor `pause` command. Subsequent execution is advanced in bounded `emulation RunFor` steps. `RunFor` is not valid while the emulator is running continuously, and a never-started machine does not execute its CPU under `RunFor`; the test therefore checks the boot mailbox after the first bounded step and verifies `emulation IsStarted` remains false between steps.
 
 ### What this proves
 

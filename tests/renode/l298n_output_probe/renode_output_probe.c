@@ -104,7 +104,7 @@ static uint32_t initialize_drive(void)
     RobotStm32PwmOutputStatus right_probe_status;
 
     /*
-     * Diagnostic preflight: call the exact production PWM initializer
+     * Diagnostic mailbox layout: TIM1 ARR, TIM3 ARR, left PWM init status, right PWM init status.\n     * Call the exact production PWM initializer
      * independently for each timer and publish its inputs/results.
      * This is test-only instrumentation; production sources remain unchanged.
      */

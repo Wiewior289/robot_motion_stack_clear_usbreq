@@ -45,8 +45,24 @@ enum { BOOT=0xB0070001U, INIT=0xB0070002U, FORWARD=0xB0070003U,
        REVERSE=0xB0070004U, BRAKE=0xB0070005U, STOP=0xB0070006U,
        BAD_DUTY=0xB0070007U, ERROR=0xB00700FFU };
 
-static TIM_HandleTypeDef left_timer = { .Instance=TIM1, .Init={.Period=999U} };
-static TIM_HandleTypeDef right_timer = { .Instance=TIM3, .Init={.Period=999U} };
+static TIM_HandleTypeDef left_timer = {
+    .Instance = TIM1,
+    .Init = { .Period = 999U },
+    .State = HAL_TIM_STATE_READY,
+    .ChannelState = {
+        HAL_TIM_CHANNEL_STATE_READY, HAL_TIM_CHANNEL_STATE_READY,
+        HAL_TIM_CHANNEL_STATE_READY, HAL_TIM_CHANNEL_STATE_READY
+    }
+};
+static TIM_HandleTypeDef right_timer = {
+    .Instance = TIM3,
+    .Init = { .Period = 999U },
+    .State = HAL_TIM_STATE_READY,
+    .ChannelState = {
+        HAL_TIM_CHANNEL_STATE_READY, HAL_TIM_CHANNEL_STATE_READY,
+        HAL_TIM_CHANNEL_STATE_READY, HAL_TIM_CHANNEL_STATE_READY
+    }
+};
 static RobotL298nDrive drive;
 
 void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
@@ -55,24 +71,44 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
     uint32_t reset = (state == GPIO_PIN_RESET) ? ((uint32_t)pin << 16) : 0U;
     port->BSRR = set | reset;
 }
-uint32_t HAL_TIM_PWM_Start(TIM_HandleTypeDef *timer, uint32_t channel)
+static int timer_channel_index(uint32_t channel)
 {
-    uint32_t bit = (channel == TIM_CHANNEL_1) ? 0U :
-                   (channel == TIM_CHANNEL_2) ? 4U :
-                   (channel == TIM_CHANNEL_3) ? 8U : 12U;
-    timer->Instance->CCER |= (1U << bit);
-    if (timer->Instance == TIM1) timer->Instance->BDTR |= (1U << 15);
+    switch (channel) {
+    case TIM_CHANNEL_1: return 0;
+    case TIM_CHANNEL_2: return 1;
+    case TIM_CHANNEL_3: return 2;
+    case TIM_CHANNEL_4: return 3;
+    default: return -1;
+    }
+}
+
+HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *timer, uint32_t channel)
+{
+    int index = timer_channel_index(channel);
+    if ((timer == NULL) || (timer->Instance == NULL) || (index < 0))
+        return HAL_ERROR;
+    if (timer->ChannelState[index] != HAL_TIM_CHANNEL_STATE_READY)
+        return HAL_ERROR;
+
+    timer->ChannelState[index] = HAL_TIM_CHANNEL_STATE_BUSY;
+    timer->Instance->CCER |= (1U << ((uint32_t)index * 4U));
+    if (timer->Instance == TIM1)
+        timer->Instance->BDTR |= (1U << 15);
     timer->Instance->CR1 |= 1U;
     return HAL_OK;
 }
-uint32_t HAL_TIM_PWM_Stop(TIM_HandleTypeDef *timer, uint32_t channel)
+
+HAL_StatusTypeDef HAL_TIM_PWM_Stop(TIM_HandleTypeDef *timer, uint32_t channel)
 {
-    uint32_t bit = (channel == TIM_CHANNEL_1) ? 0U :
-                   (channel == TIM_CHANNEL_2) ? 4U :
-                   (channel == TIM_CHANNEL_3) ? 8U : 12U;
-    timer->Instance->CCER &= ~(1U << bit);
-    if (timer->Instance == TIM1) timer->Instance->BDTR &= ~(1U << 15);
+    int index = timer_channel_index(channel);
+    if ((timer == NULL) || (timer->Instance == NULL) || (index < 0))
+        return HAL_ERROR;
+
+    timer->Instance->CCER &= ~(1U << ((uint32_t)index * 4U));
+    if (timer->Instance == TIM1)
+        timer->Instance->BDTR &= ~(1U << 15);
     timer->Instance->CR1 &= ~1U;
+    timer->ChannelState[index] = HAL_TIM_CHANNEL_STATE_READY;
     return HAL_OK;
 }
 

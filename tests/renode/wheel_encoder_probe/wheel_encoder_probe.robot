@@ -22,7 +22,7 @@ Production Wheel Encoder Capture Callback And Snapshot
     Read Register    0x20000008    00000000
     Read Register    0x2000000C    00000002
     Read Register    0x20000010    00000001
-    Read Register    0x20000014    00000002
+    Read Register    0x20000014    00000004
 
 *** Keywords ***
 Wait For Boot Marker

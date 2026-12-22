@@ -57,8 +57,9 @@ jobs:
           echo "APT index refresh finished: $(date -u +%FT%TZ)"
 
           # The probe links with -nostdlib. A test-only memset shim satisfies
-          # the production modules' C-library dependency; Newlib and the
-          # 347 MB target libstdc++ archive are not required.
+          # the production C-library dependency; explicit -lgcc below supplies
+          # compiler-generated ARM EABI helpers without pulling in Newlib or
+          # the 347 MB target libstdc++ archive.
           echo "ARM compiler install started: $(date -u +%FT%TZ)"
           timeout --signal=TERM --kill-after=30s 25m \
             sudo apt-get "${APT_CACHE_ARGS[@]}" install -y --no-install-recommends \
@@ -94,6 +95,7 @@ jobs:
             "$FW/Src/robot_l298n_drive.c" \
             "$FW/Src/robot_stm32_pwm_output.c" \
             "$FW/Src/robot_pwm_duty.c" \
+            -lgcc \
             -o renode_output_probe.elf
           arm-none-eabi-size renode_output_probe.elf
           arm-none-eabi-readelf -h renode_output_probe.elf

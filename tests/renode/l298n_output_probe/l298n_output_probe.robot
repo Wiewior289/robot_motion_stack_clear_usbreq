@@ -11,12 +11,15 @@ Load STM32F405 Output Probe
     Execute Command    mach create
     Execute Command    machine LoadPlatformDescription @${CURDIR}/stm32f405_output_probe.repl
     Execute Command    sysbus LoadELF @${ELF}
+    # A fresh machine must be started once before RunFor can advance its CPU.
+    Start Emulation
+    Execute Command    pause
     Advance Probe Emulation
     ${boot}=    Execute Command    sysbus ReadDoubleWord 0x20000004
     Should Contain    ${boot}    B0070001
 
 Advance Probe Emulation
-    # RunFor advances virtual time while Renode remains paused; do not Start Emulation here.
+    # Keep the already-started emulation paused between bounded virtual-time steps.
     Execute Command    emulation RunFor "0.001"
     ${started}=    Execute Command    emulation IsStarted
     Should Contain    ${started}    False

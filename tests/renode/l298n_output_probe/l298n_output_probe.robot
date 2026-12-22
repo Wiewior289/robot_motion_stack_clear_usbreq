@@ -1,7 +1,7 @@
 *** Settings ***
 Documentation     STM32F405 L298N output-register smoke tests. Checks MMIO state, not analog PWM waveforms or motor physics.
-Suite Setup       Start STM32F405 Output Probe
-Suite Teardown    Execute Command    pause
+Suite Setup       Run Keywords    Renode Suite Setup    AND    Start STM32F405 Output Probe
+Suite Teardown    Renode Suite Teardown
 
 *** Variables ***
 ${ELF}             ${CURDIR}/renode_output_probe.elf

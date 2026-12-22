@@ -1,5 +1,15 @@
 #include <stdint.h>
+#include <stddef.h>
 #include "robot_l298n_drive.h"
+
+/* Minimal freestanding C runtime support required by unchanged production sources. */
+void *memset(void *destination, int value, size_t count)
+{
+    unsigned char *bytes = (unsigned char *)destination;
+    for (size_t i = 0U; i < count; ++i)
+        bytes[i] = (unsigned char)value;
+    return destination;
+}
 
 #define REG32(address) (*(volatile uint32_t *)(address))
 #define RCC_AHB1ENR REG32(0x40023830U)
@@ -9,7 +19,6 @@
 #define GPIOA_AFRL REG32(0x40020020U)
 #define GPIOA_AFRH REG32(0x40020024U)
 #define GPIOB_MODER REG32(0x40020400U)
-#define GPIOB_ODR REG32(0x40020414U)
 #define TIM1_CR1 REG32(0x40010000U)
 #define TIM1_CCMR1 REG32(0x40010018U)
 #define TIM1_CCER REG32(0x40010020U)
@@ -69,7 +78,7 @@ static void configure_target(void)
     RCC_APB2ENR |= 1U;
     RCC_APB1ENR |= 2U;
     (void)RCC_AHB1ENR; (void)RCC_APB2ENR; (void)RCC_APB1ENR;
-    GPIOB_MODER = (GPIOB_MODER & ~(0xFFU << 24)) | (0x55U << 24);
+    GPIOB->MODER = (GPIOB->MODER & ~(0xFFU << 24)) | (0x55U << 24);
     GPIOA_MODER = (GPIOA_MODER & ~((3U << 16) | (3U << 14))) |
                   (2U << 16) | (2U << 14);
     GPIOA_AFRH = (GPIOA_AFRH & ~0xFU) | 1U;

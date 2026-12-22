@@ -157,3 +157,13 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Fix commit `4f14d7ecae4eec0e092ee4df6da0f2b6012e1b3f`: leave suite setup/teardown for Renode server lifecycle, and define per-test setup as `Renode Test Setup AND Load STM32F405 Output Probe`, with standard `Renode Test Teardown`. Probe creation therefore runs after the reset and survives into the test body. Only the Robot test harness changed; no firmware/probe C code or register expectations changed.
 - Updated `tests/renode/README.md` to explain this lifecycle ordering.
 - Validation: the fix is committed and will trigger a new Actions run through the Renode test path filter. No test PASS is claimed until that run completes.
+
+### RENODE-002 successful end-to-end CI validation
+
+- Renode workflow run `51132669674` (#14), tested source commit `4f14d7ecae4eec0e092ee4df6da0f2b6012e1b3f`: **overall PASS**.
+- Build job `157907228335`: PASS. APT package archive cache hit; install reported `Need to get 0 B/50.7 MB of archives`. The toolchain was installed from cached archives, probe ELF/MAP compiled and uploaded.
+- Renode job `157907995073`: PASS. ELF artifact downloaded with matching SHA-256 digest. Renode build cache hit for revision `93cc2400fb754f6d14e9360163a1ac8d73f886f1`. Robot test `L298N Output Register Sequence` completed OK in 3.35 seconds; suite completed in 3.52 seconds.
+- The Robot case executed the four mailbox commands INIT_SAFE, FORWARD, REVERSE and STOP and checked expected mailbox result markers plus GPIOB ODR, TIM1 CCR1/CCER and TIM3 CCR2/CCER values.
+- Measured optimization: previous package transaction requested 442 MB; minimal toolchain archive set is 50.7 MB. On run #14 the cached archive download requirement was 0 B. Renode source/build cache also hit. Note: APT index metadata was still refreshed (23.5 MB); the compiler archives themselves were reused from cache.
+- Evidence boundary: this is an isolated bare-metal MMIO probe on Renode's generic STM32F4 model. It does not execute the production L298N driver, adapter or Motion Controller; it does not prove analog PWM waveform, exact STM32F405RGT6 pin/timer behavior or physical motor movement.
+- Status: RENODE PROBE CI PASS / PRODUCTION DRIVER INTEGRATION NOT YET TESTED / HARDWARE UNVERIFIED.

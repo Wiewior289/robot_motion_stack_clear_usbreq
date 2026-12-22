@@ -1,0 +1,63 @@
+name: Renode STM32F405 output probe
+
+on:
+  push:
+    branches:
+      - test/renode-l298n-output-target-2026-12-22
+    paths:
+      - "tests/renode/l298n_output_probe/**"
+      - ".github/workflows/renode-stm32f405-output-probe.yml"
+  pull_request:
+    paths:
+      - "tests/renode/l298n_output_probe/**"
+      - ".github/workflows/renode-stm32f405-output-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stm32f405-l298n-register-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ARM bare-metal toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi
+
+      - name: Build isolated Cortex-M4 output probe
+        working-directory: tests/renode/l298n_output_probe
+        run: |
+          arm-none-eabi-gcc \
+            -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
+            -std=c11 -Os -g3 -Wall -Wextra -Werror \
+            -ffreestanding -fno-builtin -fno-unwind-tables \
+            -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
+            -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
+            -Wl,-Map=renode_output_probe.map \
+            -T renode_output_probe.ld startup.S renode_output_probe.c \
+            -o renode_output_probe.elf
+          arm-none-eabi-size renode_output_probe.elf
+          arm-none-eabi-readelf -h renode_output_probe.elf
+
+      - name: Run STM32F405 output-register tests in Renode
+        uses: antmicro/renode-test-action@v5
+        with:
+          renode-revision: master
+          tests-to-run: "tests/renode/l298n_output_probe/l298n_output_probe.robot"
+          artifacts-path: "tests/renode/artifacts"
+
+      - name: Upload Renode probe artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renode-stm32f405-output-probe
+          path: |
+            tests/renode/artifacts/**
+            tests/renode/l298n_output_probe/renode_output_probe.elf
+            tests/renode/l298n_output_probe/renode_output_probe.map
+          if-no-files-found: warn

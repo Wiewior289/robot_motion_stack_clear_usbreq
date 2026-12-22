@@ -121,3 +121,16 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Validation at entry: Renode Actions run `51105023967` for implementation commit `ac61fe11` was IN PROGRESS. Android workflows were also triggered by the pushes; they do not validate Renode behavior.
 - Evidence boundary: this is a test-harness correction only. No production L298N module execution, real PWM waveform or physical motor behavior is established.
 - Status: IMPLEMENTED / RENODE CI PENDING / HARDWARE NOT IN SCOPE.
+
+## 2026-12-22 — RENODE-002 — Split CI stages and reduce ARM toolchain installation
+
+- Branch: `test/renode-l298n-output-target-2026-12-22`.
+- Baseline HEAD: `f75fcf1c3467609b5b224f0fc3e0831e91db7989`.
+- Investigated cancelled Renode workflow run `51105023967` (job `157810002741`). The 45-minute job timeout interrupted the ARM toolchain installation before ELF compilation or Renode execution. APT index refresh completed in approximately 11 seconds. The install transaction requested 442 MB of archives, including the 347 MB `libstdc++-arm-none-eabi-newlib` package; cancellation occurred while that package was being downloaded. This was not a Renode test failure and not an APT index-refresh hang.
+- Workflow change, commit `6c07253fe7f0a8774e0a2669e154c7ca5b337809`: split into `build-l298n-probe` and `run-renode-probe`. The first job installs the compiler, builds ELF/MAP and uploads them. The second downloads the exact artifact and runs Renode without installing the ARM toolchain.
+- Toolchain optimization: pin the Ubuntu 22.04 GCC package version; use `--no-install-recommends` for this freestanding `-nostdlib` C probe; cache APT package archives; add bounded APT commands, retries and timestamps. The GCC archive cache avoids repeated network downloads on cache hits. Because GitHub-hosted runners are ephemeral, the package is still installed locally in the build job on each run.
+- Renode stage timeout increased to 90 minutes. Build/toolchain stage has a separate 40-minute timeout. The Renode action retains its own revision-keyed cache.
+- Updated `tests/renode/README.md` with the job split, cache behavior and evidence limits.
+- Scope: CI workflow and documentation only. No firmware, Android, protocol, production L298N driver or probe C/assembly logic changed.
+- Validation at log entry: workflow file committed; Actions result for the new pipeline is pending. No Renode PASS is claimed.
+- Status: IMPLEMENTED / CI PENDING / HARDWARE NOT IN SCOPE.

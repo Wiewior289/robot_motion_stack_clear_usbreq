@@ -14,6 +14,7 @@ static RobotL298nDrive drive;
 static RobotStm32VacuumPlatformAdapter adapter;
 static uint32_t irq_count,last_service_tick;
 void *memset(void*d,int v,size_t n){uint8_t*p=d;for(size_t i=0;i<n;i++)p[i]=(uint8_t)v;return d;}
+void *memcpy(void*d,const void*s,size_t n){uint8_t*o=d;const uint8_t*i=s;for(size_t k=0;k<n;k++)o[k]=i[k];return d;}
 void HAL_GPIO_WritePin(GPIO_TypeDef*g,uint16_t pin,GPIO_PinState state){if(state==GPIO_PIN_SET){g->BSRR=pin;g->ODR|=pin;}else{g->BSRR=((uint32_t)pin<<16);g->ODR&=~(uint32_t)pin;}}
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef*h,uint32_t ch){if(!h||h->Instance!=TIM5)return HAL_ERROR;if(ch==TIM_CHANNEL_1){h->Instance->DIER|=1U<<1;h->Instance->CCER|=1U;return HAL_OK;}if(ch==TIM_CHANNEL_2){h->Instance->DIER|=1U<<2;h->Instance->CCER|=1U<<4;return HAL_OK;}return HAL_ERROR;}
 HAL_StatusTypeDef HAL_TIM_IC_Stop_IT(TIM_HandleTypeDef*h,uint32_t ch){if(!h||h->Instance!=TIM5)return HAL_ERROR;if(ch==TIM_CHANNEL_1){h->Instance->DIER&=~(1U<<1);h->Instance->CCER&=~1U;return HAL_OK;}if(ch==TIM_CHANNEL_2){h->Instance->DIER&=~(1U<<2);h->Instance->CCER&=~(1U<<4);return HAL_OK;}return HAL_ERROR;}

@@ -137,6 +137,11 @@ Unknown source IDs must be retained numerically by Android.
 | 0x0016 | COMMAND_DEQUEUED | command code | valid_for_ms | CZAR session ID | accepted_at_us |
 | 0x0017 | APPLY_BODY_VELOCITY_RESULT | requested linear mm/s | requested angular mrad/s | platform result (0=OK) | 0xFFFFFFFF unavailable |
 | 0x0018 | STARTUP_OUTPUT_APPLIED | wheel ID (0 left, 1 right) | signed startup command permille | L298N driver result (0=OK) | startup acquisition status |
+| 0x0019 | DISPATCH_QUEUE_STATE | command code | dispatcher result | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | controller state |
+| 0x001A | SCHEDULER_OVERRUN | stage (1=Poll late, 2=execution overrun) | measured lateness/execution us | missed deadline count | execution overrun count |
+| 0x001B | CONTROLLER_STEP_ENTER | controller state before Step | armed | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | scheduler fault latched |
+| 0x001C | CONTROLLER_STEP_EXIT | controller state after Step | armed | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | controller fault flags |
+| 0x001D | SCHEDULER_REARM_ATTEMPT | controller state | armed | missed deadline count | execution overrun count |
 
 COMMAND_DEQUEUED is emitted only after RobotMotionController takes a queued command.
 APPLY_BODY_VELOCITY_RESULT is emitted around the platform callback and distinguishes a
@@ -147,6 +152,11 @@ it is an MCU software/driver observation, not a physical voltage or motor-motion
 COMMAND_ID is 0xFFFFFFFF for STARTUP_OUTPUT_APPLIED because the adapter does not own the
 application command identity; correlate it by timestamp with the controller events.
 
+Scheduler/command-path event behavior:
+- DISPATCH_QUEUE_STATE is emitted after dispatcher processing and reports actual STOP/SET_MOTION slot occupancy after P0 priority and pending SET_MOTION cancellation have been applied.
+- CONTROLLER_STEP_ENTER and CONTROLLER_STEP_EXIT bracket only controller steps where a STOP or SET_MOTION slot was pending at entry. These events are not emitted for idle 1 kHz ticks.
+- SCHEDULER_OVERRUN is emitted once on the first latched overrun. Stage 1 is Poll rejecting a late cycle start; ARG1 is now_us - next_deadline_us. Stage 2 is Complete detecting execution longer than the configured period; ARG1 is now_us - cycle_started_us. ARG2 and ARG3 are cumulative missed-deadline and execution-overrun counters.
+- SCHEDULER_REARM_ATTEMPT marks an ARM request received while the scheduler fault latch remains set. It reports the condition and does not change ARM policy.
 The event list is additive. Unknown future EVENT_CODE values must be preserved by Android. EVENT_FLAGS bit 1 marks fields whose value is unavailable; 0xFFFFFFFF is used as the numeric sentinel for unavailable u32 fields.
 Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
 samples only. Suggested maximum production rate is 100 events/s; the ring and poll policy
@@ -258,6 +268,10 @@ New command-path events:
 - COMMAND_DEQUEUED records the controller taking a command from the dispatcher slot.
 - APPLY_BODY_VELOCITY_RESULT records the platform callback result separately from dispatcher acceptance.
 - STARTUP_OUTPUT_APPLIED records successful nonzero startup duty application through the L298N driver and output sequencer.
+- DISPATCH_QUEUE_STATE records the actual STOP/SET_MOTION slot state after dispatcher processing.
+- CONTROLLER_STEP_ENTER/EXIT bracket controller Step only when a command was pending.
+- SCHEDULER_OVERRUN records the first latched Poll/Complete failure and both cumulative scheduler counters.
+- SCHEDULER_REARM_ATTEMPT records ARM requests received while the scheduler latch is set.
 
 Known interpretation limits:
 - L298N direction/SetWheel status is sampled from applied driver state; the direct driver

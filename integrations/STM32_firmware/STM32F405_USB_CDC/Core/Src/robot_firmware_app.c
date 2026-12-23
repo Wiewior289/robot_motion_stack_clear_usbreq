@@ -1099,6 +1099,18 @@ static uint8_t FirmwareBenchControl(
         (controller != NULL) ? (uint32_t)controller->armed : 0xFFFFFFFFUL,
         (controller != NULL) ? RobotMotionController_GetFaultFlags(controller) : 0xFFFFFFFFUL);
 
+    /* Make attempts to ARM after the scheduler has latched observable. */
+    if ((operation == 1U) && (motion_control_scheduler.fault_latched != 0U))
+    {
+        (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+            ROBOT_MOTION_DIAG_EVENT_SCHEDULER_REARM_ATTEMPT,
+            ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP, 0U, request_id,
+            controller != NULL ? (int32_t)RobotMotionController_GetState(controller) : -1,
+            controller != NULL ? controller->armed : 0xFFFFFFFFU,
+            motion_control_scheduler.missed_deadline_count,
+            motion_control_scheduler.execution_overrun_count);
+    }
+
     if ((controller == NULL) || (controller->initialized == 0U))
     {
         if (out_reason != NULL)
@@ -1409,6 +1421,12 @@ void RobotFirmwareApp_Service(void)
       RobotControlSchedulerResult tick =
           RobotControlScheduler_Poll(&motion_control_scheduler,
                                      control_now_us);
+      uint8_t scheduler_overrun_stage =
+          (tick == ROBOT_CONTROL_SCHEDULER_OVERRUN) ? 1U : 0U;
+      uint32_t scheduler_overrun_measurement_us =
+          (scheduler_overrun_stage != 0U) ?
+              (uint32_t)(control_now_us -
+                         motion_control_scheduler.next_deadline_us) : 0U;
 
       if (tick == ROBOT_CONTROL_SCHEDULER_DUE)
       {
@@ -1427,7 +1445,50 @@ void RobotFirmwareApp_Service(void)
           RobotMotionController_StopForSessionChange(
               &motion_controller, control_now_us);
         }
-        RobotMotionController_Step(&motion_controller, control_now_us);
+        {
+          uint8_t stop_pending =
+              motion_bench.control_dispatcher.stop_slot.valid;
+          uint8_t motion_pending =
+              motion_bench.control_dispatcher.set_motion_slot.valid;
+          uint8_t command_pending =
+              (stop_pending != 0U) || (motion_pending != 0U);
+          uint32_t pending_command_id = (stop_pending != 0U) ?
+              motion_bench.control_dispatcher.stop_slot.command.command_id :
+              ((motion_pending != 0U) ?
+               motion_bench.control_dispatcher.set_motion_slot.command.command_id :
+               0xFFFFFFFFUL);
+          uint8_t state_before =
+              (uint8_t)RobotMotionController_GetState(&motion_controller);
+
+          if (command_pending != 0U)
+          {
+            uint32_t slot_flags = (uint32_t)stop_pending |
+                ((uint32_t)motion_pending << 8) |
+                ((uint32_t)motion_bench.control_dispatcher.motion_controller_ready << 16);
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench,
+                control_now_us, ROBOT_MOTION_DIAG_EVENT_CONTROLLER_STEP_ENTER,
+                ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U,
+                pending_command_id, state_before, motion_controller.armed,
+                slot_flags, motion_control_scheduler.fault_latched);
+          }
+
+          RobotMotionController_Step(&motion_controller, control_now_us);
+
+          if (command_pending != 0U)
+          {
+            uint32_t slot_flags_after =
+                (uint32_t)motion_bench.control_dispatcher.stop_slot.valid |
+                ((uint32_t)motion_bench.control_dispatcher.set_motion_slot.valid << 8) |
+                ((uint32_t)motion_bench.control_dispatcher.motion_controller_ready << 16);
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench,
+                TIM2->CNT, ROBOT_MOTION_DIAG_EVENT_CONTROLLER_STEP_EXIT,
+                ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 0U,
+                pending_command_id,
+                (int32_t)RobotMotionController_GetState(&motion_controller),
+                motion_controller.armed, slot_flags_after,
+                RobotMotionController_GetFaultFlags(&motion_controller));
+          }
+        }
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         {
           uint8_t expired = RobotControlDispatcher_IsLinkWatchdogExpired(
@@ -1496,12 +1557,30 @@ void RobotFirmwareApp_Service(void)
 
         tick = RobotControlScheduler_Complete(
             &motion_control_scheduler, TIM2->CNT);
+        if (tick == ROBOT_CONTROL_SCHEDULER_OVERRUN)
+        {
+          scheduler_overrun_stage = 2U;
+          scheduler_overrun_measurement_us =
+              (uint32_t)(TIM2->CNT - motion_control_scheduler.cycle_started_us);
+        }
       }
 
       if ((tick == ROBOT_CONTROL_SCHEDULER_OVERRUN) &&
           (motion_scheduler_fault_handled == 0U))
       {
         motion_scheduler_fault_handled = 1U;
+        /*
+         * One event per latched scheduler fault. Stage 1 is late Poll/start;
+         * stage 2 is execution time exceeding the configured control period.
+         */
+        (void)RobotMotionBench_DiagnosticPush(&motion_bench, TIM2->CNT,
+            ROBOT_MOTION_DIAG_EVENT_SCHEDULER_OVERRUN,
+            ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP, 0U,
+            motion_bench.control_dispatcher.active_command_id,
+            scheduler_overrun_stage,
+            (int32_t)scheduler_overrun_measurement_us,
+            motion_control_scheduler.missed_deadline_count,
+            motion_control_scheduler.execution_overrun_count);
         RobotMotionController_Disarm(&motion_controller, TIM2->CNT);
         RobotMotionController_Step(&motion_controller, TIM2->CNT);
 

@@ -1,5 +1,6 @@
 #include "robot_stm32_vacuum_platform_adapter.h"
 #include "tim.h"
+#include "stm32f4xx_it.h"
 #include <stdint.h>
 #include <stddef.h>
 #define MB(o) (*(volatile uint32_t*)(0x20000000U+(o)))

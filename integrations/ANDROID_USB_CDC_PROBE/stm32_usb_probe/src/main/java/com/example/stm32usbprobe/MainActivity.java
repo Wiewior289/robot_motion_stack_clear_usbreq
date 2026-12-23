@@ -2509,6 +2509,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             case 22: return "COMMAND_DEQUEUED";
             case 23: return "APPLY_BODY_VELOCITY_RESULT";
             case 24: return "STARTUP_OUTPUT_APPLIED";
+            case 25: return "DISPATCH_QUEUE_STATE";
+            case 26: return "SCHEDULER_OVERRUN";
+            case 27: return "CONTROLLER_STEP_ENTER";
+            case 28: return "CONTROLLER_STEP_EXIT";
+            case 29: return "SCHEDULER_REARM_ATTEMPT";
             default: return "UNKNOWN";
         }
     }

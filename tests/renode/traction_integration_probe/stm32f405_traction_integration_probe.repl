@@ -1,0 +1,9 @@
+using "platforms/cpus/stm32f4.repl"
+timer1:
+    frequency: 84000000
+timer2:
+    frequency: 84000000
+timer3:
+    frequency: 84000000
+timer5:
+    frequency: 84000000

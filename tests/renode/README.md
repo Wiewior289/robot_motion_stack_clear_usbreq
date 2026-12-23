@@ -136,3 +136,25 @@ The test drives PA0/PA1 through Renode's GPIO input API; it does not write CCR o
 The probe overrides the Renode timer model frequency to 84 MHz and programs PSC=83, giving a modeled 1 MHz timer tick. This is a controlled test clock, not a validation of the board's live RCC clock tree. The production CubeMX configuration uses APB1 timer clock 84 MHz and PSC=83. Physical PA0/PA1 voltage thresholds, input filtering/noise, silicon timing, exact board clock tolerance and encoder electrical integrity remain on-target measurement items.
 
 The existing callback-only probe remains separate and continues to test init/rollback/deinit admission races, counter wrap and atomic snapshot behavior. Neither Renode target proves physical wheel motion or direction; the encoder is single-channel pulse/period feedback and direction remains inferred from the applied H-bridge epoch.
+
+
+## Production vacuum traction integration probe
+
+Path: `tests/renode/traction_integration_probe/`
+
+This target compiles the production wheel encoder, speed estimator, direction tracker, startup acquisition, stop qualifier, output sequencer, differential-drive controller, PWM output, L298N driver, vacuum platform adapter and traction service. The production `TIM5_IRQHandler()` and `HAL_TIM_IC_CaptureCallback()` are also linked unchanged.
+
+The test HAL seam implements the required GPIO write, TIM input-capture start/stop and PWM start/stop calls. It does not link the ST vendor HAL. The Robot Framework test drives PA0/PA1 through Renode GPIO input, so capture events are not synthesized by writing CCR/SR or calling the production callback from the test. The modeled TIM5 IRQ reaches the production vector handler; the test HAL dispatcher services CCx flags and invokes the production callback.
+
+The probe uses a 1 MHz modeled TIM2/TIM5 timebase (84 MHz / PSC 83) and calls the production traction service at a modeled 1 kHz cadence. It uses the vacuum bench geometry/configuration recorded in the motion contract, solely as a test fixture. It initializes TIM1_CH1 and TIM3_CH2 PWM channels at zero, attaches the production L298N driver, applies a bounded body velocity target and verifies the adapter's actual startup and control state.
+
+Scenarios:
+- Both PWM compare values are zero at initial boot.
+- Direction is prepared before startup PWM is applied.
+- Left wheel capture is qualified while right wheel remains without valid feedback; shared PI handoff must remain closed.
+- Right wheel capture is then qualified; both active wheels must enter CLOSED_LOOP together.
+- Left feedback is allowed to age beyond the configured 100 ms edge freshness. The production traction service must latch a common fault, command coast on both wheels and clear both PWM compare values.
+
+**HAL boundary:** the probe's `HAL_TIM_IRQHandler()` and PWM/GPIO calls are test implementations. They reproduce the register-level behavior required by the production modules but are not the ST vendor HAL. The test verifies production adapter/traction algorithms and the production encoder ISR/callback against Renode's modeled peripherals plus this HAL seam. It does not establish analog PWM waveforms, actual F405 RCC clock accuracy, L298N electrical response, motor rotation/current or physical stop.
+
+This is deliberately a separate integration target. The lower-level TIM5 IRQ probe and L298N output-register probe remain independent. Do not treat this target as full-firmware commissioning or as proof of hardware safety.

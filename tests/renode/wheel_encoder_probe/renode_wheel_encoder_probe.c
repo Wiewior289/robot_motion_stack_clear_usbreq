@@ -158,11 +158,13 @@ static void test_wrong_timer_and_start_failures(void)
     fail_start_channel = TIM_CHANNEL_2;
     start_calls = 0U;
     stop_calls = 0U;
+    inject_capture_on_stop = 1U;
     CHECK(RobotWheelEncoder_Init(&local, &htim5) == 0U);
     CHECK(start_calls == 2U);
     CHECK(stop_calls == 1U);
     CHECK(local.initialized == 0U);
     CHECK(local.capture_active == 0U);
+    CHECK(local.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] == 0U);
     fail_start_channel = UINT32_MAX;
 }
 

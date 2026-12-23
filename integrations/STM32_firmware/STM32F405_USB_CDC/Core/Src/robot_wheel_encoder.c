@@ -38,6 +38,11 @@ uint8_t RobotWheelEncoder_Init(RobotWheelEncoder *encoder,
 
     (void)memset(encoder, 0, sizeof(*encoder));
     encoder->timer = timer;
+    /*
+     * The HAL enables each capture interrupt separately. Keep callback
+     * admission closed until both channels have started successfully.
+     */
+    encoder->capture_active = 0U;
     encoder->initialized = 1U;
     active_encoder = encoder;
 
@@ -50,6 +55,8 @@ uint8_t RobotWheelEncoder_Init(RobotWheelEncoder *encoder,
 
     if (HAL_TIM_IC_Start_IT(timer, TIM_CHANNEL_2) != HAL_OK)
     {
+        /* Keep callback admission closed throughout the CH1 rollback. */
+        encoder->capture_active = 0U;
         (void)HAL_TIM_IC_Stop_IT(timer, TIM_CHANNEL_1);
         active_encoder = NULL;
         encoder->initialized = 0U;
@@ -65,6 +72,13 @@ void RobotWheelEncoder_DeInit(RobotWheelEncoder *encoder)
     if ((encoder == NULL) || (encoder->initialized == 0U))
         return;
 
+    /*
+     * Close callback admission before disabling either interrupt source.
+     * On the single-core Cortex-M, an already-running ISR completes before
+     * this thread resumes; pending callbacks observe capture_active == 0.
+     */
+    encoder->capture_active = 0U;
+
     if (encoder->timer != NULL)
     {
         (void)HAL_TIM_IC_Stop_IT(encoder->timer, TIM_CHANNEL_1);
@@ -74,7 +88,6 @@ void RobotWheelEncoder_DeInit(RobotWheelEncoder *encoder)
     if (active_encoder == encoder)
         active_encoder = NULL;
 
-    encoder->capture_active = 0U;
     encoder->initialized = 0U;
 }
 
@@ -124,6 +137,7 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
 
     if ((active_encoder == NULL) ||
         (active_encoder->initialized == 0U) ||
+        (active_encoder->capture_active == 0U) ||
         (htim != active_encoder->timer))
         return;
 

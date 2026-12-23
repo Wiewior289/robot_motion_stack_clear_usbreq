@@ -100,3 +100,19 @@ This is a test-harness correction and expanded regression coverage. It does not 
 The production callback now requires both `initialized` and `capture_active`. Initialization keeps callback admission closed while TIM5 CH1 and CH2 are started, then opens it only after both starts succeed. If CH2 start fails, admission remains closed while CH1 is rolled back. Deinitialization closes callback admission before stopping either channel. The Renode probe injects callback invocations from inside the HAL start/stop stubs to verify that edges arriving during partial initialization or teardown are ignored. It also checks stop-call deltas per test instead of comparing a cumulative counter with a per-scenario expectation. Robot Framework reports mailbox counters through a direct assertion message without embedding a quoted expression in `Run Keyword If`.
 
 This test still injects capture values and calls the production callback directly. It validates callback admission/state handling, not real TIM5 capture generation, NVIC dispatch or PA0/PA1 electrical behavior.
+
+
+### Wheel-encoder callback admission regression correction
+
+Source inspection of the prior probe commit found that the documented callback gate had not actually been present in the production source. The earlier Renode failures therefore exposed a production defect, not merely a test-harness issue.
+
+The production correction now:
+- requires `capture_active != 0` in `HAL_TIM_IC_CaptureCallback()`;
+- keeps `capture_active` clear while CH1 and CH2 are started;
+- opens callback admission only after both channel starts succeed;
+- keeps admission closed during CH1 rollback when CH2 start fails;
+- closes admission before either channel is stopped during DeInit.
+
+The probe injects callback invocations during CH1 start, normal DeInit and CH1 rollback after CH2 start failure. It asserts that none of those injected edges are counted. The ordinary pulse, period, wrap, channel-isolation and PRIMASK snapshot checks remain in place.
+
+This is source-level plus callback-harness coverage. It does not demonstrate actual NVIC interrupt timing or physical TIM5 input capture. CI results must be recorded against the exact correction commit after both the ARM build and Renode Robot Framework assertions complete.

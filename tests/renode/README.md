@@ -116,3 +116,23 @@ The production correction now:
 The probe injects callback invocations during CH1 start, normal DeInit and CH1 rollback after CH2 start failure. It asserts that none of those injected edges are counted. The ordinary pulse, period, wrap, channel-isolation and PRIMASK snapshot checks remain in place.
 
 This is source-level plus callback-harness coverage. It does not demonstrate actual NVIC interrupt timing or physical TIM5 input capture. CI results must be recorded against the exact correction commit after both the ARM build and Renode Robot Framework assertions complete.
+
+
+## STM32F405 TIM5 GPIO-to-NVIC input-capture probe
+
+Path: `tests/renode/tim5_irq_probe/`
+
+This target extends the callback-only encoder probe with Renode's modeled peripheral input path:
+- PA0 configured as AF2 drives TIM5_CH1; PA1 configured as AF2 drives TIM5_CH2.
+- The STM32F4 platform's TIM5 input-capture model latches CNT into CCR1/CCR2 on the configured falling edge and asserts CC1IF/CC2IF.
+- TIM5's modeled IRQ output is connected to NVIC external interrupt 50.
+- The startup vector table places the unmodified production `TIM5_IRQHandler()` from `Core/Src/stm32f4xx_it.c` at external IRQ 50.
+- The production `robot_wheel_encoder.c` callback consumes the captured CCR values. The test verifies independent pulse counts and nonzero inter-edge periods for both wheels.
+
+The test drives PA0/PA1 through Renode's GPIO input API; it does not write CCR or SR directly and does not call `HAL_TIM_IC_CaptureCallback()` from the test harness. It verifies the configured GPIO AF, timer PSC/CCMR1/CCER/DIER/CEN state and NVIC ISER1 enable for IRQ 50.
+
+**HAL boundary:** the probe provides test HAL start/stop and `HAL_TIM_IRQHandler()` functions. The latter dispatches the CCx flags and reads CCR using the same flag/CCR semantics needed by the production callback. The actual vendor STM32Cube HAL implementation is not linked. The production vector handler and encoder module are linked unchanged. Therefore this test covers modeled GPIO → TIM5 capture → peripheral IRQ → NVIC vector → production ISR → test HAL dispatcher → production encoder callback, but not every side effect of the vendor HAL implementation.
+
+The probe overrides the Renode timer model frequency to 84 MHz and programs PSC=83, giving a modeled 1 MHz timer tick. This is a controlled test clock, not a validation of the board's live RCC clock tree. The production CubeMX configuration uses APB1 timer clock 84 MHz and PSC=83. Physical PA0/PA1 voltage thresholds, input filtering/noise, silicon timing, exact board clock tolerance and encoder electrical integrity remain on-target measurement items.
+
+The existing callback-only probe remains separate and continues to test init/rollback/deinit admission races, counter wrap and atomic snapshot behavior. Neither Renode target proves physical wheel motion or direction; the encoder is single-channel pulse/period feedback and direction remains inferred from the applied H-bridge epoch.

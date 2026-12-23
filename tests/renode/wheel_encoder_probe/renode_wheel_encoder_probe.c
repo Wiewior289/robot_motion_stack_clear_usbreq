@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define MAILBOX_COMMAND (*(volatile uint32_t *)0x20000000U)
 #define MAILBOX_RESULT  (*(volatile uint32_t *)0x20000004U)
 #define MAILBOX_DETAIL0 (*(volatile uint32_t *)0x20000008U)
 #define MAILBOX_DETAIL1 (*(volatile uint32_t *)0x2000000CU)
@@ -15,7 +14,7 @@ static TIM_HandleTypeDef htim5;
 static RobotWheelEncoder encoder;
 static uint32_t start_calls;
 static uint32_t stop_calls;
-static uint32_t fail_start_channel;
+static uint32_t fail_start_channel = UINT32_MAX;
 static uint32_t primask;
 static uint32_t disable_count;
 static uint32_t enable_count;
@@ -81,6 +80,14 @@ static void test_init_and_atomic_snapshot(void)
     CHECK(s.snapshot_timestamp_us == 1700U);
     CHECK(s.capture_active == 1U);
     CHECK(disable_count == 1U && enable_count == 1U && primask == 0U);
+
+    /* A caller that entered with IRQs masked must leave them masked. */
+    primask = 1U;
+    CHECK(RobotWheelEncoder_GetSnapshot(&encoder, &s) == 1U);
+    CHECK(primask == 1U);
+    CHECK(disable_count == 2U && enable_count == 1U);
+    primask = 0U;
+
     RobotWheelEncoder_DeInit(&encoder);
     CHECK(stop_calls == 2U);
 }
@@ -103,14 +110,27 @@ static void test_capture_wrap_and_channel_isolation(void)
     CHECK(stop_calls == 2U);
 }
 
-static void test_wrong_timer_and_partial_start_failure(void)
+static void test_wrong_timer_and_start_failures(void)
 {
     RobotWheelEncoder local;
     TIM_HandleTypeDef wrong = {0};
+
     memset(&local, 0, sizeof(local));
     wrong.Instance = TIM2;
     CHECK(RobotWheelEncoder_Init(&local, &wrong) == 0U);
 
+    /* CH1 failure: CH2 must never be attempted and no rollback stop is needed. */
+    fail_start_channel = TIM_CHANNEL_1;
+    start_calls = 0U;
+    stop_calls = 0U;
+    CHECK(RobotWheelEncoder_Init(&local, &htim5) == 0U);
+    CHECK(start_calls == 1U);
+    CHECK(stop_calls == 0U);
+    CHECK(local.initialized == 0U);
+    CHECK(local.capture_active == 0U);
+
+    /* CH2 failure after CH1 success must roll CH1 back. */
+    memset(&local, 0, sizeof(local));
     fail_start_channel = TIM_CHANNEL_2;
     start_calls = 0U;
     stop_calls = 0U;
@@ -119,7 +139,7 @@ static void test_wrong_timer_and_partial_start_failure(void)
     CHECK(stop_calls == 1U);
     CHECK(local.initialized == 0U);
     CHECK(local.capture_active == 0U);
-    fail_start_channel = 0xFFFFFFFFU;
+    fail_start_channel = UINT32_MAX;
 }
 
 int main(void)
@@ -130,7 +150,7 @@ int main(void)
     MAILBOX_DETAIL0 = MAILBOX_DETAIL1 = MAILBOX_DETAIL2 = MAILBOX_DETAIL3 = 0U;
     test_init_and_atomic_snapshot();
     test_capture_wrap_and_channel_isolation();
-    test_wrong_timer_and_partial_start_failure();
+    test_wrong_timer_and_start_failures();
     MAILBOX_DETAIL0 = failures;
     MAILBOX_DETAIL1 = start_calls;
     MAILBOX_DETAIL2 = stop_calls;

@@ -29,8 +29,13 @@ Run Capture Window
 Read Mailbox
     [Arguments]    ${address}
     ${value}=    Execute Command    sysbus ReadDoubleWord ${address}    ${MACHINE}
-    ${number}=    Evaluate    int('${value}'.split()[-1], 16)
-    [Return]    ${number}
+    # Renode may append CR/LF and formatting to the monitor response.
+    # Extract the hexadecimal token before numeric conversion; never embed
+    # the complete monitor response into a Python expression.
+    ${matches}=    Get Regexp Matches    ${value}    (?i)0x[0-9a-f]+
+    Should Not Be Empty    ${matches}    No hexadecimal register value in: ${value}
+    ${number}=    Convert To Integer    ${matches}[-1]    16
+    RETURN    ${number}
 
 Drive Falling Edge
     [Arguments]    ${pin}

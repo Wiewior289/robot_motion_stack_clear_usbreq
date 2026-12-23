@@ -34,7 +34,7 @@ Assert Probe Passed
     ${starts}=    Execute Command    sysbus ReadDoubleWord 0x2000000C    ${MACHINE}
     ${stops}=    Execute Command    sysbus ReadDoubleWord 0x20000010    ${MACHINE}
     ${irq}=    Execute Command    sysbus ReadDoubleWord 0x20000014    ${MACHINE}
-    Run Keyword If    'E001FFFF' in '${result}'    Fail    Probe assertion count=${failures}; start_calls=${starts}; stop_calls=${stops}; irq_mask_ops=${irq}; result=${result}
+    Should Not Contain    ${result}    E001FFFF    Probe failed: failures=${failures}; start_calls=${starts}; stop_calls=${stops}; irq_mask_ops=${irq}; marker=${result}
     Should Contain    ${result}    E0010000
     Should Contain    ${failures}    00000000
 

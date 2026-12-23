@@ -15,6 +15,8 @@ static RobotWheelEncoder encoder;
 static uint32_t start_calls;
 static uint32_t stop_calls;
 static uint32_t fail_start_channel = UINT32_MAX;
+static uint32_t inject_capture_on_start;
+static uint32_t inject_capture_on_stop;
 static uint32_t primask;
 static uint32_t disable_count;
 static uint32_t enable_count;
@@ -31,12 +33,28 @@ void __disable_irq(void) { primask = 1U; disable_count++; }
 void __enable_irq(void) { primask = 0U; enable_count++; }
 HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t ch)
 {
-    (void)h; start_calls++;
+    (void)h;
+    start_calls++;
+    if ((inject_capture_on_start != 0U) && (ch == TIM_CHANNEL_1))
+    {
+        inject_capture_on_start = 0U;
+        h->Channel = HAL_TIM_ACTIVE_CHANNEL_1;
+        h->Instance->CCR1 = 0x1234U;
+        HAL_TIM_IC_CaptureCallback(h);
+    }
     return (ch == fail_start_channel) ? HAL_ERROR : HAL_OK;
 }
 HAL_StatusTypeDef HAL_TIM_IC_Stop_IT(TIM_HandleTypeDef *h, uint32_t ch)
 {
-    (void)h; (void)ch; stop_calls++; return HAL_OK;
+    stop_calls++;
+    if ((inject_capture_on_stop != 0U) && (ch == TIM_CHANNEL_1))
+    {
+        inject_capture_on_stop = 0U;
+        h->Channel = HAL_TIM_ACTIVE_CHANNEL_1;
+        h->Instance->CCR1 = 0x5678U;
+        HAL_TIM_IC_CaptureCallback(h);
+    }
+    return HAL_OK;
 }
 uint32_t HAL_TIM_GetActiveChannel(TIM_HandleTypeDef *h) { return (uint32_t)h->Channel; }
 uint32_t HAL_TIM_ReadCapturedValue(TIM_HandleTypeDef *h, uint32_t ch)
@@ -60,9 +78,11 @@ static void inject_capture(uint32_t channel, uint32_t ticks, uint32_t now_us)
 static void test_init_and_atomic_snapshot(void)
 {
     RobotWheelEncoderSnapshot s;
+    inject_capture_on_start = 1U;
     CHECK(RobotWheelEncoder_Init(&encoder, &htim5) == 1U);
     CHECK(encoder.capture_active == 1U);
     CHECK(start_calls == 2U);
+    CHECK(encoder.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] == 0U);
     CHECK(RobotWheelEncoder_Init(&encoder, &htim5) == 0U);
 
     inject_capture(TIM_CHANNEL_1, 1000U, 1100U);
@@ -88,13 +108,16 @@ static void test_init_and_atomic_snapshot(void)
     CHECK(disable_count == 2U && enable_count == 1U);
     primask = 0U;
 
+    inject_capture_on_stop = 1U;
     RobotWheelEncoder_DeInit(&encoder);
     CHECK(stop_calls == 2U);
+    CHECK(encoder.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] == 2U);
 }
 
 static void test_capture_wrap_and_channel_isolation(void)
 {
     RobotWheelEncoderSnapshot s;
+    uint32_t stops_before_deinit;
     memset(&encoder, 0, sizeof(encoder));
     CHECK(RobotWheelEncoder_Init(&encoder, &htim5) == 1U);
     inject_capture(TIM_CHANNEL_1, 0xFFFFFF00U, 2000U);
@@ -104,10 +127,11 @@ static void test_capture_wrap_and_channel_isolation(void)
     CHECK(s.pulse_count[0] == 2U && s.pulse_count[1] == 1U);
     CHECK(s.pulse_period_us[0] == 512U);
     CHECK(s.pulse_period_us[1] == 0U);
+    stops_before_deinit = stop_calls;
     RobotWheelEncoder_DeInit(&encoder);
     CHECK(encoder.capture_active == 0U);
     CHECK(encoder.initialized == 0U);
-    CHECK(stop_calls == 2U);
+    CHECK((stop_calls - stops_before_deinit) == 2U);
 }
 
 static void test_wrong_timer_and_start_failures(void)

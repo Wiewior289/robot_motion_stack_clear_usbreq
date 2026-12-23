@@ -32,8 +32,8 @@ typedef struct
     volatile uint32_t pulse_period_us[2];
     volatile uint32_t last_edge_timestamp_us[2];
     volatile uint8_t edge_seen[2];
-    uint8_t initialized;
-    uint8_t capture_active;
+    volatile uint8_t initialized;
+    volatile uint8_t capture_active;
 } RobotWheelEncoder;
 
 /* Starts TIM5 CH1/CH2 falling-edge input capture interrupts. */

@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-static RobotWheelEncoder *active_encoder;
+static RobotWheelEncoder * volatile active_encoder;
 
 static void record_edge(RobotWheelEncoder *encoder,
                        uint8_t wheel,

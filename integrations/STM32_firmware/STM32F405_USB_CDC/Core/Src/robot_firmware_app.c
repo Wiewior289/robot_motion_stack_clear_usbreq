@@ -535,7 +535,6 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
   if (log_wheel_feedback != 0U)
     motion_diag_last_wheel_feedback_us = now_us;
 }
-}
 #endif
 
 static uint32_t MotionBench_NowUs(void *context)

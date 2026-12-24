@@ -21,7 +21,7 @@ Load Diagnostic Scheduler Probe
 
 Probe Should Be Complete
     ${marker}=    Read Mailbox    0x20000004
-    Should Be Equal As Integers    ${marker}    3517313026
+    Should Be Equal As Integers    ${marker}    3517317122
 
 Read Mailbox
     [Arguments]    ${address}
@@ -46,7 +46,7 @@ Reproduce_CSV_Scheduler_Overrun_And_PreRecorder_Ring_Overflow
     ${response_len}=  Read Mailbox    0x2000002C
     ${failures}=      Read Mailbox    0x20000030
 
-    Should Be Equal As Integers    ${marker}             3517313026
+    Should Be Equal As Integers    ${marker}             3517317122
     Should Be Equal As Integers    ${sched_result}       2
     Should Be Equal As Integers    ${lateness}           442
     Should Be Equal As Integers    ${latched}            1

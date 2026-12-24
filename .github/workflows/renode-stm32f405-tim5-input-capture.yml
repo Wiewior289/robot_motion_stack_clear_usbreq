@@ -90,7 +90,7 @@ jobs:
       - name: Run TIM5 input capture IRQ test
         uses: antmicro/renode-test-action@dbc7b9d4a8aeb4a714be9b5421849bdf8702789d
         with:
-          renode-revision: master
+          renode-revision: 93cc2400fb754f6d14e9360163a1ac8d73f886f1
           tests-to-run: "tests/renode/tim5_irq_probe/tim5_irq_probe.robot"
           artifacts-path: "tests/renode/tim5_irq_probe/artifacts"
       - uses: actions/upload-artifact@v4

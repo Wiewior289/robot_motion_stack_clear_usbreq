@@ -100,6 +100,19 @@ jobs:
           renode-revision: 93cc2400fb754f6d14e9360163a1ac8d73f886f1
           tests-to-run: "tests/renode/dual_diagnostic_probe/dual_diagnostic_probe.robot"
           artifacts-path: "tests/renode/dual_diagnostic_probe/artifacts"
+      - name: Export and validate dual diagnostic CSV from raw FMC image
+        if: always()
+        run: |
+          set -euo pipefail
+          RAW=tests/renode/dual_diagnostic_probe/artifacts/dual_diagnostic_capture.bin
+          CSV=tests/renode/dual_diagnostic_probe/artifacts/dual_diagnostic_capture.csv
+          MANIFEST=tests/renode/dual_diagnostic_probe/artifacts/dual_diagnostic_capture_manifest.txt
+          if [[ -f "$RAW" ]]; then
+            python3 tests/renode/dual_diagnostic_probe/export_dual_diagnostic_capture.py "$RAW" "$CSV" "$MANIFEST"
+          else
+            echo "Raw Renode FMC capture was not produced: $RAW" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

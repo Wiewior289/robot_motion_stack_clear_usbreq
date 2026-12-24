@@ -1,0 +1,92 @@
+name: Renode STM32F405 diagnostic scheduler and ring overflow reproduction
+
+on:
+  push:
+    branches:
+      - test/renode-diagnostic-scheduler-overflow-2026-12-24
+    paths:
+      - "tests/renode/diagnostic_scheduler_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_scheduler.h"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_diagnostic_v1.h"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_payload_v1.h"
+      - ".github/workflows/renode-stm32f405-diagnostic-scheduler-overflow.yml"
+  pull_request:
+    paths:
+      - "tests/renode/diagnostic_scheduler_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - ".github/workflows/renode-stm32f405-diagnostic-scheduler-overflow.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-diagnostic-probe:
+    name: Build production scheduler and diagnostic ring
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Build production scheduler and diagnostic ring
+        working-directory: tests/renode/diagnostic_scheduler_probe
+        run: |
+          set -euo pipefail
+          FW=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
+          arm-none-eabi-gcc \
+            -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
+            -std=c11 -Os -g3 -Wall -Wextra -Werror \
+            -ffreestanding -fno-builtin -fno-unwind-tables \
+            -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
+            -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
+            -Wl,-Map=renode_diagnostic_scheduler_probe.map \
+            -I "$FW/Inc" \
+            -T renode_diagnostic_scheduler_probe.ld startup.S diagnostic_scheduler_probe.c \
+            "$FW/Src/robot_control_scheduler.c" \
+            "$FW/Src/robot_motion_diagnostic_v1.c" \
+            -o renode_diagnostic_scheduler_probe.elf
+          arm-none-eabi-size renode_diagnostic_scheduler_probe.elf
+          arm-none-eabi-readelf -h renode_diagnostic_scheduler_probe.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renode-diagnostic-scheduler-probe-elf
+          path: |
+            tests/renode/diagnostic_scheduler_probe/renode_diagnostic_scheduler_probe.elf
+            tests/renode/diagnostic_scheduler_probe/renode_diagnostic_scheduler_probe.map
+          if-no-files-found: error
+          retention-days: 1
+
+  run-diagnostic-probe:
+    name: Reproduce scheduler overrun and pre-recorder diagnostic overflow
+    needs: build-diagnostic-probe
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: renode-diagnostic-scheduler-probe-elf
+          path: tests/renode/diagnostic_scheduler_probe
+      - name: Run production-module Renode regression
+        uses: antmicro/renode-test-action@dbc7b9d4a8aeb4a714be9b5421849bdf8702789d
+        with:
+          renode-revision: 93cc2400fb754f6d14e9360163a1ac8d73f886f1
+          tests-to-run: "tests/renode/diagnostic_scheduler_probe/diagnostic_scheduler_probe.robot"
+          artifacts-path: "tests/renode/diagnostic_scheduler_probe/artifacts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renode-diagnostic-scheduler-probe-results
+          path: |
+            tests/renode/diagnostic_scheduler_probe/artifacts/**
+            tests/renode/diagnostic_scheduler_probe/renode_diagnostic_scheduler_probe.elf
+            tests/renode/diagnostic_scheduler_probe/renode_diagnostic_scheduler_probe.map
+          if-no-files-found: warn
+          retention-days: 7

@@ -46,10 +46,10 @@ Dual_Recorder_Captures_All_Pushes_And_Dumps_Complete_Raw_Image
     ${diag_calls}=      Read Mailbox    0x20000028
     ${diag_accepted}=   Read Mailbox    0x2000002C
     ${diag_dropped}=    Read Mailbox    0x20000030
-    ${capture_overflow}= Read Mailbox   0x20000034
+    ${capture_overflow}=    Read Mailbox   0x20000034
     ${first_sequence}=  Read Mailbox    0x20000038
     ${last_sequence}=   Read Mailbox    0x2000003C
-    ${response_length}= Read Mailbox    0x20000040
+    ${response_length}=    Read Mailbox    0x20000040
     ${failures}=        Read Mailbox    0x20000044
     ${scheduler_init}=  Read Mailbox    0x20000048
     ${scheduler_poll}=  Read Mailbox    0x2000004C

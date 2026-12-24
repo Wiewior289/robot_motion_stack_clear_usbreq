@@ -1,0 +1,71 @@
+name: Renode STM32F405 scheduler and diagnostic ring
+on:
+  push:
+    branches: [test/renode-traction-tim2-timebase-2026-12-23]
+    paths:
+      - "tests/renode/scheduler_diagnostic_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_control_scheduler.h"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_motion_diagnostic_v1.h"
+      - ".github/workflows/renode-stm32f405-scheduler-diagnostic.yml"
+  pull_request:
+    paths:
+      - "tests/renode/scheduler_diagnostic_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - ".github/workflows/renode-stm32f405-scheduler-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build production scheduler and ring probe
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Compile production scheduler and diagnostic ring
+        working-directory: tests/renode/scheduler_diagnostic_probe
+        run: |
+          set -euo pipefail
+          FW=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
+          arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c11 -Os -g3 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections -nostdlib -Wl,--gc-sections -Wl,--build-id=none -Wl,-Map=renode_scheduler_diagnostic_probe.map -I "$FW/Inc" -T renode_scheduler_diagnostic_probe.ld startup.S scheduler_diagnostic_probe.c "$FW/Src/robot_control_scheduler.c" "$FW/Src/robot_motion_diagnostic_v1.c" -o renode_scheduler_diagnostic_probe.elf
+          arm-none-eabi-size renode_scheduler_diagnostic_probe.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renode-scheduler-diagnostic-elf
+          path: tests/renode/scheduler_diagnostic_probe/renode_scheduler_diagnostic_probe.elf
+          if-no-files-found: error
+          retention-days: 1
+  run:
+    name: Run production scheduler and ring in Renode
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: renode-scheduler-diagnostic-elf
+          path: tests/renode/scheduler_diagnostic_probe
+      - uses: antmicro/renode-test-action@dbc7b9d4a8aeb4a714be9b5421849bdf8702789d
+        with:
+          renode-revision: master
+          tests-to-run: "tests/renode/scheduler_diagnostic_probe/scheduler_diagnostic_probe.robot"
+          artifacts-path: "tests/renode/scheduler_diagnostic_probe/artifacts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renode-scheduler-diagnostic-results
+          path: |
+            tests/renode/scheduler_diagnostic_probe/artifacts/**
+            tests/renode/scheduler_diagnostic_probe/renode_scheduler_diagnostic_probe.elf
+            tests/renode/scheduler_diagnostic_probe/renode_scheduler_diagnostic_probe.map
+          if-no-files-found: warn
+          retention-days: 7

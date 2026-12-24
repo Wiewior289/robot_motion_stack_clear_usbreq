@@ -190,3 +190,61 @@ test a diagnostic START command because the current V1 diagnostic contract
 has no STM32 capture-enable command and explicitly has no destructive reset.
 The next integration test must add a contract-defined diagnostic session
 activation path and exercise it through the production application/bench path.
+
+
+## STM32F405 dual diagnostic recorder and production-ring comparison
+
+Path: `tests/renode/dual_diagnostic_probe/`
+
+This target compiles the production `robot_motion_bench.c`,
+`robot_motion_diagnostic_v1.c`, `robot_control_scheduler.c` and their
+application/codec dependencies unchanged.
+
+The test uses GNU ld `--wrap` only at the link boundary:
+
+- `__wrap_RobotMotionDiagnosticRing_Push()` records every attempted production
+  ring write, then calls `__real_RobotMotionDiagnosticRing_Push()` exactly once
+  and records its actual return value plus ring count/drop counters before/after.
+- Scheduler wrappers record calls to the production `Init`, `Poll` and
+  `Complete`, including deadline, lateness/execution time, result, missed
+  deadlines and fault latch.
+
+The production 128-record ring and V1 wire contract are not modified. The
+external recorder uses the STM32F4 model's existing FSMC bank at
+`0x60000000`, a Renode-only virtual memory window. It reserves 1 MiB and
+holds 16,384 fixed 60-byte records plus a 64-byte header. It is not allocated
+from the STM32F405's 128 KiB internal SRAM and is not included in production
+firmware.
+
+The probe drives the real `RobotMotionBench_Init/A ppend/A ccept/Process/
+GetResponse/Complete` path for HEARTBEAT, session rollover, MOTION_COMMAND and
+the real V1 diagnostic poll. It then uses the production bench diagnostic
+entry point to create the pre-recorder burst. After the first eight-record V1
+poll it drives the production scheduler through a healthy cycle and a 442 us
+late poll, then emits the same `SCHEDULER_OVERRUN` event used by the firmware
+application. Every attempt is captured externally, including attempts rejected
+by the production ring.
+
+The Robot test exports three artifacts:
+- `dual_diagnostic_capture.csv`: ordered event timeline, full event payload,
+  production ring acceptance/drop result and ring state around every push,
+  plus scheduler calls.
+- `dual_diagnostic_capture.bin`: exact raw virtual-FMC recorder image.
+- `dual_diagnostic_capture_manifest.txt`: recorder capacity, number of rows,
+  producer calls, production accepted/dropped counts and recorder overflow.
+
+The test asserts that all 184 diagnostic push attempts are present externally:
+129 accepted by the production ring and 55 rejected; the first V1 poll drains
+eight records; the post-gap `SCHEDULER_OVERRUN` is sequence 184; the production
+ring ends with 121 records and 55 drops; and the 16,384-record external recorder
+has no overflow.
+
+**Evidence boundary:** this verifies the production bench/ring/scheduler
+software paths and the link-time capture wrapper in the Renode STM32F4 model.
+The burst after the initial real HEARTBEAT/session/command paths is generated
+through the public production `RobotMotionBench_DiagnosticPush()` API to
+reproduce the measured ring pressure. It does not execute the complete
+`RobotFirmwareApp_Service()` runtime or establish why the physical device
+experienced the 442 us lateness. It also does not model Android USB scheduling.
+The external recorder is test-only and does not change production memory use,
+ring behavior, sequence handling or protocol bytes.

@@ -47,7 +47,7 @@ jobs:
             -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
             -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
             -Wl,-Map=renode_diagnostic_scheduler_probe.map \
-            -I "$FW/Inc" \
+            -I "$FW/Inc" -I include \
             -T renode_diagnostic_scheduler_probe.ld startup.S diagnostic_scheduler_probe.c \
             "$FW/Src/robot_control_scheduler.c" \
             "$FW/Src/robot_motion_diagnostic_v1.c" \

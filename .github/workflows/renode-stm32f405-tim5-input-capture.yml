@@ -9,6 +9,9 @@ on:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_encoder.c"
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/stm32f4xx_it.c"
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_wheel_encoder.h"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim_ex.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h"
       - ".github/workflows/renode-stm32f405-tim5-input-capture.yml"
   pull_request:
     paths:
@@ -16,6 +19,9 @@ on:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_encoder.c"
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/stm32f4xx_it.c"
       - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc/robot_wheel_encoder.h"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_tim_ex.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h"
       - ".github/workflows/renode-stm32f405-tim5-input-capture.yml"
   workflow_dispatch:
 
@@ -24,7 +30,7 @@ permissions:
 
 jobs:
   build-tim5-irq-probe:
-    name: Build TIM5 input-capture IRQ probe
+    name: Build production encoder, ISR and STM32CubeF4 TIM HAL
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -34,25 +40,33 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
-      - name: Build production encoder and production TIM5 vector handler
+      - name: Build production encoder, vector and vendor TIM HAL
         working-directory: tests/renode/tim5_irq_probe
         run: |
           set -euo pipefail
           FW=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
+          DRV=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Drivers
+          HAL="$DRV/STM32F4xx_HAL_Driver"
           arm-none-eabi-gcc \
             -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
+            -DSTM32F405xx -DUSE_HAL_DRIVER \
             -std=c11 -Os -g3 -Wall -Wextra -Werror \
             -ffreestanding -fno-builtin -fno-unwind-tables \
             -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
             -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
             -Wl,-Map=renode_tim5_irq_probe.map \
-            -I include -I "$FW/Inc" \
+            -I "$HAL/Inc" -I include -I "$FW/Inc" \
+            -I "$DRV/CMSIS/Device/ST/STM32F4xx/Include" \
+            -I "$DRV/CMSIS/Include" \
             -T renode_tim5_irq_probe.ld startup.S tim5_irq_probe.c \
-            "$FW/Src/robot_wheel_encoder.c" "$FW/Src/stm32f4xx_it.c" \
+            "$FW/Src/robot_wheel_encoder.c" \
+            "$FW/Src/stm32f4xx_it.c" \
+            "$HAL/Src/stm32f4xx_hal_tim.c" \
+            "$HAL/Src/stm32f4xx_hal_tim_ex.c" \
             -o renode_tim5_irq_probe.elf
           arm-none-eabi-size renode_tim5_irq_probe.elf
           arm-none-eabi-readelf -h renode_tim5_irq_probe.elf
-          arm-none-eabi-nm renode_tim5_irq_probe.elf | grep -E ' TIM5_IRQHandler$| HAL_TIM_IRQHandler$| HAL_TIM_IC_CaptureCallback$'
+          arm-none-eabi-nm renode_tim5_irq_probe.elf | grep -E ' TIM5_IRQHandler$| HAL_TIM_IRQHandler$| HAL_TIM_IC_Start_IT$| HAL_TIM_IC_Stop_IT$| HAL_TIM_GetActiveChannel$| HAL_TIM_ReadCapturedValue$| HAL_TIM_IC_CaptureCallback$'
       - uses: actions/upload-artifact@v4
         with:
           name: renode-tim5-irq-probe-elf
@@ -63,7 +77,7 @@ jobs:
           retention-days: 1
 
   run-tim5-irq-probe:
-    name: Run TIM5 capture through GPIO and NVIC
+    name: Run TIM5 capture through GPIO, NVIC and vendor HAL
     needs: build-tim5-irq-probe
     runs-on: ubuntu-22.04
     timeout-minutes: 90

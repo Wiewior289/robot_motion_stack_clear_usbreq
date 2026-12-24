@@ -10,10 +10,11 @@
 #define GPIOA_AFRL (*(volatile uint32_t *)0x40020020U)
 #define NVIC_ISER1 (*(volatile uint32_t *)0xE000E104U)
 
+I2C_HandleTypeDef hi2c2;
+PCD_HandleTypeDef hpcd_USB_OTG_FS;
 TIM_HandleTypeDef htim2;
 TIM_HandleTypeDef htim5;
 static RobotWheelEncoder encoder;
-static volatile uint32_t irq_dispatch_count;
 static volatile uint32_t init_status;
 static volatile uint32_t probe_faults;
 
@@ -25,72 +26,20 @@ void *memset(void *dst, int value, size_t count)
     return dst;
 }
 
-/* Test HAL seam: the Renode STM32_Timer model produces CCR/CCxIF from GPIO edges. */
-HAL_StatusTypeDef HAL_TIM_IC_Start_IT(TIM_HandleTypeDef *h, uint32_t channel)
-{
-    if ((h == NULL) || (h->Instance != TIM5)) return HAL_ERROR;
-    if (channel == TIM_CHANNEL_1) {
-        h->Instance->DIER |= (1U << 1);
-        h->Instance->CCER |= (1U << 0);
-        return HAL_OK;
-    }
-    if (channel == TIM_CHANNEL_2) {
-        h->Instance->DIER |= (1U << 2);
-        h->Instance->CCER |= (1U << 4);
-        return HAL_OK;
-    }
-    return HAL_ERROR;
-}
-
-HAL_StatusTypeDef HAL_TIM_IC_Stop_IT(TIM_HandleTypeDef *h, uint32_t channel)
-{
-    if ((h == NULL) || (h->Instance != TIM5)) return HAL_ERROR;
-    if (channel == TIM_CHANNEL_1) {
-        h->Instance->DIER &= ~(1U << 1);
-        h->Instance->CCER &= ~(1U << 0);
-        return HAL_OK;
-    }
-    if (channel == TIM_CHANNEL_2) {
-        h->Instance->DIER &= ~(1U << 2);
-        h->Instance->CCER &= ~(1U << 4);
-        return HAL_OK;
-    }
-    return HAL_ERROR;
-}
-
-uint32_t HAL_TIM_GetActiveChannel(TIM_HandleTypeDef *h)
-{
-    return (uint32_t)h->Channel;
-}
-
-uint32_t HAL_TIM_ReadCapturedValue(TIM_HandleTypeDef *h, uint32_t channel)
-{
-    if (channel == TIM_CHANNEL_1) return h->Instance->CCR1;
-    if (channel == TIM_CHANNEL_2) return h->Instance->CCR2;
-    return 0U;
-}
-
 /*
- * Test HAL IRQ dispatcher. The vector handler itself is compiled unchanged
- * from production Core/Src/stm32f4xx_it.c. CCR reads clear CCxIF in Renode's
- * STM32_Timer model, matching the STM32 capture-register read contract.
+ * This target starts after the register-level peripheral fixture is prepared.
+ * Seed the real Cube HAL handle state exactly as a successful HAL TIM init
+ * leaves it, then use the vendor HAL start/IRQ/stop implementation.
  */
-void HAL_TIM_IRQHandler(TIM_HandleTypeDef *h)
+static void prepare_tim5_hal_handle(void)
 {
-    uint32_t pending = h->Instance->SR & h->Instance->DIER;
-    if ((pending & (1U << 1)) != 0U) {
-        h->Channel = HAL_TIM_ACTIVE_CHANNEL_1;
-        (void)HAL_TIM_ReadCapturedValue(h, TIM_CHANNEL_1);
-        HAL_TIM_IC_CaptureCallback(h);
-        irq_dispatch_count++;
+    uint32_t channel;
+    htim5.State = HAL_TIM_STATE_READY;
+    htim5.Lock = HAL_UNLOCKED;
+    for (channel = 0U; channel < 4U; ++channel) {
+        htim5.ChannelState[channel] = HAL_TIM_CHANNEL_STATE_READY;
+        htim5.ChannelNState[channel] = HAL_TIM_CHANNEL_STATE_READY;
     }
-    if ((pending & (1U << 2)) != 0U) {
-        h->Channel = HAL_TIM_ACTIVE_CHANNEL_2;
-        (void)HAL_TIM_ReadCapturedValue(h, TIM_CHANNEL_2);
-        HAL_TIM_IC_CaptureCallback(h);
-        irq_dispatch_count++;
-    }
-    h->Channel = HAL_TIM_ACTIVE_CHANNEL_CLEARED;
 }
 
 static void configure_tim5_and_tim2(void)
@@ -119,13 +68,13 @@ static void configure_tim5_and_tim2(void)
     TIM5->ARR = 0xFFFFFFFFU;
     /* CC1S=01 and CC2S=01: direct TI1/TI2 input capture, no filter. */
     TIM5->CCMR1 = 0x0101U;
-    /* Falling edge on both channels; HAL start enables CC1E/CC2E later. */
+    /* Falling edge on both channels; vendor HAL enables CC1E/CC2E. */
     TIM5->CCER = (1U << 1) | (1U << 5);
     TIM5->DIER = 0U;
     TIM5->EGR = 1U;
     TIM5->SR = 0U;
     TIM5->CNT = 0U;
-    TIM5->CR1 = 1U;
+    /* CEN remains clear. HAL_TIM_IC_Start_IT must start the timer. */
 }
 
 static void publish_state(void)
@@ -141,9 +90,41 @@ static void publish_state(void)
     MB32(0x2C) = s.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT];
     MB32(0x30) = s.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT];
     MB32(0x34) = s.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT];
-    MB32(0x38) = irq_dispatch_count;
+    MB32(0x38) = (uint32_t)htim5.ChannelState[0];
     MB32(0x3C) = TIM5->SR;
     MB32(0x40) = probe_faults;
+    MB32(0x44) = TIM5->DIER;
+    MB32(0x48) = TIM5->CCER;
+    MB32(0x4C) = TIM5->CR1;
+    MB32(0x50) = NVIC_ISER1;
+    MB32(0x54) = (uint32_t)htim5.ChannelState[1];
+    MB32(0x58) = (uint32_t)htim5.Channel;
+    MB32(0x5C) = (uint32_t)htim5.State;
+    MB32(0x60) = s.capture_active;
+    MB32(0x64) = encoder.initialized;
+}
+
+static void publish_after_deinit(void)
+{
+    /* GetSnapshot intentionally rejects an uninitialized encoder. */
+    MB32(0x20) = encoder.pulse_count[ROBOT_WHEEL_ENCODER_LEFT];
+    MB32(0x24) = encoder.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT];
+    MB32(0x28) = encoder.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT];
+    MB32(0x2C) = encoder.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT];
+    MB32(0x30) = encoder.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT];
+    MB32(0x34) = encoder.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT];
+    MB32(0x38) = (uint32_t)htim5.ChannelState[0];
+    MB32(0x3C) = TIM5->SR;
+    MB32(0x40) = probe_faults;
+    MB32(0x44) = TIM5->DIER;
+    MB32(0x48) = TIM5->CCER;
+    MB32(0x4C) = TIM5->CR1;
+    MB32(0x50) = NVIC_ISER1;
+    MB32(0x54) = (uint32_t)htim5.ChannelState[1];
+    MB32(0x58) = (uint32_t)htim5.Channel;
+    MB32(0x5C) = (uint32_t)htim5.State;
+    MB32(0x60) = encoder.capture_active;
+    MB32(0x64) = encoder.initialized;
 }
 
 int main(void)
@@ -153,8 +134,14 @@ int main(void)
     MB32(0x30) = MB32(0x34) = MB32(0x38) = MB32(0x3C) = MB32(0x40) = 0U;
 
     configure_tim5_and_tim2();
+    prepare_tim5_hal_handle();
     init_status = RobotWheelEncoder_Init(&encoder, &htim5);
-    if (init_status == 0U) {
+    if ((init_status == 0U) ||
+        (htim5.ChannelState[0] != HAL_TIM_CHANNEL_STATE_BUSY) ||
+        (htim5.ChannelState[1] != HAL_TIM_CHANNEL_STATE_BUSY) ||
+        ((TIM5->DIER & 0x6U) != 0x6U) ||
+        ((TIM5->CCER & 0x33U) != 0x33U) ||
+        ((TIM5->CR1 & 0x1U) == 0U)) {
         MB32(0x04) = 0xE002FFFFU;
         for (;;) __asm volatile ("wfi");
     }
@@ -173,6 +160,17 @@ int main(void)
 
     for (;;) {
         publish_state();
+        if ((encoder.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] >= 2U) &&
+            (encoder.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] >= 2U)) {
+            /*
+             * Exercise production encoder teardown through real
+             * HAL_TIM_IC_Stop_IT() for both channels.
+             */
+            RobotWheelEncoder_DeInit(&encoder);
+            publish_after_deinit();
+            MB32(0x04) = 0xE0020002U;
+            for (;;) __asm volatile ("wfi");
+        }
         __asm volatile ("wfi");
     }
 }

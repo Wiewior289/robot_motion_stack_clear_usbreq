@@ -45,7 +45,7 @@ It does not prove:
 - real timer clock frequency or PWM frequency, because the STM32F4 RCC model has limitations;
 - electrical levels, L298N response, motor torque, encoder response or physical stopping.
 
-Renode's generic STM32F4 timer model is documented by upstream as a limited/stub model. Treat register assertions as MMIO-state checks only. Do not promote them to pin-waveform evidence.
+The generic STM32F4 model has limited silicon and clock-tree fidelity. This output probe checks MMIO state only and does not establish analog PWM waveforms. The separate TIM5 target below exercises the model's GPIO alternate-function input-capture and NVIC route, but it still does not establish exact STM32F405 silicon timing or board electrical behavior.
 
 ### Next integration gate
 
@@ -129,9 +129,11 @@ This target extends the callback-only encoder probe with Renode's modeled periph
 - The startup vector table places the unmodified production `TIM5_IRQHandler()` from `Core/Src/stm32f4xx_it.c` at external IRQ 50.
 - The production `robot_wheel_encoder.c` callback consumes the captured CCR values. The test verifies independent pulse counts and nonzero inter-edge periods for both wheels.
 
-The test drives PA0/PA1 through Renode's GPIO input API; it does not write CCR or SR directly and does not call `HAL_TIM_IC_CaptureCallback()` from the test harness. It verifies the configured GPIO AF, timer PSC/CCMR1/CCER/DIER/CEN state and NVIC ISER1 enable for IRQ 50.
+The test drives PA0/PA1 through Renode's GPIO input API; it does not write CCR or SR directly and does not call `HAL_TIM_IC_CaptureCallback()` from the test harness. It verifies the configured GPIO AF, vendor-HAL-controlled timer PSC/CCMR1/CCER/DIER/CEN state and NVIC ISER1 enable for IRQ 50. It also checks the vendor HAL channel state transitions BUSY → READY during production encoder init and teardown.
 
-**HAL boundary:** the probe provides test HAL start/stop and `HAL_TIM_IRQHandler()` functions. The latter dispatches the CCx flags and reads CCR using the same flag/CCR semantics needed by the production callback. The actual vendor STM32Cube HAL implementation is not linked. The production vector handler and encoder module are linked unchanged. Therefore this test covers modeled GPIO → TIM5 capture → peripheral IRQ → NVIC vector → production ISR → test HAL dispatcher → production encoder callback, but not every side effect of the vendor HAL implementation.
+**HAL boundary:** the target compiles the repository's actual STM32CubeF4 `stm32f4xx_hal_tim.c` and `stm32f4xx_hal_tim_ex.c`. The ELF contains the real vendor implementations of `HAL_TIM_IC_Start_IT()`, `HAL_TIM_IC_Stop_IT()`, `HAL_TIM_IRQHandler()`, `HAL_TIM_GetActiveChannel()` and `HAL_TIM_ReadCapturedValue()`. It also links the unchanged production `TIM5_IRQHandler()` from `Core/Src/stm32f4xx_it.c` and the unchanged production `robot_wheel_encoder.c`. No test implementation of the TIM HAL start/stop or IRQ dispatcher remains.
+
+The fixture deliberately preconfigures the RCC/GPIO/TIM registers and seeds the real `TIM_HandleTypeDef` channel states to `HAL_TIM_CHANNEL_STATE_READY`. It does **not** call the complete CubeMX `MX_TIM5_Init()` / MSP startup path. The tested path is the runtime capture lifecycle: vendor HAL start enables DIER/CCER/CEN, Renode GPIO edges drive the modeled timer capture, TIM5 asserts IRQ 50, the Cortex-M vector enters the production ISR, vendor HAL dispatches CCxIF and reads CCR through the production callback, and production encoder teardown calls vendor HAL stop for both channels. The test asserts that stop returns the HAL channel state to READY and clears the modeled interrupt/capture enables and CEN.
 
 The probe overrides the Renode timer model frequency to 84 MHz and programs PSC=83, giving a modeled 1 MHz timer tick. This is a controlled test clock, not a validation of the board's live RCC clock tree. The production CubeMX configuration uses APB1 timer clock 84 MHz and PSC=83. Physical PA0/PA1 voltage thresholds, input filtering/noise, silicon timing, exact board clock tolerance and encoder electrical integrity remain on-target measurement items.
 

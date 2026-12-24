@@ -160,3 +160,33 @@ Scenarios:
 **HAL boundary:** the probe's `HAL_TIM_IRQHandler()` and PWM/GPIO calls are test implementations. They reproduce the register-level behavior required by the production modules but are not the ST vendor HAL. The test verifies production adapter/traction algorithms and the production encoder ISR/callback against Renode's modeled peripherals plus this HAL seam. It does not establish analog PWM waveforms, actual F405 RCC clock accuracy, L298N electrical response, motor rotation/current or physical stop.
 
 This is deliberately a separate integration target. The lower-level TIM5 IRQ probe and L298N output-register probe remain independent. Do not treat this target as full-firmware commissioning or as proof of hardware safety.
+
+
+## STM32F405 diagnostic scheduler and pre-recorder ring-overflow reproduction
+
+Path: `tests/renode/diagnostic_scheduler_probe/`
+
+This target compiles the production `robot_control_scheduler.c` and
+`robot_motion_diagnostic_v1.c` unchanged into a Cortex-M4 ELF and executes it
+in the pinned Renode STM32F4 model.
+
+The probe reproduces two numeric observations from
+`motion_diagnostic_23122026.csv`:
+
+- Scheduler initialized with a 1,000 us period and 250 us maximum start
+  lateness; first service poll occurs at 1,442 us. The production scheduler
+  must return OVERRUN, latch the fault and increment missed deadlines once.
+  The measured lateness is 442 us.
+- The production diagnostic ring receives 183 records before any consumer
+  poll. With capacity 128 and drop-newest semantics, 128 are retained and
+  55 are dropped. After the first 8-record response is drained, the next
+  accepted record has sequence 184, reproducing the CSV's 128 -> 184 gap.
+
+This is a **reproduction test**, not a fix. It proves the production scheduler
+and ring algorithms produce the observed outcomes under the CSV-derived
+inputs. It does not yet execute the complete `RobotFirmwareApp_Service()`
+loop, prove why the first service call was delayed on the physical board, or
+test a diagnostic START command because the current V1 diagnostic contract
+has no STM32 capture-enable command and explicitly has no destructive reset.
+The next integration test must add a contract-defined diagnostic session
+activation path and exercise it through the production application/bench path.

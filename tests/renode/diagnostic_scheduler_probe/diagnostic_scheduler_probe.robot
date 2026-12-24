@@ -42,7 +42,7 @@ Reproduce_CSV_Scheduler_Overrun_And_PreRecorder_Ring_Overflow
     ${rejected}=      Read Mailbox    0x2000001C
     ${drops}=         Read Mailbox    0x20000020
     ${count}=         Read Mailbox    0x20000024
-    ${first_after_gap}= Read Mailbox  0x20000028
+    ${first_after_gap}=    Read Mailbox    0x20000028
     ${response_len}=  Read Mailbox    0x2000002C
     ${failures}=      Read Mailbox    0x20000030
 

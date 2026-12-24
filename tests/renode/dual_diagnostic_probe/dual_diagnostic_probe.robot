@@ -79,6 +79,6 @@ Dual_Recorder_Captures_All_Pushes_And_Dumps_Complete_Raw_Image
     # Dump only the published header and complete records from virtual FMC.
     Create Directory    ${CURDIR}/artifacts
     ${dump_size}=    Evaluate    64 + (${capture_count} * 60)
-    Execute Command    mc_dump_file 0x60000000 ${dump_size} @${CURDIR}/artifacts/dual_diagnostic_capture.bin    ${MACHINE}
+    Execute Python    data = self.Machine["sysbus"].ReadBytes(0x60000000, ${dump_size}); fl = System.IO.FileStream(r"${CURDIR}/artifacts/dual_diagnostic_capture.bin", System.IO.FileMode.Create, System.IO.FileAccess.Write); fl.Write(data, 0, ${dump_size}); fl.Close()    ${MACHINE}
     ${raw_size}=    Get File Size    ${CURDIR}/artifacts/dual_diagnostic_capture.bin
     Should Be Equal As Integers    ${raw_size}    ${dump_size}

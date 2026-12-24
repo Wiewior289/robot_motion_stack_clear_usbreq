@@ -532,13 +532,6 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       }
     }
   }
-  if (log_wheel_feedback != 0U)
-    motion_diag_last_wheel_feedback_us = now_us;
-}
-}
-#endif
-
-static uint32_t MotionBench_NowUs(void *context)
 {
   (void)context;
   return TIM2->CNT;
@@ -1097,12 +1090,6 @@ static uint8_t FirmwareBenchControl(
         ((controller != NULL) && (controller->initialized != 0U)) ? 0U : 2U,
         request_id, (int32_t)operation,
         (controller != NULL) ? (int32_t)RobotMotionController_GetState(controller) : -1,
-        (controller != NULL) ? (uint32_t)controller->armed : 0xFFFFFFFFUL,
-        (controller != NULL) ? RobotMotionController_GetFaultFlags(controller) : 0xFFFFFFFFUL);
-
-    if ((controller == NULL) || (controller->initialized == 0U))
-    {
-        if (out_reason != NULL)
             *out_reason = (uint8_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
         if (out_state != NULL)
             *out_state = (uint8_t)ROBOT_MOTION_CONTROLLER_FAULT;
@@ -1407,12 +1394,6 @@ void RobotFirmwareApp_Service(void)
      */
     {
       uint32_t control_now_us = TIM2->CNT;
-      RobotControlSchedulerResult tick =
-          RobotControlScheduler_Poll(&motion_control_scheduler,
-                                     control_now_us);
-
-      if (tick == ROBOT_CONTROL_SCHEDULER_DUE)
-      {
         /*
          * Refresh the atomic encoder pair and both speed estimates on every
          * motion tick, including standby. The traction service then consumes
@@ -1425,13 +1406,6 @@ void RobotFirmwareApp_Service(void)
         if (RobotControlDispatcher_TakeSessionChange(
                 &motion_bench.control_dispatcher) != 0U)
         {
-          RobotMotionController_StopForSessionChange(
-              &motion_controller, control_now_us);
-        }
-        RobotMotionController_Step(&motion_controller, control_now_us);
-#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-        {
-          uint8_t expired = RobotControlDispatcher_IsLinkWatchdogExpired(
               &motion_bench.control_dispatcher, control_now_us,
               ROBOT_MOTION_BENCH_LINK_WATCHDOG_TIMEOUT_US);
           if ((expired != 0U) && (motion_controller.armed != 0U) &&
@@ -1494,18 +1468,6 @@ void RobotFirmwareApp_Service(void)
         }
         MotionDiagnostic_TraceTraction(TIM2->CNT);
 #endif
-
-        tick = RobotControlScheduler_Complete(
-            &motion_control_scheduler, TIM2->CNT);
-      }
-
-      if ((tick == ROBOT_CONTROL_SCHEDULER_OVERRUN) &&
-          (motion_scheduler_fault_handled == 0U))
-      {
-        motion_scheduler_fault_handled = 1U;
-        RobotMotionController_Disarm(&motion_controller, TIM2->CNT);
-        RobotMotionController_Step(&motion_controller, TIM2->CNT);
-
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&
             (motion_platform_adapter.drive_started != 0U) &&

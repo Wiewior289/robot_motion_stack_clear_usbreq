@@ -726,12 +726,6 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
                         (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring,
                             bench->rx_timestamp_us, ROBOT_MOTION_DIAG_EVENT_MOTION_COMMAND_RESULT,
                             ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
-                            motion_status.command_id, command_code,
-                            motion_status.command_result, motion_status.motion_state,
-                            motion_status.fault_flags);
-                    }
-                }
-            }
             if (decode_status != ROBOT_MOTION_STATUS_OK)
             {
                 bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;

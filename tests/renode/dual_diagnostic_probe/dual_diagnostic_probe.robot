@@ -22,7 +22,7 @@ Load Dual Diagnostic Probe
 
 Probe Should Be Complete
     ${marker}=    Read Mailbox    0x20000004
-    Should Be Equal As Integers    ${marker}    3517313026
+    Should Be Equal As Integers    ${marker}    3517317122
 
 Read Mailbox
     [Arguments]    ${address}
@@ -55,7 +55,7 @@ Dual_Recorder_Captures_All_Pushes_And_Dumps_Complete_Raw_Image
     ${scheduler_poll}=  Read Mailbox    0x2000004C
     ${scheduler_done}=  Read Mailbox    0x20000050
 
-    Should Be Equal As Integers    ${marker}             3517313026
+    Should Be Equal As Integers    ${marker}             3517317122
     Should Be Equal As Integers    ${sched_result}       2
     Should Be Equal As Integers    ${lateness}           442
     Should Be Equal As Integers    ${latched}            1

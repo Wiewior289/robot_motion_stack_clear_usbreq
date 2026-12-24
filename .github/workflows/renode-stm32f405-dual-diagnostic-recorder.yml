@@ -1,0 +1,112 @@
+name: Renode STM32F405 dual diagnostic recorder
+
+on:
+  push:
+    branches:
+      - test/renode-dual-diagnostic-recorder-2026-12-24
+    paths:
+      - "tests/renode/dual_diagnostic_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_application_router.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c"
+      - ".github/workflows/renode-stm32f405-dual-diagnostic-recorder.yml"
+  pull_request:
+    paths:
+      - "tests/renode/dual_diagnostic_probe/**"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_bench.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_motion_diagnostic_v1.c"
+      - "integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_scheduler.c"
+      - ".github/workflows/renode-stm32f405-dual-diagnostic-recorder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-dual-diagnostic-probe:
+    name: Build production bench, ring, scheduler and capture wrappers
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Build production diagnostic path with linker interposition
+        working-directory: tests/renode/dual_diagnostic_probe
+        run: |
+          set -euo pipefail
+          FW=../../../integrations/STM32_firmware/STM32F405_USB_CDC/Core
+          arm-none-eabi-gcc \
+            -mcpu=cortex-m4 -mthumb -mfloat-abi=soft \
+            -std=c11 -Os -g3 -Wall -Wextra \
+            -ffreestanding -fno-builtin -fno-unwind-tables \
+            -fno-asynchronous-unwind-tables -ffunction-sections -fdata-sections \
+            -nostdlib -Wl,--gc-sections -Wl,--build-id=none \
+            -Wl,--wrap=RobotMotionDiagnosticRing_Push \
+            -Wl,--wrap=RobotControlScheduler_Init \
+            -Wl,--wrap=RobotControlScheduler_Poll \
+            -Wl,--wrap=RobotControlScheduler_Complete \
+            -Wl,-Map=renode_dual_diagnostic_probe.map \
+            -I "$FW/Inc" -I include \
+            -T renode_dual_diagnostic_probe.ld startup.S dual_diagnostic_probe.c \
+            "$FW/Src/czar_protocol.c" \
+            "$FW/Src/robot_application_router.c" \
+            "$FW/Src/robot_motion_payload_v1.c" \
+            "$FW/Src/robot_motion_config_v1.c" \
+            "$FW/Src/robot_motion_result_v2.c" \
+            "$FW/Src/robot_motion_detector_v2.c" \
+            "$FW/Src/robot_motion_signal_preprocessor.c" \
+            "$FW/Src/robot_motion_window_classifier.c" \
+            "$FW/Src/robot_control_link_v1.c" \
+            "$FW/Src/robot_control_dispatcher.c" \
+            "$FW/Src/robot_peripheral_controller.c" \
+            "$FW/Src/robot_motion_bench.c" \
+            "$FW/Src/robot_motion_diagnostic_v1.c" \
+            "$FW/Src/robot_service_timing_link_v1.c" \
+            "$FW/Src/robot_service_timing_probe.c" \
+            "$FW/Src/robot_control_scheduler.c" \
+            -lgcc -o renode_dual_diagnostic_probe.elf
+          arm-none-eabi-size renode_dual_diagnostic_probe.elf
+          arm-none-eabi-readelf -h renode_dual_diagnostic_probe.elf
+          arm-none-eabi-nm renode_dual_diagnostic_probe.elf | grep -E ' __wrap_RobotMotionDiagnosticRing_Push$| __wrap_RobotControlScheduler_(Init|Poll|Complete)$| RobotMotionBench_DiagnosticPush$| RobotMotionDiagnosticRing_Push$| RobotControlScheduler_(Init|Poll|Complete)$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renode-dual-diagnostic-probe-elf
+          path: |
+            tests/renode/dual_diagnostic_probe/renode_dual_diagnostic_probe.elf
+            tests/renode/dual_diagnostic_probe/renode_dual_diagnostic_probe.map
+          if-no-files-found: error
+          retention-days: 1
+
+  run-dual-diagnostic-probe:
+    name: Run production diagnostic path and export full dual-recorder CSV
+    needs: build-dual-diagnostic-probe
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: renode-dual-diagnostic-probe-elf
+          path: tests/renode/dual_diagnostic_probe
+      - name: Run production diagnostic dual-recorder test
+        uses: antmicro/renode-test-action@dbc7b9d4a8aeb4a714be9b5421849bdf8702789d
+        with:
+          renode-revision: 93cc2400fb754f6d14e9360163a1ac8d73f886f1
+          tests-to-run: "tests/renode/dual_diagnostic_probe/dual_diagnostic_probe.robot"
+          artifacts-path: "tests/renode/dual_diagnostic_probe/artifacts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renode-dual-diagnostic-recorder-results
+          path: |
+            tests/renode/dual_diagnostic_probe/artifacts/**
+            tests/renode/dual_diagnostic_probe/renode_dual_diagnostic_probe.elf
+            tests/renode/dual_diagnostic_probe/renode_dual_diagnostic_probe.map
+          if-no-files-found: warn
+          retention-days: 14

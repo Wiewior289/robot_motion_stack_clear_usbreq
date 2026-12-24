@@ -101,9 +101,9 @@ PA0_PA1_TIM5_Input_Capture_NVIC_Production_ISR_And_Cube_HAL
     ${right_period}=   Read Mailbox    0x2000002C
     ${right_ts}=       Read Mailbox    0x20000034
     ${right_state}=    Read Mailbox    0x20000054
-    ${active_channel}= Read Mailbox    0x20000058
+    ${active_channel}=    Read Mailbox    0x20000058
     ${hal_state}=      Read Mailbox    0x2000005C
-    ${capture_active}= Read Mailbox    0x20000060
+    ${capture_active}=    Read Mailbox    0x20000060
     ${initialized}=    Read Mailbox    0x20000064
     Should Be Equal As Integers    ${right}    2
     Should Be True    ${right_period} > 0
@@ -116,10 +116,10 @@ PA0_PA1_TIM5_Input_Capture_NVIC_Production_ISR_And_Cube_HAL
     ${dier}=     Read Mailbox    0x20000044
     ${ccer}=     Read Mailbox    0x20000048
     ${cr1}=      Read Mailbox    0x2000004C
-    ${ch1_state}= Read Mailbox    0x20000038
+    ${ch1_state}=    Read Mailbox    0x20000038
     ${sr_low}=   Evaluate    ${sr} & 0x6
-    ${dier_low}= Evaluate    ${dier} & 0x6
-    ${ccer_low}= Evaluate    ${ccer} & 0x33
+    ${dier_low}=    Evaluate    ${dier} & 0x6
+    ${ccer_low}=    Evaluate    ${ccer} & 0x33
     ${cr1_low}=  Evaluate    ${cr1} & 0x1
     Should Be Equal As Integers    ${sr_low}            0
     Should Be Equal As Integers    ${dier_low}          0

@@ -66,7 +66,6 @@ static volatile uint32_t * const recorder =
     (volatile uint32_t *)RECORDER_BASE;
 static RobotMotionBench motion_bench;
 static RobotControlScheduler motion_scheduler;
-static uint32_t test_clock_us;
 static uint32_t internal_failures;
 
 void *memset(void *dst, int value, size_t count)
@@ -488,10 +487,7 @@ int main(void)
 {
     uint32_t i;
     uint32_t failures = 0U;
-    uint32_t expected_sequence;
     uint16_t diagnostic_response_length = 0U;
-    uint8_t motion_payload[32];
-    size_t motion_payload_length = 0U;
     RobotControlSchedulerResult scheduler_result;
     uint32_t scheduler_lateness;
     uint32_t capture_count;

@@ -726,6 +726,29 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
                         (void)RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring,
                             bench->rx_timestamp_us, ROBOT_MOTION_DIAG_EVENT_MOTION_COMMAND_RESULT,
                             ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
+                            motion_status.command_id, command_code,
+                            motion_status.command_result, motion_status.motion_state,
+                            motion_status.fault_flags);
+
+                        /*
+                         * Queue-state observation closes the gap between command
+                         * acceptance and the next controller Step. It records the
+                         * actual slot contents after STOP priority/cancellation has
+                         * been applied by the dispatcher.
+                         */
+                        (void)RobotMotionDiagnosticRing_Push(
+                            &bench->diagnostic_ring, bench->rx_timestamp_us,
+                            ROBOT_MOTION_DIAG_EVENT_DISPATCH_QUEUE_STATE,
+                            ROBOT_MOTION_DIAG_SOURCE_CONTROL_DISPATCHER, 0U,
+                            motion_status.command_id, command_code,
+                            motion_status.command_result,
+                            (uint32_t)bench->control_dispatcher.stop_slot.valid |
+                                ((uint32_t)bench->control_dispatcher.set_motion_slot.valid << 8) |
+                                ((uint32_t)bench->control_dispatcher.motion_controller_ready << 16),
+                            (uint32_t)bench->control_dispatcher.motion_state);
+                    }
+                }
+            }
             if (decode_status != ROBOT_MOTION_STATUS_OK)
             {
                 bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;

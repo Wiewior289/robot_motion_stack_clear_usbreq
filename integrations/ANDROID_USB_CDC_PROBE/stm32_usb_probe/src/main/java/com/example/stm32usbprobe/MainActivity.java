@@ -37,6 +37,7 @@ import io.github.wiewior289.robotmotion.protocol.RobotControlPriorityScheduler;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1;
 import io.github.wiewior289.robotmotion.protocol.BenchControlV1;
 import io.github.wiewior289.robotmotion.protocol.TractionStartupDutyV1;
+import io.github.wiewior289.robotmotion.protocol.StartupDutyControlPolicy;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1.MotionStatus;
 
 import java.io.BufferedWriter;
@@ -750,10 +751,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     }
 
     private boolean isStartupDutySafeToRequest() {
-        return isUsbConnected() && !startupDutyPending && benchControlStateKnown
-                && lastBenchControlState == TractionStartupDutyV1.STATE_SAFE_STANDBY
-                && lastMotionState == TractionStartupDutyV1.STATE_SAFE_STANDBY
-                && lastBenchControlArmed == 0 && lastBenchControlFaultFlags == 0;
+        return StartupDutyControlPolicy.canEdit(
+                isUsbConnected(), benchControlStateKnown, lastBenchControlState,
+                lastMotionState, lastBenchControlArmed, lastBenchControlFaultFlags,
+                startupDutyPending);
     }
 
     private void resetStartupDutyStateForTransport() {
@@ -2313,6 +2314,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             lastMotionState = outcome.motionStatus.motionState;
             lastMotionCommandResult = outcome.motionStatus.commandResult;
             lastBenchControlFaultFlags = outcome.motionStatus.faultFlags;
+            if (benchControlStateKnown && lastBenchControlArmed == 0) {
+                lastBenchControlState = outcome.motionStatus.motionState;
+            }
             if (benchControlStateKnown && lastBenchControlArmed == 0
                     && lastMotionState == TractionStartupDutyV1.STATE_SAFE_STANDBY) {
                 manualControlSessionActive = false;

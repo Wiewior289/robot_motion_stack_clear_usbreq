@@ -1409,7 +1409,8 @@ static uint8_t FirmwareBenchStartupDuty(
         reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_SAFE_STATE;
         goto finish;
     }
-    if ((motion_bench.control_dispatcher.session_change_pending != 0U) ||
+    if ((controller->stop_request_active != 0U) ||
+        (motion_bench.control_dispatcher.session_change_pending != 0U) ||
         (motion_bench.control_dispatcher.stop_slot.valid != 0U) ||
         (motion_bench.control_dispatcher.set_motion_slot.valid != 0U))
     {

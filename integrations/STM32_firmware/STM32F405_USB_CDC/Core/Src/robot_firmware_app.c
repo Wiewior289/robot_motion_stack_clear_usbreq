@@ -1370,6 +1370,9 @@ static uint8_t FirmwareBenchStartupDuty(
     if (out_response == NULL) return 0U;
     out_response->requested_left_permille = left_permille;
     out_response->requested_right_permille = right_permille;
+    out_response->controller_state = ROBOT_MOTION_CONTROLLER_FAULT;
+    out_response->armed = 0U;
+    out_response->fault_flags = 0x80000000UL;
     out_response->applied_left_permille = (motion_platform_adapter.initialized != 0U) ?
         motion_platform_adapter.config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille :
         ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
@@ -1475,7 +1478,6 @@ finish:
 #endif /* !ROBOT_FIRMWARE_APP_HOST_TEST */
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
-uint8_t RobotFirmwareApp_HostTestInit(#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 uint8_t RobotFirmwareApp_HostTestInit(
     const RobotMotionPlatformOps *platform_ops, void *platform_context)
 {
@@ -1510,8 +1512,6 @@ uint8_t RobotFirmwareApp_HostTestInit(
   /* Controller readiness remains revoked until explicit BENCH_CONTROL ARM. */
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
-  RobotMotionBench_SetStartupDutyHandler(
-      &motion_bench, FirmwareBenchStartupDuty, &motion_controller);
   RobotMotionController_SetDiagnosticObserver(
       &motion_controller, FirmwareMotionDiagnosticObserver, &motion_bench);
   return 1U;
@@ -1649,6 +1649,8 @@ void RobotFirmwareApp_Init(void)
       &motion_bench.control_dispatcher, 0U);
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
+  RobotMotionBench_SetStartupDutyHandler(
+      &motion_bench, FirmwareBenchStartupDuty, &motion_controller);
   RobotMotionController_SetDiagnosticObserver(
       &motion_controller, FirmwareMotionDiagnosticObserver, &motion_bench);
   RobotStm32VacuumPlatformAdapter_SetDiagnosticObserver(

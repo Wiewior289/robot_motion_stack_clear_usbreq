@@ -223,8 +223,6 @@ void LCD2004_Service(void)
         (lcd_state == LCD2004_STATE_FAULT))
         return;
 
-    I2CAsyncTransport_Service();
-
     result = I2CAsyncTransport_GetResult();
 
     /*
@@ -240,7 +238,9 @@ void LCD2004_Service(void)
 
     if (tx_pending != 0U)
     {
-        if (result == I2C_ASYNC_BUSY)
+        if ((result == I2C_ASYNC_BUSY) ||
+            (result == I2C_ASYNC_WAIT_BUS_IDLE) ||
+            (result == I2C_ASYNC_RECOVERING))
             return;
 
         if (result != I2C_ASYNC_COMPLETE)

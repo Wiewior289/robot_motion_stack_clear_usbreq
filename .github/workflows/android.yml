@@ -42,3 +42,11 @@ jobs:
 
       - name: Run unit tests and assemble APKs
         run: gradle -p android testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-motion-android-debug
+          path: android/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30

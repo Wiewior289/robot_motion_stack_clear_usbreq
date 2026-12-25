@@ -4,6 +4,7 @@
 #include "robot_motion_bench.h"
 #include "robot_motion_controller.h"
 #include "robot_service_timing_probe.h"
+#include "robot_service_stage_timing.h"
 #include "robot_control_scheduler.h"
 #include "robot_relay_permit_policy.h"
 #include "robot_motion_diagnostic_v1.h"
@@ -129,11 +130,15 @@ static RobotMotionBench motion_bench;
 static RobotWheelEncoder wheel_encoder;
 #endif
 static RobotServiceTimingProbe service_timing_probe;
+static RobotServiceStageTimingProbe service_stage_timing_probe;
+static uint32_t service_stage_timing_last_report_us;
 static RobotControlScheduler motion_control_scheduler;
 static uint8_t motion_scheduler_fault_handled;
+static uint32_t motion_scheduler_fault_maintenance_next_us;
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 static uint8_t host_relay_permit;
+static uint8_t host_last_arm_result_reason = 0xFFU;
 static uint8_t FirmwareRelayPermitEnable(void *context)
 {
   (void)context;
@@ -209,7 +214,8 @@ static uint8_t motion_diag_watchdog_logged;
 static uint8_t motion_diag_lease_logged;
 static int16_t motion_diag_previous_drive_command[2] = {0, 0};
 static int8_t motion_diag_previous_prepared_direction[2] = {0, 0};
-static uint8_t motion_diag_previous_output_fault = 0xFFU;
+static uint8_t motion_diag_previous_output_fault;
+static uint8_t motion_diag_previous_output_fault_valid;
 static uint32_t motion_diag_previous_pwm_ccr[2] = {0xFFFFFFFFUL, 0xFFFFFFFFUL};
 static uint32_t motion_diag_previous_pwm_ccer[2] = {0xFFFFFFFFUL, 0xFFFFFFFFUL};
 static uint32_t motion_diag_previous_pwm_bdtr[2] = {0xFFFFFFFFUL, 0xFFFFFFFFUL};
@@ -289,6 +295,34 @@ static void FirmwareMotionDiagnosticObserver(
             ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT :
             ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
         event_flags, command_id, arg0, arg1, arg2, arg3);
+}
+
+static void FirmwareServiceStageTiming_Record(
+    RobotServiceStageId stage, uint32_t started_us)
+{
+    (void)RobotServiceStageTiming_Record(
+        &service_stage_timing_probe, stage,
+        (uint32_t)(TIM2->CNT - started_us));
+}
+
+static void FirmwareServiceStageTiming_Report(uint32_t now_us)
+{
+    uint16_t stage;
+    if ((uint32_t)(now_us - service_stage_timing_last_report_us) < 1000000UL)
+        return;
+    service_stage_timing_last_report_us = now_us;
+    for (stage = (uint16_t)ROBOT_SERVICE_STAGE_CONTROL_SCHEDULER_BLOCK;
+         stage <= (uint16_t)ROBOT_SERVICE_STAGE_COUNT; ++stage)
+    {
+        RobotServiceStageTimingStats stats;
+        if (RobotServiceStageTiming_Take(&service_stage_timing_probe,
+                (RobotServiceStageId)stage, &stats) != 0U)
+            (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+                ROBOT_MOTION_DIAG_EVENT_SERVICE_STAGE_TIMING,
+                ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP, 0U, 0xFFFFFFFFUL,
+                (int32_t)stage, (int32_t)stats.last_duration_us,
+                stats.max_duration_us, stats.sample_count);
+    }
 }
 
 static void CZAR_OnFrame(void *context, const CzarRequest *request);
@@ -416,13 +450,29 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
         RobotMotionController_GetFaultFlags(&motion_controller));
     motion_diag_last_feedback_read_us = now_us;
   }
-  if (motion_diag_previous_output_fault != motion_platform_adapter.output_fault)
+  if (motion_diag_previous_output_fault_valid == 0U)
+  {
+    motion_diag_previous_output_fault = motion_platform_adapter.output_fault;
+    motion_diag_previous_output_fault_valid = 1U;
+    if (motion_platform_adapter.output_fault != 0U)
+      (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
+          ROBOT_MOTION_DIAG_EVENT_OUTPUT_FAULT,
+          ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT, 2U,
+          motion_bench.control_dispatcher.active_command_id,
+          (int32_t)motion_platform_adapter.output_fault, 0xFFFFFFFFUL,
+          motion_platform_adapter.output_fault,
+          motion_platform_adapter.traction_fault_latched);
+  }
+  else if ((motion_platform_adapter.output_fault != 0U) &&
+           (motion_diag_previous_output_fault != motion_platform_adapter.output_fault))
   {
     (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
-        ROBOT_MOTION_DIAG_EVENT_OUTPUT_FAULT, ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT,
-        2U, motion_bench.control_dispatcher.active_command_id,
+        ROBOT_MOTION_DIAG_EVENT_OUTPUT_FAULT,
+        ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT, 2U,
+        motion_bench.control_dispatcher.active_command_id,
         (int32_t)motion_platform_adapter.output_fault, 0xFFFFFFFFUL,
-        motion_platform_adapter.output_fault, motion_platform_adapter.traction_fault_latched);
+        motion_platform_adapter.output_fault,
+        motion_platform_adapter.traction_fault_latched);
     motion_diag_previous_output_fault = motion_platform_adapter.output_fault;
   }
 
@@ -1072,6 +1122,63 @@ uint8_t RobotFirmwareApp_ResetServiceTimingSnapshot(void)
   return RobotServiceTimingProbe_Reset(&service_timing_probe);
 }
 
+static void FirmwareMotionSchedulerFaultStopMaintenance(void)
+{
+    uint32_t now_us;
+    uint32_t started_us;
+    uint32_t stage_started_us;
+
+    if ((motion_control_scheduler.fault_latched == 0U) ||
+        (motion_scheduler_fault_handled == 0U))
+        return;
+    now_us = TIM2->CNT;
+    if ((int32_t)(now_us - motion_scheduler_fault_maintenance_next_us) < 0)
+        return;
+
+    /* Cooperative stop-only service: no motion tick, no ARM, no rearm. */
+    motion_scheduler_fault_maintenance_next_us =
+        now_us + MOTION_CONTROL_TICK_PERIOD_US;
+    started_us = now_us;
+
+    if (RobotControlDispatcher_TakeSessionChange(
+            &motion_bench.control_dispatcher) != 0U)
+        RobotMotionController_StopForSessionChange(&motion_controller, now_us);
+
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+    if (motion_platform_adapter.initialized != 0U)
+    {
+        stage_started_us = TIM2->CNT;
+        (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+            &motion_platform_adapter);
+        FirmwareServiceStageTiming_Record(
+            ROBOT_SERVICE_STAGE_ENCODER_FEEDBACK_UPDATE, stage_started_us);
+    }
+#endif
+    stage_started_us = TIM2->CNT;
+    RobotMotionController_Step(&motion_controller, stage_started_us);
+    FirmwareServiceStageTiming_Record(
+        ROBOT_SERVICE_STAGE_MOTION_CONTROLLER_STEP, stage_started_us);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+    if ((motion_platform_adapter.initialized != 0U) &&
+        (motion_platform_adapter.drive_started != 0U) &&
+        (motion_platform_adapter.control.target_valid != 0U))
+    {
+        stage_started_us = TIM2->CNT;
+        (void)RobotStm32VacuumPlatformAdapter_Service(&motion_platform_adapter);
+        FirmwareServiceStageTiming_Record(
+            ROBOT_SERVICE_STAGE_TRACTION_ADAPTER_SERVICE, stage_started_us);
+        MotionDiagnostic_TraceTraction(TIM2->CNT);
+    }
+#endif
+    if (RobotMotionController_GetState(&motion_controller) ==
+        ROBOT_MOTION_CONTROLLER_FAULT)
+        (void)RobotRelayPermitPolicy_Apply(
+            &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_FAULT);
+
+    FirmwareServiceStageTiming_Record(
+        ROBOT_SERVICE_STAGE_SCHEDULER_FAULT_STOP_SERVICE, started_us);
+}
+
 static uint8_t FirmwareBenchControl(
     void *context, uint8_t operation, uint32_t now_us,
     uint8_t *out_state, uint8_t *out_reason,
@@ -1137,13 +1244,25 @@ static uint8_t FirmwareBenchControl(
             ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER, 2U, request_id,
             0, (int32_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED,
             0xFFFFFFFFUL, 0x80000000UL);
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+        if (operation == 1U) host_last_arm_result_reason =
+            (uint8_t)ROBOT_MOTION_ARM_REASON_NOT_INITIALIZED;
+#endif
         return 0U;
     }
 
     if (operation == 1U) /* ARM */
     {
-        accepted = RobotMotionController_ArmWithReason(
-            controller, now_us, &reason);
+        if (motion_control_scheduler.fault_latched != 0U)
+        {
+            reason = ROBOT_MOTION_ARM_REASON_FAULT_LATCHED;
+            accepted = 0U;
+        }
+        else
+        {
+            accepted = RobotMotionController_ArmWithReason(
+                controller, now_us, &reason);
+        }
         if (accepted != 0U)
         {
             /*
@@ -1213,6 +1332,9 @@ static uint8_t FirmwareBenchControl(
     lcd_event.argument2 = RobotMotionController_GetFaultFlags(controller);
     LCD_DiagnosticPublishEvent(&lcd_event);
 #endif
+#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+    if (operation == 1U) host_last_arm_result_reason = (uint8_t)reason;
+#endif
     if (operation == 1U)
         (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
             ROBOT_MOTION_DIAG_EVENT_ARM_RESULT, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
@@ -1245,13 +1367,17 @@ uint8_t RobotFirmwareApp_HostTestInit(
   czar_queued_rx_us = 0U;
   czar_queued_request_valid = 0U;
   RobotServiceTimingProbe_Init(&service_timing_probe);
+  RobotServiceStageTiming_Init(&service_stage_timing_probe);
+  service_stage_timing_last_report_us = TIM2->CNT;
   RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
   if (RobotControlScheduler_Init(&motion_control_scheduler, TIM2->CNT,
                                  MOTION_CONTROL_TICK_PERIOD_US,
                                  MOTION_CONTROL_MAX_LATENESS_US) == 0U)
     return 0U;
   motion_scheduler_fault_handled = 0U;
+  motion_scheduler_fault_maintenance_next_us = 0U;
   host_relay_permit = 0U;
+  host_last_arm_result_reason = 0xFFU;
   if (RobotMotionController_Init(&motion_controller,
           &motion_bench.control_dispatcher, platform_ops, platform_context,
           &motion_controller_config) == 0U)
@@ -1298,6 +1424,14 @@ uint8_t RobotFirmwareApp_HostTestGetSessionChangePending(void)
 {
   return motion_bench.control_dispatcher.session_change_pending;
 }
+uint8_t RobotFirmwareApp_HostTestGetSchedulerFaultLatched(void)
+{
+  return motion_control_scheduler.fault_latched;
+}
+uint8_t RobotFirmwareApp_HostTestGetLastArmResultReason(void)
+{
+  return host_last_arm_result_reason;
+}
 
 #endif
 
@@ -1321,6 +1455,8 @@ void RobotFirmwareApp_Init(void)
     Error_Handler();
   }
   RobotServiceTimingProbe_Init(&service_timing_probe);
+  RobotServiceStageTiming_Init(&service_stage_timing_probe);
+  service_stage_timing_last_report_us = TIM2->CNT;
   RobotMotionBench_SetServiceTimingProbe(&motion_bench, &service_timing_probe);
 
   if (RobotControlScheduler_Init(&motion_control_scheduler,
@@ -1331,6 +1467,7 @@ void RobotFirmwareApp_Init(void)
     Error_Handler();
   }
   motion_scheduler_fault_handled = 0U;
+  motion_scheduler_fault_maintenance_next_us = 0U;
 
   /* TIM5 CH1/CH2 are single-channel wheel pulse inputs; direction is inferred. */
   if (RobotWheelEncoder_Init(&wheel_encoder, &htim5) == 0U)
@@ -1348,6 +1485,8 @@ void RobotFirmwareApp_Init(void)
   {
     Error_Handler();
   }
+  motion_diag_previous_output_fault = motion_platform_adapter.output_fault;
+  motion_diag_previous_output_fault_valid = 1U;
   if (RobotL298nDrive_Init(
           &traction_drive,
           &htim1, TIM_CHANNEL_1,
@@ -1418,6 +1557,7 @@ void RobotFirmwareApp_Service(void)
      * immediately, then keep the scheduler fault latched (no catch-up bursts).
      */
     {
+      uint32_t scheduler_block_start_us = TIM2->CNT;
       uint32_t control_now_us = TIM2->CNT;
       RobotControlSchedulerResult tick =
           RobotControlScheduler_Poll(&motion_control_scheduler,
@@ -1437,8 +1577,13 @@ void RobotFirmwareApp_Service(void)
          * the same live capture owner whenever a valid target is active.
          */
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-        (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
-            &motion_platform_adapter);
+        {
+          uint32_t stage_started_us = TIM2->CNT;
+          (void)RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+              &motion_platform_adapter);
+          FirmwareServiceStageTiming_Record(
+              ROBOT_SERVICE_STAGE_ENCODER_FEEDBACK_UPDATE, stage_started_us);
+        }
 #endif
         if (RobotControlDispatcher_TakeSessionChange(
                 &motion_bench.control_dispatcher) != 0U)
@@ -1473,8 +1618,12 @@ void RobotFirmwareApp_Service(void)
                 slot_flags, motion_control_scheduler.fault_latched);
           }
 
-          RobotMotionController_Step(&motion_controller, control_now_us);
-
+          {
+            uint32_t stage_started_us = TIM2->CNT;
+            RobotMotionController_Step(&motion_controller, stage_started_us);
+            FirmwareServiceStageTiming_Record(
+                ROBOT_SERVICE_STAGE_MOTION_CONTROLLER_STEP, stage_started_us);
+          }
           if (command_pending != 0U)
           {
             uint32_t slot_flags_after =
@@ -1550,8 +1699,11 @@ void RobotFirmwareApp_Service(void)
             (motion_platform_adapter.drive_started != 0U) &&
             (motion_platform_adapter.control.target_valid != 0U))
         {
+          uint32_t stage_started_us = TIM2->CNT;
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
+          FirmwareServiceStageTiming_Record(
+              ROBOT_SERVICE_STAGE_TRACTION_ADAPTER_SERVICE, stage_started_us);
         }
         MotionDiagnostic_TraceTraction(TIM2->CNT);
 #endif
@@ -1574,6 +1726,8 @@ void RobotFirmwareApp_Service(void)
          * One event per latched scheduler fault. Stage 1 is late Poll/start;
          * stage 2 is execution time exceeding the configured control period.
          */
+        uint32_t fault_stop_started_us = TIM2->CNT;
+        uint32_t stage_started_us;
         (void)RobotMotionBench_DiagnosticPush(&motion_bench, TIM2->CNT,
             ROBOT_MOTION_DIAG_EVENT_SCHEDULER_OVERRUN,
             ROBOT_MOTION_DIAG_SOURCE_FIRMWARE_APP, 0U,
@@ -1583,17 +1737,28 @@ void RobotFirmwareApp_Service(void)
             motion_control_scheduler.missed_deadline_count,
             motion_control_scheduler.execution_overrun_count);
         RobotMotionController_Disarm(&motion_controller, TIM2->CNT);
-        RobotMotionController_Step(&motion_controller, TIM2->CNT);
+        stage_started_us = TIM2->CNT;
+        RobotMotionController_Step(&motion_controller, stage_started_us);
+        FirmwareServiceStageTiming_Record(
+            ROBOT_SERVICE_STAGE_MOTION_CONTROLLER_STEP, stage_started_us);
 
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
         if ((motion_platform_adapter.initialized != 0U) &&
             (motion_platform_adapter.drive_started != 0U) &&
             (motion_platform_adapter.control.target_valid != 0U))
         {
+          stage_started_us = TIM2->CNT;
           (void)RobotStm32VacuumPlatformAdapter_Service(
               &motion_platform_adapter);
+          FirmwareServiceStageTiming_Record(
+              ROBOT_SERVICE_STAGE_TRACTION_ADAPTER_SERVICE, stage_started_us);
         }
 #endif
+        motion_scheduler_fault_maintenance_next_us =
+            TIM2->CNT + MOTION_CONTROL_TICK_PERIOD_US;
+        FirmwareServiceStageTiming_Record(
+            ROBOT_SERVICE_STAGE_SCHEDULER_FAULT_STOP_SERVICE,
+            fault_stop_started_us);
       }
 
       /* A latched controller/scheduler fault revokes the relay permit. */
@@ -1603,45 +1768,63 @@ void RobotFirmwareApp_Service(void)
         (void)RobotRelayPermitPolicy_Apply(
             &firmware_relay_permit_policy, ROBOT_RELAY_POLICY_FAULT);
       }
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_CONTROL_SCHEDULER_BLOCK,
+          scheduler_block_start_us);
     }
 
+    /* Scheduler remains latched; only local stop progression is serviced. */
+    FirmwareMotionSchedulerFaultStopMaintenance();
+
     /* Advance local brush/vacuum leases and force outputs OFF on link loss. */
-    RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      RobotMotionBench_ServicePeripherals(&motion_bench, TIM2->CNT);
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_PERIPHERAL_SERVICE, stage_started_us);
+    }
 
     /* Advance LED pulse timing without blocking the USB service loop. */
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-    RobotMotionLed_Service(TIM2->CNT);
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      RobotMotionLed_Service(TIM2->CNT);
+      FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LED_SERVICE, stage_started_us);
+    }
 #endif
-
     /* Retire a completed IN transfer and service any pending application response. */
-    CZAR_TxPump();
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      CZAR_TxPump();
+      FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_CZAR_TX_PUMP, stage_started_us);
+    }
 
     /*
      * Overflow means stream discontinuity: flush ambiguous bytes and discard
      * the parser's partial candidate before feeding post-overflow data.
      */
-    if (CDC_TakeRxOverflow() != 0U)
     {
-      CzarParser_NotifyDiscontinuity(&czar_parser);
-    }
-
-    /* RX parsing continues independently of the asynchronous IN transfer. */
-    {
-      uint16_t rx_length = CDC_Read(czar_rx_chunk, sizeof(czar_rx_chunk));
-      if (rx_length > 0U)
+      uint32_t stage_started_us = TIM2->CNT;
+      if (CDC_TakeRxOverflow() != 0U)
+        CzarParser_NotifyDiscontinuity(&czar_parser);
       {
-        CzarParser_Feed(&czar_parser,
-                        czar_rx_chunk,
-                        rx_length,
-                        CZAR_OnFrame,
-                        NULL);
+        uint16_t rx_length = CDC_Read(czar_rx_chunk, sizeof(czar_rx_chunk));
+        if (rx_length > 0U)
+          CzarParser_Feed(&czar_parser, czar_rx_chunk, rx_length, CZAR_OnFrame, NULL);
       }
+      FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_CZAR_RX_PARSE, stage_started_us);
     }
-
-    /* Submit or retry a pending response without blocking RX. */
-    CZAR_TxPump();
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      CZAR_TxPump();
+      FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_CZAR_TX_PUMP, stage_started_us);
+    }
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-    RobotMotionLed_Service(TIM2->CNT);
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      RobotMotionLed_Service(TIM2->CNT);
+      FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LED_SERVICE, stage_started_us);
+    }
 #endif
 
     /*
@@ -1661,12 +1844,21 @@ void RobotFirmwareApp_Service(void)
               background_now_us,
               MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
       {
+        uint32_t stage_started_us = TIM2->CNT;
         I2CAsyncTransport_Service();
+        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_I2C_TRANSPORT_SERVICE, stage_started_us);
+        stage_started_us = TIM2->CNT;
         LCD_ObserveSources();
+        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD_OBSERVE_SOURCES, stage_started_us);
+        stage_started_us = TIM2->CNT;
         LCDRenderer_Service(HAL_GetTick());
+        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD_RENDERER_SERVICE, stage_started_us);
+        stage_started_us = TIM2->CNT;
         LCD2004_Service();
+        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD2004_SERVICE, stage_started_us);
       }
     }
 #endif
+    FirmwareServiceStageTiming_Report(TIM2->CNT);
     (void)RobotServiceTimingProbe_End(&service_timing_probe, TIM2->CNT);
 }

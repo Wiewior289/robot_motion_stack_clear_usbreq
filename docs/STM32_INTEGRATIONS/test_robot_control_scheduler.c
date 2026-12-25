@@ -84,6 +84,48 @@ static void test_invalid_call_order(void)
            ROBOT_CONTROL_SCHEDULER_DUE);
 }
 
+
+static void test_background_budget_defers_observers_near_deadline(void)
+{
+    RobotControlScheduler scheduler;
+    assert(RobotControlScheduler_Init(&scheduler, 0U, 1000U, 100U) == 1U);
+
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 500U, 250U) == 1U);
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 750U, 250U) == 0U);
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 751U, 250U) == 0U);
+
+    assert(RobotControlScheduler_Poll(&scheduler, 1000U) ==
+           ROBOT_CONTROL_SCHEDULER_DUE);
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 1100U, 100U) == 0U);
+    assert(RobotControlScheduler_Complete(&scheduler, 1100U) ==
+           ROBOT_CONTROL_SCHEDULER_DUE);
+
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 1749U, 250U) == 1U);
+    assert(RobotControlScheduler_HasBackgroundBudget(&scheduler, 1750U, 250U) == 0U);
+}
+
+static void test_background_budget_is_wrap_safe_and_remains_available_after_fault(void)
+{
+    RobotControlScheduler scheduler;
+    assert(RobotControlScheduler_Init(&scheduler, 0xFFFFFF00UL, 500U, 50U) == 1U);
+
+    /* Deadline is 0x000000F4; 256 us remain before it across counter wrap. */
+    assert(RobotControlScheduler_HasBackgroundBudget(
+        &scheduler, 0xFFFFFFF4UL, 250U) == 1U);
+    assert(RobotControlScheduler_HasBackgroundBudget(
+        &scheduler, 0xFFFFFFFFUL, 250U) == 0U);
+
+    assert(RobotControlScheduler_Poll(&scheduler, 0x000000F4UL) ==
+           ROBOT_CONTROL_SCHEDULER_DUE);
+    assert(RobotControlScheduler_Complete(&scheduler, 0x00000108UL) ==
+           ROBOT_CONTROL_SCHEDULER_DUE);
+
+    assert(RobotControlScheduler_Poll(&scheduler, 0x00000500UL) ==
+           ROBOT_CONTROL_SCHEDULER_OVERRUN);
+    assert(RobotControlScheduler_HasBackgroundBudget(
+        &scheduler, 0x00000501UL, 0xFFFFFFFFUL) == 1U);
+}
+
 int main(void)
 {
     test_configuration_is_explicit_and_bounded();
@@ -92,6 +134,8 @@ int main(void)
     test_execution_overrun_latches();
     test_clock_wraparound();
     test_invalid_call_order();
+    test_background_budget_defers_observers_near_deadline();
+    test_background_budget_is_wrap_safe_and_remains_available_after_fault();
     puts("robot_control_scheduler: all tests passed");
     return 0;
 }

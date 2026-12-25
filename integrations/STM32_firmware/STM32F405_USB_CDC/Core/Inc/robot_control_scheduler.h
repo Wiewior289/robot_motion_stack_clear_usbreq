@@ -31,6 +31,15 @@ RobotControlSchedulerResult RobotControlScheduler_Poll(
     RobotControlScheduler *scheduler, uint32_t now_us);
 RobotControlSchedulerResult RobotControlScheduler_Complete(
     RobotControlScheduler *scheduler, uint32_t now_us);
+/*
+ * Low-priority observers may run only when the next fixed-phase deadline has
+ * more than min_slack_us remaining. After a latched scheduler fault no motion
+ * deadline remains active, so background diagnostics/recovery may proceed.
+ */
+uint8_t RobotControlScheduler_HasBackgroundBudget(
+    const RobotControlScheduler *scheduler,
+    uint32_t now_us,
+    uint32_t min_slack_us);
 #ifdef __cplusplus
 }
 #endif

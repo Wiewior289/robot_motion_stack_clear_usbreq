@@ -99,3 +99,15 @@ These events close the software-observation gap between dispatcher acceptance, c
 | Stop-only maintenance after scheduler fault | IMPLEMENTED / HOST-TEST PENDING | Cooperative maintenance continues local STOP state/timeout, encoder refresh and adapter coast service without resuming motion ticks. | Physical stop, encoder quiet validity and timing under loaded USB/IMU/LCD traffic. |
 | SERVICE_STAGE_TIMING 0x001E | IMPLEMENTED / HOST-TEST PENDING | One-second windowed last/max/count measurements for control, encoder, controller, traction, stop-only service, peripheral, LED, USB TX/RX, I2C and LCD stages. Existing SERVICE_TIMING V1 body remains unchanged. | On-target measurement, diagnostic ring capacity under actual capture/poll rate and causal attribution under representative load. |
 | OUTPUT_FAULT initial baseline | IMPLEMENTED | Sentinel initialization no longer reports a false initial fault-clear event. | Actual output-fault transitions on target hardware. |
+
+## SCHED-LOCKOUT-001 — final CI evidence — 2026-12-25
+
+| Evidence | Status | Reference |
+|---|---|---|
+| STM32 host tests including scheduler fault/stop path | PASS | [STM32 Actions run 51792567445](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51792567445) |
+| Static observer contract | PASS | Same STM32 run |
+| STM32F405 compile/link and artifact upload | PASS | Artifact `STM32F405_USB_CDC-firmware`, 863435 bytes |
+| Android build and unit tests | PASS | [Android Actions run 51792567443](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51792567443) |
+| Physical platform test | NOT RUN | Target-hardware evidence still required |
+
+The STM32 run explicitly reported `robot service stage timing tests: PASS`, `robot_control_scheduler: all tests passed`, and `ROBOT FIRMWARE SESSION ROLLOVER tests: PASS`. Successful CI establishes compile/link and host behavior only; it is not evidence that the earlier 425/548 us late-start condition has been eliminated on the physical platform.

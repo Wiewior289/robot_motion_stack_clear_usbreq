@@ -182,6 +182,7 @@ static const RobotRelayPermitPolicy firmware_relay_permit_policy = {
  * Re-evaluate under concurrent Android IMU/USB load before physical motion. */
 #define MOTION_CONTROL_TICK_PERIOD_US       1000UL
 #define MOTION_CONTROL_MAX_LATENESS_US       250UL
+#define MOTION_CONTROL_BACKGROUND_GUARD_US   250UL
 
 /*
  * Vacuum-platform traction runtime.
@@ -1643,11 +1644,29 @@ void RobotFirmwareApp_Service(void)
     RobotMotionLed_Service(TIM2->CNT);
 #endif
 
-    /* Independent, non-blocking diagnostic observer service. */
+    /*
+     * Low-priority observer/I2C work is admitted only when the fixed-phase
+     * motion scheduler has sufficient slack before its next deadline. I2C
+     * transport progress is separate from LCD rendering, so a disabled or
+     * faulted LCD cannot strand a pending peripheral recovery.
+     *
+     * The transfer start and every recovery phase are bounded/non-waiting;
+     * this guard adds priority separation but is not a hardware IRQ scheduler.
+     */
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
-    LCD_ObserveSources();
-    LCDRenderer_Service(HAL_GetTick());
-    LCD2004_Service();
+    {
+      uint32_t background_now_us = TIM2->CNT;
+      if (RobotControlScheduler_HasBackgroundBudget(
+              &motion_control_scheduler,
+              background_now_us,
+              MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
+      {
+        I2CAsyncTransport_Service();
+        LCD_ObserveSources();
+        LCDRenderer_Service(HAL_GetTick());
+        LCD2004_Service();
+      }
+    }
 #endif
     (void)RobotServiceTimingProbe_End(&service_timing_probe, TIM2->CNT);
 }

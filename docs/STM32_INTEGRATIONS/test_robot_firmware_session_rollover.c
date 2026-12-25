@@ -215,6 +215,86 @@ static size_t make_bench_arm(uint8_t *payload,
     return 20U;
 }
 
+static void test_scheduler_fault_lockout_and_stop_maintenance(void)
+{
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    (void)memset(&fake, 0, sizeof(fake));
+    fake.stopped = 0U;
+    g_tim2_instance.CNT = 0U;
+    pending_rx_length = 0U;
+    tx_count = 0U;
+    assert(RobotFirmwareApp_HostTestInit(&fake_ops, &fake) == 1U);
+
+    length = make_heartbeat(payload, 1U, 1U);
+    queue_frame(SESSION_A, 1U, payload, length, 900U);
+    service_at(1000U);
+    feed_ack(SESSION_A, 1U, 1050U);
+
+    length = make_bench_arm(payload, 2U, 0xA201U);
+    queue_frame(SESSION_A, 2U, payload, length, 1900U);
+    service_at(2000U);
+    assert(RobotFirmwareApp_HostTestIsArmed() == 1U);
+    feed_ack(SESSION_A, 2U, 2050U);
+
+    length = make_motion(payload, 3U, 0xA202U,
+                         ROBOT_CONTROL_COMMAND_SET_MOTION);
+    queue_frame(SESSION_A, 3U, payload, length, 2900U);
+    service_at(3000U);
+    feed_ack(SESSION_A, 3U, 3050U);
+    service_at(4000U);
+    assert(fake.apply_count == 1U);
+    assert(RobotFirmwareApp_HostTestGetMotionState() ==
+           ROBOT_MOTION_CONTROLLER_MOVING);
+
+    /* 251 us late against the 250 us limit permanently latches scheduler fault. */
+    service_at(5251U);
+    assert(RobotFirmwareApp_HostTestGetSchedulerFaultLatched() == 1U);
+    assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
+    assert(RobotFirmwareApp_HostTestGetMotionControllerReady() == 0U);
+    assert(RobotFirmwareApp_HostTestGetMotionState() ==
+           ROBOT_MOTION_CONTROLLER_STOPPING);
+    assert(fake.stop_count == 1U);
+    assert(fake.apply_count == 1U);
+
+    /* P0 STOP remains accepted while normal motion readiness is revoked. */
+    length = make_motion(payload, 4U, 0xA203U,
+                         ROBOT_CONTROL_COMMAND_STOP);
+    queue_frame(SESSION_A, 4U, payload, length, 5900U);
+    service_at(6000U);
+    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 1U);
+    feed_ack(SESSION_A, 4U, 6050U);
+
+    service_at(6251U);
+    assert(RobotFirmwareApp_HostTestGetStopSlotValid() == 0U);
+    assert(RobotFirmwareApp_HostTestGetSchedulerFaultLatched() == 1U);
+    assert(fake.apply_count == 1U);
+
+    fake.stopped = 1U;
+    service_at(7251U);
+    assert(RobotFirmwareApp_HostTestGetMotionState() ==
+           ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(RobotFirmwareApp_HostTestGetStopActive() == 0U);
+    assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
+    assert(RobotFirmwareApp_HostTestGetMotionControllerReady() == 0U);
+    assert(RobotFirmwareApp_HostTestGetSchedulerFaultLatched() == 1U);
+
+    /* Existing protocol reason 2 reports FAULT_LATCHED; no hidden re-arm. */
+    length = make_bench_arm(payload, 5U, 0xA204U);
+    queue_frame(SESSION_A, 5U, payload, length, 7900U);
+    service_at(8000U);
+    assert(RobotFirmwareApp_HostTestIsArmed() == 0U);
+    assert(RobotFirmwareApp_HostTestGetMotionState() ==
+           ROBOT_MOTION_CONTROLLER_SAFE_STANDBY);
+    assert(RobotFirmwareApp_HostTestGetSchedulerFaultLatched() == 1U);
+    assert(RobotFirmwareApp_HostTestGetLastArmResultReason() ==
+           ROBOT_MOTION_ARM_REASON_FAULT_LATCHED);
+    assert(fake.apply_count == 1U);
+    feed_ack(SESSION_A, 5U, 8050U);
+}
+
 static void test_firmware_service_session_rollover(void)
 {
     FakePlatform fake;
@@ -418,6 +498,7 @@ static void test_firmware_service_session_rollover(void)
 int main(void)
 {
     test_firmware_service_session_rollover();
+    test_scheduler_fault_lockout_and_stop_maintenance();
     puts("ROBOT FIRMWARE SESSION ROLLOVER tests: PASS");
     return 0;
 }

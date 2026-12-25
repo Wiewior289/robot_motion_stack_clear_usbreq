@@ -30,6 +30,8 @@ uint8_t RobotFirmwareApp_HostTestGetStopActive(void);
 uint8_t RobotFirmwareApp_HostTestGetMotionControllerReady(void);
 uint8_t RobotFirmwareApp_HostTestGetStopSlotValid(void);
 uint8_t RobotFirmwareApp_HostTestGetSessionChangePending(void);
+uint8_t RobotFirmwareApp_HostTestGetSchedulerFaultLatched(void);
+uint8_t RobotFirmwareApp_HostTestGetLastArmResultReason(void);
 #endif
 
 #ifdef __cplusplus

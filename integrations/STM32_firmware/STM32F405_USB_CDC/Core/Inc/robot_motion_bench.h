@@ -10,6 +10,7 @@
 #include "robot_peripheral_controller.h"
 #include "robot_service_timing_probe.h"
 #include "robot_motion_diagnostic_v1.h"
+#include "robot_traction_startup_duty_v1.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -40,6 +41,10 @@ typedef uint8_t (*RobotMotionBenchControlFn)(
     uint8_t *out_state, uint8_t *out_reason,
     uint8_t *out_armed, uint32_t *out_fault_flags);
 
+typedef uint8_t (*RobotMotionBenchStartupDutyFn)(
+    void *context, uint16_t left_permille, uint16_t right_permille,
+    uint32_t now_us, RobotTractionStartupDutyV1Response *out_response);
+
 typedef struct
 {
     CzarRequest request;
@@ -62,6 +67,8 @@ typedef struct
     RobotServiceTimingProbe *service_timing_probe;
     RobotMotionBenchControlFn control_fn;
     void *control_context;
+    RobotMotionBenchStartupDutyFn startup_duty_fn;
+    void *startup_duty_context;
     uint8_t service_timing_reset_pending;
     uint16_t response_payload_len;
 
@@ -92,6 +99,9 @@ void RobotMotionBench_SetServiceTimingProbe(RobotMotionBench *bench,
 void RobotMotionBench_SetControlHandler(RobotMotionBench *bench,
                                         RobotMotionBenchControlFn control_fn,
                                         void *control_context);
+void RobotMotionBench_SetStartupDutyHandler(
+    RobotMotionBench *bench, RobotMotionBenchStartupDutyFn startup_duty_fn,
+    void *startup_duty_context);
 uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench);
 uint8_t RobotMotionBench_Accept(RobotMotionBench *bench,
                                 const CzarRequest *request,

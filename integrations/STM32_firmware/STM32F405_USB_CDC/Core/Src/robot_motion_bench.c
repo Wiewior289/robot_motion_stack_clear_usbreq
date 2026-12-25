@@ -4,6 +4,7 @@
 #include "robot_application_router.h"
 #include "robot_service_timing_link_v1.h"
 #include "robot_motion_diagnostic_v1.h"
+#include "robot_traction_startup_duty_v1.h"
 
 #include <string.h>
 
@@ -277,6 +278,17 @@ void RobotMotionBench_SetControlHandler(RobotMotionBench *bench,
     }
 }
 
+void RobotMotionBench_SetStartupDutyHandler(
+    RobotMotionBench *bench, RobotMotionBenchStartupDutyFn startup_duty_fn,
+    void *startup_duty_context)
+{
+    if (bench != NULL)
+    {
+        bench->startup_duty_fn = startup_duty_fn;
+        bench->startup_duty_context = startup_duty_context;
+    }
+}
+
 uint8_t RobotMotionBench_ApplyPendingServiceTimingReset(RobotMotionBench *bench)
 {
     if ((bench == NULL) || (bench->service_timing_reset_pending == 0U))
@@ -537,6 +549,60 @@ uint8_t RobotMotionBench_ProcessWithTrace(RobotMotionBench *bench,
             bench->response_payload_len = (uint16_t)encoded_length;
             if (timing_request.operation == ROBOT_SERVICE_TIMING_OPERATION_RESET)
                 bench->service_timing_reset_pending = 1U;
+        }
+        bench->processed = 1U;
+        return 1U;
+    }
+
+    if (route == ROBOT_APPLICATION_ROUTE_TRACTION_STARTUP_DUTY_COMMAND)
+    {
+        RobotTractionStartupDutyV1Command command;
+        RobotTractionStartupDutyV1Response response;
+        size_t response_length = 0U;
+        uint8_t accepted = 0U;
+        if (RobotTractionStartupDutyV1_DecodeCommand(
+                bench->request_payload, bench->request_payload_len,
+                &command) == 0U)
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+            bench->processed = 1U;
+            return 1U;
+        }
+        (void)memset(&response, 0, sizeof(response));
+        response.message_id = bench->next_message_id++;
+        if (bench->next_message_id == 0U) bench->next_message_id = 1U;
+        response.in_reply_to_message_id = command.message_id;
+        response.request_id = command.request_id;
+        response.reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_HANDLER_UNAVAILABLE;
+        response.controller_state = 5U;
+        response.applied_left_permille = ROBOT_TRACTION_STARTUP_DUTY_V1_DEFAULT_DUTY;
+        response.applied_right_permille = ROBOT_TRACTION_STARTUP_DUTY_V1_DEFAULT_DUTY;
+        response.fault_flags = 0x80000000UL;
+        response.requested_left_permille = command.left_permille;
+        response.requested_right_permille = command.right_permille;
+        if (bench->startup_duty_fn != NULL)
+            accepted = bench->startup_duty_fn(bench->startup_duty_context,
+                command.left_permille, command.right_permille,
+                bench->rx_timestamp_us, &response);
+        response.result = accepted ? ROBOT_TRACTION_STARTUP_DUTY_RESULT_ACCEPTED :
+                                     ROBOT_TRACTION_STARTUP_DUTY_RESULT_REJECTED;
+        if (accepted) response.reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NONE;
+        else if (response.reason == ROBOT_TRACTION_STARTUP_DUTY_REASON_NONE)
+            response.reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_SAFE_STATE;
+        if (!RobotTractionStartupDutyV1_EncodeResponse(
+                &response, bench->response_payload, sizeof(bench->response_payload),
+                &response_length))
+        {
+            bench->request.status = CZAR_STATUS_PAYLOAD_ERROR;
+            bench->application_decode_errors++;
+            bench->response_payload_len = 0U;
+        }
+        else
+        {
+            bench->request.status = CZAR_STATUS_OK;
+            bench->response_payload_len = (uint16_t)response_length;
         }
         bench->processed = 1U;
         return 1U;

@@ -715,6 +715,48 @@ static void test_motion_diagnostic_request_and_session_preservation(void)
     RobotMotionBench_Complete(&bench);
 }
 
+typedef struct { uint8_t accept; uint8_t calls; uint16_t left; uint16_t right; } StartupDutyTest;
+static uint8_t test_startup_duty(void *ctx,uint16_t left,uint16_t right,uint32_t now,
+ RobotTractionStartupDutyV1Response *r)
+{
+ StartupDutyTest*t=(StartupDutyTest*)ctx;(void)now;t->calls++;t->left=left;t->right=right;
+ r->controller_state=0U;r->armed=0U;r->fault_flags=0U;
+ r->applied_left_permille=t->left;r->applied_right_permille=t->right;
+ r->reason=t->accept?0U:ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_SAFE_STATE;
+ return t->accept;
+}
+static void test_traction_startup_duty_route(void)
+{
+ static const uint8_t req[20]={0x01,0x1D,0,0,8,0,0,0,0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55,0xFA,0,0x6B,3};
+ static const uint8_t rsp[36]={0x01,0x1E,0,0,0x18,0,0,0,9,0,0,0,0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55,1,0,0,0,0xFA,0,0x6B,3,0xFA,0,0x6B,3,0,0,0,0};
+ RobotMotionBench b;CzarRequest q;const CzarRequest*rr;const uint8_t*rp;uint16_t rl;
+ RobotTractionStartupDutyV1Response decoded;StartupDutyTest t={1U,0U,0U,0U};uint8_t p[20];
+ memcpy(p,req,sizeof(p));make_request(&q,p,sizeof(p));q.session_id=0x12345678UL;
+ RobotMotionBench_Init(&b);RobotMotionBench_SetStartupDutyHandler(&b,test_startup_duty,&t);
+ assert(RobotMotionBench_Accept(&b,&q,1234U)==1U);
+ assert(RobotMotionBench_Process(&b,test_clock,test_led,NULL)==1U);
+ assert(RobotMotionBench_GetResponse(&b,&rr,&rp,&rl)==1U);
+ assert(rr->status==CZAR_STATUS_OK&&rl==sizeof(rsp)&&memcmp(rp,rsp,sizeof(rsp))==0);
+ assert(RobotTractionStartupDutyV1_DecodeResponse(rp,rl,&decoded)==1U);
+ assert(decoded.in_reply_to_message_id==0x11223344UL&&decoded.request_id==0x55667788UL);
+ assert(decoded.applied_left_permille==250U&&decoded.applied_right_permille==875U);
+ assert(t.calls==1U&&t.left==250U&&t.right==875U);RobotMotionBench_Complete(&b);
+ t.accept=0U;t.left=200U;t.right=200U;memcpy(p,req,sizeof(p));make_request(&q,p,sizeof(p));q.session_id=0x12345678UL;
+ assert(RobotMotionBench_Accept(&b,&q,1235U)==1U);
+ assert(RobotMotionBench_Process(&b,test_clock,test_led,NULL)==1U);
+ assert(RobotMotionBench_GetResponse(&b,&rr,&rp,&rl)==1U);
+ assert(RobotTractionStartupDutyV1_DecodeResponse(rp,rl,&decoded)==1U);
+ assert(decoded.result==0U&&decoded.reason==ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_SAFE_STATE);
+ assert(decoded.applied_left_permille==200U&&decoded.applied_right_permille==200U);
+ RobotMotionBench_Complete(&b);
+ p[16]=0xE9U;p[17]=3U;make_request(&q,p,sizeof(p));q.session_id=0x12345678UL;
+ assert(RobotMotionBench_Accept(&b,&q,1236U)==1U);
+ assert(RobotMotionBench_Process(&b,test_clock,test_led,NULL)==1U);
+ assert(RobotMotionBench_GetResponse(&b,&rr,&rp,&rl)==1U);
+ assert(rr->status==CZAR_STATUS_PAYLOAD_ERROR&&rp==NULL&&rl==0U);
+ RobotMotionBench_Complete(&b);
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -722,6 +764,7 @@ int main(void)
     test_application_error_mapping();
     test_config_set_v2_axis_detection_and_session_reset();
     test_control_plane_dispatch_without_motion_executor();
+    test_traction_startup_duty_route();
     test_application_router_direction_and_header_guards();
     test_service_timing_snapshot_and_deferred_reset();
     test_bench_control_arm_disarm_response();

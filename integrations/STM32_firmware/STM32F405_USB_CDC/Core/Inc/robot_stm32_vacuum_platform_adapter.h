@@ -20,6 +20,7 @@ extern "C" {
 #define ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID  0x01U
 #define ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID 0x02U
 #define ROBOT_STM32_VACUUM_WHEELS_VALID      0x03U
+#define ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE 200U
 
 typedef struct
 {
@@ -135,6 +136,15 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
     RobotStm32VacuumPlatformAdapter *adapter,
     int32_t linear_velocity_mm_s,
     int32_t angular_velocity_mrad_s);
+
+/* Runtime RAM configuration only. Does not write PWM/GPIO and requires idle wheels. */
+uint8_t RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    uint16_t left_permille, uint16_t right_permille);
+
+/* Resets temporary tuning to 200/200 permille on USB/CZAR session rollover. */
+uint8_t RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(
+    RobotStm32VacuumPlatformAdapter *adapter);
 
 /* Run PI only with both valid wheel estimates and a bounded nonzero dt. */
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(

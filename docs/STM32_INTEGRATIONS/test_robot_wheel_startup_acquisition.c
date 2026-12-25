@@ -37,4 +37,11 @@ static void test_invalid(void){
  c.startup_duty_permille=1001U;assert(!RobotWheelStartupAcquisition_ValidateConfig(&c));
  c=cfg();c.first_edge_timeout_us=0U;assert(!RobotWheelStartupAcquisition_Begin(&s,&c,0U,0U));
 }
-int main(void){test_progression();test_timeouts();test_wrap_cancel();test_invalid();puts("ROBOT WHEEL STARTUP ACQUISITION tests: PASS");return 0;}
+static void test_zero_duty_does_not_bypass_startup_timeout(void){
+ RobotWheelStartupAcquisition s={0};RobotWheelStartupAcquisitionConfig c={0U,100U,100U};
+ assert(RobotWheelStartupAcquisition_ValidateConfig(&c));
+ assert(RobotWheelStartupAcquisition_Begin(&s,&c,0U,100U));
+ assert(RobotWheelStartupAcquisition_Update(&s,&c,0U,0U,201U)==ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT);
+ assert(s.status==ROBOT_WHEEL_STARTUP_FAULT);
+}
+int main(void){test_progression();test_timeouts();test_wrap_cancel();test_invalid();test_zero_duty_does_not_bypass_startup_timeout();puts("ROBOT WHEEL STARTUP ACQUISITION tests: PASS");return 0;}

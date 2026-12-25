@@ -113,6 +113,59 @@ uint8_t RobotStm32VacuumPlatformAdapter_Init(
     return 1U;
 }
 
+uint8_t RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(
+    RobotStm32VacuumPlatformAdapter *adapter,
+    uint16_t left_permille, uint16_t right_permille)
+{
+    RobotWheelStartupAcquisitionConfig candidate[2];
+    const uint16_t requested[2] = {left_permille, right_permille};
+    uint8_t wheel;
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (left_permille > adapter->config.differential_drive.max_pwm_permille) ||
+        (right_permille > adapter->config.differential_drive.max_pwm_permille) ||
+        (adapter->output_fault != 0U) || (adapter->traction_fault_latched != 0U) ||
+        (adapter->active_mask != 0U))
+        return 0U;
+    for (wheel = 0U; wheel < 2U; ++wheel)
+    {
+        candidate[wheel] = adapter->config.startup[wheel];
+        candidate[wheel].startup_duty_permille = requested[wheel];
+        if ((adapter->wheel_mode[wheel] != WHEEL_CONTROL_INACTIVE) ||
+            (adapter->startup_acquisition[wheel].status != ROBOT_WHEEL_STARTUP_IDLE) ||
+            (adapter->startup_baseline_pending[wheel] != 0U) ||
+            (adapter->managed_target_mm_s[wheel] != 0) ||
+            (adapter->control.target_wheel_speed_mm_s[wheel] != 0) ||
+            (adapter->control.wheel_duty_permille[wheel] != 0) ||
+            (RobotWheelStartupAcquisition_ValidateConfig(&candidate[wheel]) == 0U))
+            return 0U;
+    }
+    if (adapter->drive != NULL)
+    {
+        if ((adapter->drive->left_command_permille != 0) ||
+            (adapter->drive->right_command_permille != 0) ||
+            (adapter->drive->left_prepared_direction != 0) ||
+            (adapter->drive->right_prepared_direction != 0))
+            return 0U;
+    }
+    adapter->config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille = left_permille;
+    adapter->config.startup[ROBOT_WHEEL_ENCODER_RIGHT].startup_duty_permille = right_permille;
+    return 1U;
+}
+
+uint8_t RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(
+    RobotStm32VacuumPlatformAdapter *adapter)
+{
+    if ((adapter == NULL) || (adapter->initialized == 0U) ||
+        (ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE >
+         adapter->config.differential_drive.max_pwm_permille))
+        return 0U;
+    adapter->config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille =
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    adapter->config.startup[ROBOT_WHEEL_ENCODER_RIGHT].startup_duty_permille =
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    return 1U;
+}
+
 uint8_t RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
     RobotStm32VacuumPlatformAdapter *adapter,
     RobotWheelEncoderId wheel,

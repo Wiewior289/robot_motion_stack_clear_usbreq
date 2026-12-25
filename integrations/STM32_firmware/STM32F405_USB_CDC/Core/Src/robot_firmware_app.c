@@ -241,8 +241,8 @@ static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
         {720U, 191640U, 10U, 50000U}
     },
     .startup = {
-        {200U, 50000U, 50000U},
-        {200U, 50000U, 50000U}
+        {ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE, 50000U, 50000U},
+        {ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE, 50000U, 50000U}
     }
 };
 #endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */
@@ -1142,7 +1142,12 @@ static void FirmwareMotionSchedulerFaultStopMaintenance(void)
 
     if (RobotControlDispatcher_TakeSessionChange(
             &motion_bench.control_dispatcher) != 0U)
+    {
         RobotMotionController_StopForSessionChange(&motion_controller, now_us);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+        (void)RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&motion_platform_adapter);
+#endif
+    }
 
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
     if (motion_platform_adapter.initialized != 0U)
@@ -1350,7 +1355,127 @@ static uint8_t FirmwareBenchControl(
 }
 
 
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+static uint8_t FirmwareBenchStartupDuty(
+    void *context, uint16_t left_permille, uint16_t right_permille,
+    uint32_t now_us, RobotTractionStartupDutyV1Response *out_response)
+{
+    RobotMotionController *controller = (RobotMotionController *)context;
+    RobotMotionPlatformFeedback platform_feedback;
+    RobotMotionControllerState state;
+    uint32_t fault_flags = 0U;
+    uint8_t reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NONE;
+    uint8_t accepted = 0U;
+    (void)now_us;
+    if (out_response == NULL) return 0U;
+    out_response->requested_left_permille = left_permille;
+    out_response->requested_right_permille = right_permille;
+    out_response->applied_left_permille = (motion_platform_adapter.initialized != 0U) ?
+        motion_platform_adapter.config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille :
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    out_response->applied_right_permille = (motion_platform_adapter.initialized != 0U) ?
+        motion_platform_adapter.config.startup[ROBOT_WHEEL_ENCODER_RIGHT].startup_duty_permille :
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    if ((controller == NULL) || (controller->initialized == 0U))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_INITIALIZED;
+        goto finish;
+    }
+    state = RobotMotionController_GetState(controller);
+    out_response->controller_state = (uint8_t)state;
+    out_response->armed = controller->armed;
+    fault_flags = RobotMotionController_GetFaultFlags(controller);
+    if ((motion_control_scheduler.fault_latched != 0U) ||
+        (state == ROBOT_MOTION_CONTROLLER_FAULT) || (fault_flags != 0U))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_FAULT_LATCHED;
+        goto finish;
+    }
+    if (controller->armed != 0U)
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_ARMED;
+        goto finish;
+    }
+    if (state == ROBOT_MOTION_CONTROLLER_STOPPING)
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_STOP_IN_PROGRESS;
+        goto finish;
+    }
+    if (state != ROBOT_MOTION_CONTROLLER_SAFE_STANDBY)
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_SAFE_STATE;
+        goto finish;
+    }
+    if ((motion_bench.control_dispatcher.session_change_pending != 0U) ||
+        (motion_bench.control_dispatcher.stop_slot.valid != 0U) ||
+        (motion_bench.control_dispatcher.set_motion_slot.valid != 0U))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_STOP_IN_PROGRESS;
+        goto finish;
+    }
+    if ((motion_platform_adapter.initialized == 0U) ||
+        (motion_platform_adapter.drive_started == 0U) ||
+        (motion_platform_adapter.output_fault != 0U) ||
+        (motion_platform_adapter.traction_fault_latched != 0U) ||
+        (motion_platform_adapter.drive == NULL))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_PLATFORM_FAULT;
+        goto finish;
+    }
+    if ((RobotStm32VacuumPlatformAdapter_ReadMotionFeedback(
+             &motion_platform_adapter, &platform_feedback) != ROBOT_MOTION_PLATFORM_OK) ||
+        (platform_feedback.feedback_valid == 0U) ||
+        (platform_feedback.platform_ready == 0U) ||
+        (platform_feedback.interlocks_ok == 0U))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_PLATFORM_FAULT;
+        goto finish;
+    }
+    if ((platform_feedback.stopped == 0U) ||
+        (motion_platform_adapter.active_mask != 0U) ||
+        (motion_platform_adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] != WHEEL_CONTROL_INACTIVE) ||
+        (motion_platform_adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] != WHEEL_CONTROL_INACTIVE) ||
+        (motion_platform_adapter.drive->left_command_permille != 0) ||
+        (motion_platform_adapter.drive->right_command_permille != 0) ||
+        (motion_platform_adapter.drive->left_prepared_direction != 0) ||
+        (motion_platform_adapter.drive->right_prepared_direction != 0))
+    {
+        reason = ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_STOPPED;
+        goto finish;
+    }
+    if (RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(
+            &motion_platform_adapter, left_permille, right_permille) == 0U)
+    {
+        reason = ((left_permille > 1000U) || (right_permille > 1000U)) ?
+            ROBOT_TRACTION_STARTUP_DUTY_REASON_BAD_DUTY :
+            ROBOT_TRACTION_STARTUP_DUTY_REASON_NOT_STOPPED;
+        goto finish;
+    }
+    accepted = 1U;
+finish:
+    out_response->result = accepted ? ROBOT_TRACTION_STARTUP_DUTY_RESULT_ACCEPTED :
+                                      ROBOT_TRACTION_STARTUP_DUTY_RESULT_REJECTED;
+    out_response->reason = reason;
+    out_response->fault_flags = fault_flags;
+    if (controller != NULL && controller->initialized != 0U)
+    {
+        out_response->controller_state = (uint8_t)RobotMotionController_GetState(controller);
+        out_response->armed = controller->armed;
+        out_response->fault_flags = RobotMotionController_GetFaultFlags(controller);
+    }
+    out_response->applied_left_permille = (motion_platform_adapter.initialized != 0U) ?
+        motion_platform_adapter.config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille :
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    out_response->applied_right_permille = (motion_platform_adapter.initialized != 0U) ?
+        motion_platform_adapter.config.startup[ROBOT_WHEEL_ENCODER_RIGHT].startup_duty_permille :
+        ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE;
+    return accepted;
+}
+
+#endif /* !ROBOT_FIRMWARE_APP_HOST_TEST */
+
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
+uint8_t RobotFirmwareApp_HostTestInit(#ifdef ROBOT_FIRMWARE_APP_HOST_TEST
 uint8_t RobotFirmwareApp_HostTestInit(
     const RobotMotionPlatformOps *platform_ops, void *platform_context)
 {
@@ -1385,6 +1510,8 @@ uint8_t RobotFirmwareApp_HostTestInit(
   /* Controller readiness remains revoked until explicit BENCH_CONTROL ARM. */
   RobotMotionBench_SetControlHandler(
       &motion_bench, FirmwareBenchControl, &motion_controller);
+  RobotMotionBench_SetStartupDutyHandler(
+      &motion_bench, FirmwareBenchStartupDuty, &motion_controller);
   RobotMotionController_SetDiagnosticObserver(
       &motion_controller, FirmwareMotionDiagnosticObserver, &motion_bench);
   return 1U;
@@ -1590,6 +1717,9 @@ void RobotFirmwareApp_Service(void)
         {
           RobotMotionController_StopForSessionChange(
               &motion_controller, control_now_us);
+#ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+          (void)RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&motion_platform_adapter);
+#endif
         }
         {
           uint8_t stop_pending =

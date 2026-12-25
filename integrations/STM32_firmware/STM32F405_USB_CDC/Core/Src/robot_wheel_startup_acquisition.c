@@ -3,7 +3,7 @@
 #include <stddef.h>
 uint8_t RobotWheelStartupAcquisition_ValidateConfig(const RobotWheelStartupAcquisitionConfig *config)
 {
- if ((config == NULL) || (config->startup_duty_permille == 0U) ||
+ if ((config == NULL) ||
      (config->startup_duty_permille > ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE) ||
      (config->first_edge_timeout_us == 0U) || (config->first_edge_timeout_us > (uint32_t)INT32_MAX) ||
      (config->pulse_period_timeout_us == 0U) || (config->pulse_period_timeout_us > (uint32_t)INT32_MAX)) return 0U;

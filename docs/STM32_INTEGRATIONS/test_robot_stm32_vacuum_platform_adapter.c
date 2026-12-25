@@ -1122,8 +1122,36 @@ static void test_invalid_configuration_and_arguments(void)
         &adapter, ROBOT_WHEEL_ENCODER_LEFT, 1, 0U) == 0U);
 }
 
+static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    encoder.initialized = 1U; encoder.capture_active = 1U;
+    g_snapshot.capture_active = 1U; g_snapshot.snapshot_timestamp_us = 1000U;
+    assert(RobotStm32VacuumPlatformAdapter_Init(&adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,0U,1000U)==1U);
+    assert(adapter.config.startup[0].startup_duty_permille==0U);
+    assert(adapter.config.startup[1].startup_duty_permille==1000U);
+    assert(config.startup[0].startup_duty_permille==200U);
+    assert(config.startup[1].startup_duty_permille==200U);
+    assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,1001U,100U)==0U);
+    assert(adapter.config.startup[0].startup_duty_permille==0U);
+    adapter.wheel_mode[0]=WHEEL_CONTROL_STARTUP;
+    assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,300U,400U)==0U);
+    adapter.wheel_mode[0]=WHEEL_CONTROL_INACTIVE; adapter.active_mask=2U;
+    assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,300U,400U)==0U);
+    adapter.active_mask=0U;
+    assert(RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&adapter)==1U);
+    assert(adapter.config.startup[0].startup_duty_permille==200U);
+    assert(adapter.config.startup[1].startup_duty_permille==200U);
+}
+
 int main(void)
 {
+    test_startup_duty_ram_pair_and_safe_idle_gate();
     test_atomic_pair_projection_and_independent_estimates();
     test_direction_transition_invalidates_only_affected_wheel();
     test_stale_and_no_edge_are_not_valid_zero_speed();

@@ -215,6 +215,35 @@ static size_t make_bench_arm(uint8_t *payload,
     return 20U;
 }
 
+static void test_imu_processing_waits_for_scheduler_slack(void)
+{
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE] = {
+        ROBOT_MOTION_SCHEMA_VERSION, ROBOT_MOTION_TYPE_IMU_BATCH
+    };
+    uint32_t tx_before;
+
+    (void)memset(&fake, 0, sizeof(fake));
+    fake.stopped = 1U;
+    g_tim2_instance.CNT = 0U;
+    pending_rx_length = 0U;
+    tx_count = 0U;
+    assert(RobotFirmwareApp_HostTestInit(&fake_ops, &fake) == 1U);
+
+    /* Establish the next fixed-phase deadline at 2 ms. */
+    service_at(1000U);
+    tx_before = tx_count;
+
+    /* Only exactly the 250 us guard remains: retain, do not process, IMU. */
+    queue_frame(SESSION_A, 1U, payload, sizeof(payload), 1750U);
+    service_at(1750U);
+    assert(tx_count == tx_before);
+
+    /* The next control tick completes; detector work now has safe slack. */
+    service_at(2000U);
+    assert(tx_count == (tx_before + 1U));
+}
+
 static void test_scheduler_fault_lockout_and_stop_maintenance(void)
 {
     FakePlatform fake;
@@ -498,6 +527,7 @@ static void test_firmware_service_session_rollover(void)
 int main(void)
 {
     test_firmware_service_session_rollover();
+    test_imu_processing_waits_for_scheduler_slack();
     test_scheduler_fault_lockout_and_stop_maintenance();
     puts("ROBOT FIRMWARE SESSION ROLLOVER tests: PASS");
     return 0;

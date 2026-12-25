@@ -31,7 +31,13 @@ typedef struct {
 } RobotWheelStartupAcquisition;
 uint8_t RobotWheelStartupAcquisition_ValidateConfig(const RobotWheelStartupAcquisitionConfig *config);
 uint8_t RobotWheelStartupAcquisition_Begin(RobotWheelStartupAcquisition *acquisition, const RobotWheelStartupAcquisitionConfig *config, uint32_t baseline_pulse_count, uint32_t now_us);
-RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(RobotWheelStartupAcquisition *acquisition, const RobotWheelStartupAcquisitionConfig *config, uint32_t pulse_count, uint8_t feedback_valid, uint32_t now_us);
+RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
+    RobotWheelStartupAcquisition *acquisition,
+    const RobotWheelStartupAcquisitionConfig *config,
+    uint32_t pulse_count,
+    uint32_t last_edge_timestamp_us,
+    uint8_t feedback_valid,
+    uint32_t now_us);
 void RobotWheelStartupAcquisition_Cancel(RobotWheelStartupAcquisition *acquisition);
 #ifdef __cplusplus
 }

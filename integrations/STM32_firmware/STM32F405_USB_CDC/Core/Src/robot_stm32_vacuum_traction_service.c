@@ -275,6 +275,8 @@ static uint8_t apply_one_wheel(
     int16_t command = 0;
     RobotWheelOutputAction action;
     RobotL298nStatus status;
+    uint8_t startup_begin_pending = 0U;
+    uint32_t startup_baseline_pulse_count = 0U;
 
     /*
      * A direction may have been prepared at zero PWM but not yet energized
@@ -356,14 +358,13 @@ static uint8_t apply_one_wheel(
                 if (adapter->startup_baseline_pending[wheel] == 0U)
                     return 0U;
 
-                if (RobotWheelStartupAcquisition_Begin(
-                        &adapter->startup_acquisition[wheel],
-                        &adapter->config.startup[wheel],
-                        snapshot->pulse_count[wheel],
-                        snapshot->snapshot_timestamp_us) == 0U)
-                    return 0U;
-
-                adapter->startup_baseline_pending[wheel] = 0U;
+                /*
+                 * Keep this atomic pre-output snapshot as the baseline, but
+                 * do not start its timeout until SetWheel and sequencer
+                 * confirmation both succeed below.
+                 */
+                startup_begin_pending = 1U;
+                startup_baseline_pulse_count = snapshot->pulse_count[wheel];
             }
         }
 
@@ -386,6 +387,18 @@ static uint8_t apply_one_wheel(
             (RobotWheelOutputSequencer_ConfirmApplied(
                  sequence, direction) == 0U))
             return 0U;
+
+        now_us = __HAL_TIM_GET_COUNTER(&htim2);
+        if (startup_begin_pending != 0U)
+        {
+            if (RobotWheelStartupAcquisition_Begin(
+                    &adapter->startup_acquisition[wheel],
+                    &adapter->config.startup[wheel],
+                    startup_baseline_pulse_count, now_us) == 0U)
+                return 0U;
+
+            adapter->startup_baseline_pending[wheel] = 0U;
+        }
 
         (void)memset(&adapter->stop_qualifier[wheel], 0,
                      sizeof(adapter->stop_qualifier[wheel]));
@@ -529,6 +542,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
                         &adapter->startup_acquisition[wheel],
                         &adapter->config.startup[wheel],
                         snapshot.pulse_count[wheel],
+                        snapshot.last_edge_timestamp_us[wheel],
                         valid,
                         now_us);
                 if ((result == ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT) ||

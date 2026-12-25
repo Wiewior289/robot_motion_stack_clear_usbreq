@@ -388,9 +388,26 @@ static void process_command(RobotMotionController *controller,
 void RobotMotionController_Step(
     RobotMotionController *controller, uint32_t now_us)
 {
-    if ((controller == NULL) || (controller->initialized == 0U) ||
-        (controller->state == ROBOT_MOTION_CONTROLLER_FAULT))
+    if ((controller == NULL) || (controller->initialized == 0U))
         return;
+
+    /*
+     * A fault is terminal for motion. A later P0 STOP is still accepted by
+     * the dispatcher while readiness is revoked; consume that slot here so
+     * it cannot remain queued and trigger a controller step every tick.
+     * enter_fault() already issued the local stop, so do not restart it.
+     */
+    if (controller->state == ROBOT_MOTION_CONTROLLER_FAULT)
+    {
+        if ((controller->dispatcher != NULL) &&
+            (controller->dispatcher->stop_slot.valid != 0U))
+        {
+            RobotControlQueuedCommand discarded_stop;
+            (void)RobotControlDispatcher_TakeNextCommand(
+                controller->dispatcher, &discarded_stop);
+        }
+        return;
+    }
 
     /*
      * P0 STOP must be serviced before readiness/feedback checks. A DISARMED

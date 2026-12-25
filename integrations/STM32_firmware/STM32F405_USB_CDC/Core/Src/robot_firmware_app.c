@@ -981,6 +981,20 @@ static void CZAR_TxPump(void)
   /* Decode and analyze once in main context; never run detector work in USB ISR/callback. */
   if (RobotMotionBench_IsProcessed(&motion_bench) == 0U)
   {
+    /*
+     * IMU classification is main-loop work, not USB-IRQ work. Defer only
+     * IMU batches when the motion scheduler has consumed its background
+     * slack; command/control request processing remains independent.
+     */
+    if ((motion_bench.request.status == CZAR_STATUS_OK) &&
+        (motion_bench.request_payload_len >= 2U) &&
+        (motion_bench.request_payload[0] == ROBOT_MOTION_SCHEMA_VERSION) &&
+        (motion_bench.request_payload[1] == ROBOT_MOTION_TYPE_IMU_BATCH) &&
+        (RobotControlScheduler_HasBackgroundBudget(
+             &motion_control_scheduler, TIM2->CNT,
+             MOTION_CONTROL_BACKGROUND_GUARD_US) == 0U))
+      return;
+
     uint8_t detector_was_latched =
         motion_bench.adaptive_detector.detector_latched;
 
@@ -1961,35 +1975,47 @@ void RobotFirmwareApp_Service(void)
 #endif
 
     /*
-     * Low-priority observer/I2C work is admitted only when the fixed-phase
-     * motion scheduler has sufficient slack before its next deadline. I2C
-     * transport progress is separate from LCD rendering, so a disabled or
-     * faulted LCD cannot strand a pending peripheral recovery.
-     *
-     * The transfer start and every recovery phase are bounded/non-waiting;
-     * this guard adds priority separation but is not a hardware IRQ scheduler.
+     * Admit each low-priority stage separately. A preceding service may use
+     * the remaining slack, so later LCD/I2C work must re-check the deadline.
+     * Each operation remains non-waiting; no stage is allowed to borrow the
+     * next motion tick's reserved background guard.
      */
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+    if (RobotControlScheduler_HasBackgroundBudget(
+            &motion_control_scheduler, TIM2->CNT,
+            MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
     {
-      uint32_t background_now_us = TIM2->CNT;
-      if (RobotControlScheduler_HasBackgroundBudget(
-              &motion_control_scheduler,
-              background_now_us,
-              MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
-      {
-        uint32_t stage_started_us = TIM2->CNT;
-        I2CAsyncTransport_Service();
-        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_I2C_TRANSPORT_SERVICE, stage_started_us);
-        stage_started_us = TIM2->CNT;
-        LCD_ObserveSources();
-        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD_OBSERVE_SOURCES, stage_started_us);
-        stage_started_us = TIM2->CNT;
-        LCDRenderer_Service(HAL_GetTick());
-        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD_RENDERER_SERVICE, stage_started_us);
-        stage_started_us = TIM2->CNT;
-        LCD2004_Service();
-        FirmwareServiceStageTiming_Record(ROBOT_SERVICE_STAGE_LCD2004_SERVICE, stage_started_us);
-      }
+      uint32_t stage_started_us = TIM2->CNT;
+      I2CAsyncTransport_Service();
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_I2C_TRANSPORT_SERVICE, stage_started_us);
+    }
+    if (RobotControlScheduler_HasBackgroundBudget(
+            &motion_control_scheduler, TIM2->CNT,
+            MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      LCD_ObserveSources();
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_LCD_OBSERVE_SOURCES, stage_started_us);
+    }
+    if (RobotControlScheduler_HasBackgroundBudget(
+            &motion_control_scheduler, TIM2->CNT,
+            MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      LCDRenderer_Service(HAL_GetTick());
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_LCD_RENDERER_SERVICE, stage_started_us);
+    }
+    if (RobotControlScheduler_HasBackgroundBudget(
+            &motion_control_scheduler, TIM2->CNT,
+            MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U)
+    {
+      uint32_t stage_started_us = TIM2->CNT;
+      LCD2004_Service();
+      FirmwareServiceStageTiming_Record(
+          ROBOT_SERVICE_STAGE_LCD2004_SERVICE, stage_started_us);
     }
 #endif
     FirmwareServiceStageTiming_Report(TIM2->CNT);

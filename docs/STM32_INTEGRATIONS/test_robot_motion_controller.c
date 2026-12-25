@@ -430,6 +430,51 @@ static void test_fault_latches_and_blocks_rearm(void)
     assert(RobotMotionController_Arm(&controller, 3000U) == 0U);
 }
 
+static void test_faulted_controller_consumes_late_p0_stop(void)
+{
+    RobotMotionController controller;
+    RobotControlDispatcher dispatcher;
+    FakePlatform fake;
+    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE];
+    size_t length;
+
+    setup(&controller, &dispatcher, &fake);
+
+    length = make_command(payload, 2U, 1U,
+                          ROBOT_CONTROL_COMMAND_SET_MOTION,
+                          100, 0, 1000U);
+    feed(&dispatcher, 0x1234U, 2000U, payload, length);
+    RobotMotionController_Step(&controller, 2000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_MOVING);
+    assert(fake.apply_count == 1U);
+
+    fake.feedback.fault_flags = 0x04U;
+    RobotMotionController_Step(&controller, 3000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert(fake.stop_count == 1U);
+
+    /* P0 remains admissible after FAULT, but must not restart the stop path. */
+    length = make_command(payload, 3U, 2U,
+                          ROBOT_CONTROL_COMMAND_STOP, 0, 0, 0U);
+    feed(&dispatcher, 0x1234U, 4000U, payload, length);
+    assert(dispatcher.stop_slot.valid == 1U);
+
+    RobotMotionController_Step(&controller, 4000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert(dispatcher.stop_slot.valid == 0U);
+    assert(fake.stop_count == 1U);
+    assert(fake.apply_count == 1U);
+
+    RobotMotionController_Step(&controller, 5000U);
+    assert(RobotMotionController_GetState(&controller) ==
+           ROBOT_MOTION_CONTROLLER_FAULT);
+    assert(dispatcher.stop_slot.valid == 0U);
+    assert(fake.stop_count == 1U);
+}
+
 static void test_drive_presets_resolve_from_stm32_profile(void)
 {
     RobotMotionController controller;
@@ -628,6 +673,7 @@ int main(void)
     test_set_motion_and_command_lease();
     test_link_watchdog_enters_safe_standby();
     test_fault_latches_and_blocks_rearm();
+    test_faulted_controller_consumes_late_p0_stop();
     test_drive_presets_resolve_from_stm32_profile();
     test_uncommissioned_profile_blocks_arm();
     test_bench_profile_allows_initial_arm_without_stop_proof();

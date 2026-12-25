@@ -820,7 +820,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         return true;
     }
 
-    private Button directionButton(String label, int linear, int angular) {    private Button directionButton(String label, int linear, int angular) {
+    private Button directionButton(String label, int linear, int angular) {
         Button button = new Button(this);
         button.setText(label);
         button.setOnTouchListener((view, event) -> {
@@ -986,7 +986,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         }
     }
 
-    private void addTuningPanel(LinearLayout root) {    private void addTuningPanel(LinearLayout root) {
+    private void addTuningPanel(LinearLayout root) {
         TextView heading = new TextView(this);
         heading.setText("\nSTM32 DETECTOR TUNING / TEMPORARY RAM");
         heading.setTextSize(17);

@@ -218,7 +218,7 @@ static size_t make_bench_arm(uint8_t *payload,
 static void test_imu_processing_waits_for_scheduler_slack(void)
 {
     FakePlatform fake;
-    uint8_t payload[ROBOT_MOTION_MAX_MESSAGE_SIZE] = {
+    uint8_t payload[12] = {
         ROBOT_MOTION_SCHEMA_VERSION, ROBOT_MOTION_TYPE_IMU_BATCH
     };
     uint32_t tx_before;

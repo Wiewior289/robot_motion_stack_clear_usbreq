@@ -43,7 +43,6 @@ class LcdObserverContractTests(unittest.TestCase):
         self.assertNotIn("while (", transport)
         driver = self.read("Core/Src/lcd2004_driver.c")
         self.assertNotIn("I2CAsyncTransport_Service();", driver)
-        driver = self.read("Core/Src/lcd2004_driver.c")
         self.assertIn("#define LCD_RETRY_DELAY_MS    1U", driver)
         self.assertIn("LCD2004_GetTxCount", driver)
         renderer = self.read("Core/Src/lcd_renderer.c")
@@ -58,7 +57,7 @@ class LcdObserverContractTests(unittest.TestCase):
             "HAL_I2C_Master_Transmit_IT(",
             "HAL_I2C_Master_Receive_IT(",
         ):
-            start = hal.index(name)
+            start = hal.index("HAL_StatusTypeDef " + name)
             end = hal.index("\n/**", start)
             body = hal[start:end]
             self.assertIn(

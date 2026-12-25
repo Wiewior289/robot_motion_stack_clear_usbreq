@@ -124,3 +124,18 @@ The STM32 run explicitly reported `robot service stage timing tests: PASS`, `rob
 | STM32 CI | PASS | [Run 51811649648](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51811649648): host tests, C codec, app route, adapter tests, firmware compile/link and artifact upload. Firmware artifact: `STM32F405_USB_CDC-firmware`. | Physical flash and platform validation. |
 | Android CI | PASS | [Run 51811713839](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51811713839): Java unit tests, both debug APK builds and upload of `robot-motion-android-debug`. | Installation and end-to-end operation on target Android phone. |
 | Physical platform | NOT RUN | No physical validation is claimed. | Flash new firmware, install matching USB probe APK, DISARM, wait for confirmed SAFE_STANDBY/stopped feedback, submit left/right values, verify response and compare actual encoder/PWM behavior. |
+
+
+## SCHED-IMU-STARTUP-002 — IMU scheduler admission and encoder startup timing — 2026-12-25
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| IMU batch admission in STM32 main loop | HOST_TESTED / CI_CONFIRMED | A pending IMU batch is retained without detector processing when the fixed-phase scheduler has no time beyond the existing 250 µs background guard. The full-service host regression verifies deferral at the boundary and processing after the next control tick. | Actual detector WCET under target CPU/interrupt/USB load and the physical scheduler lateness distribution. |
+| Individual I2C/LCD background admission | SOURCE-IMPLEMENTED / STM32_COMPILE_CONFIRMED | Each low-priority I2C/LCD stage re-checks available scheduler slack immediately before its own call; it does not reuse a single pre-group budget decision. | On-target loaded timing and actual peripheral transaction durations. |
+| P0 STOP after terminal FAULT | HOST_TESTED / CI_CONFIRMED | A P0 STOP accepted after controller FAULT is consumed once without restarting the already-issued local stop path; the STOP slot does not remain pending. | Physical stop path remains subject to existing hardware evidence gates. |
+| Encoder first-edge timeout boundary | HOST_TESTED / CI_CONFIRMED | Startup timer begins after successful L298N output application and sequencer confirmation. The first captured edge timestamp is compared to the timeout deadline even if the 1 kHz service observes that edge on the following tick. | Physical capture interrupt latency, actual PWM-to-first-wheel-edge time and the cause of the earlier asymmetric wheel behavior. |
+| STM32 CI | PASS | [Run 51857586217](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51857586217): all host tests, static observer contract, STM32F405 compile/link and artifact upload. Artifact `STM32F405_USB_CDC-firmware`, 874,779 bytes. | Flashing and testing on the target STM32F405. |
+| Android CI | PASS | [Run 51857586176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51857586176): unit tests and debug APK builds. | Physical USB CDC exchange remains unverified; Android source was unchanged in this update. |
+| Physical platform | NOT RUN | No physical result is claimed by CI. | Flash firmware, then repeat low-speed and reverse startup tests with current slider settings; compare observed motion/encoder acquisition and confirm no early FAULT. |
+
+The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed. No new runtime diagnostic events, counters or logging were introduced. Startup duty controls and their RAM-only semantics remain intact.

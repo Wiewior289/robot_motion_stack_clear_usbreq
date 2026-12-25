@@ -159,3 +159,19 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Android CI run `51811713839` on final Android source commit `f1dc71f0b25681aeb25308b557a741048f3e3719`: PASS, including unit tests, both debug APK builds and artifact upload. Artifact: `robot-motion-android-debug` (ZIP contains `usb_probe-debug.apk` and `motion_probe-debug.apk`).
 - Hardware behavior is NOT VERIFIED: no flash-to-board, USB session rollover on physical Android/STM32, slider-to-response transaction or real motor/encoder startup test has been performed. CI confirms source tests and target compile/link only.
 - Status: IMPLEMENTED / HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.
+
+
+## 2026-12-25 — SCHED-IMU-STARTUP-002 — Background admission and encoder startup timeout boundary
+
+- Working branch: `feature/independent-startup-duty-sliders-2026-12-25`; validated source commit: `7c95637639ea9cbecb5555c2a9ef05e90afb4bf9`.
+- IMU batch classification in `CZAR_TxPump()` is now deferred while the fixed-phase scheduler has no background slack beyond its existing 250 µs guard. The request remains pending; control command routing and STOP processing are not moved behind the detector path.
+- I2C transport, LCD source observation, LCD rendering and LCD2004 service each re-check the scheduler budget immediately before their own service call. A prior background stage can no longer consume the guard and then admit the remaining group based on a stale decision.
+- The scheduler's 1,000 µs period, 250 µs start-lateness threshold, no-catch-up behavior and permanent fault latch are unchanged. No new diagnostic events, counters or logs were added.
+- A P0 STOP accepted after the controller has entered terminal FAULT is now consumed without restarting the stop sequence. This prevents a stale STOP slot from remaining valid and repeatedly triggering controller-step observation.
+- Startup acquisition retains the atomic pulse-count baseline captured after direction preparation. Its first-edge timeout now starts only after `RobotL298nDrive_SetWheel()` succeeds and the output sequencer confirms application. The captured edge timestamp, rather than the next 1 kHz service timestamp, determines whether the first edge met its deadline.
+- The 50,000 µs startup timeouts, independent per-wheel startup-duty settings, `TRACTION STARTUP DUTY V1` protocol and Android sliders remain unchanged.
+- Added host regressions for IMU deferral at the exact background guard, post-FAULT P0 STOP consumption, first-edge timestamp/deadline ordering, late service observation, timer wrap and zero-duty timeout behavior.
+- STM32 CI run [51857586217](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51857586217): PASS. Host tests, static observer contract, STM32F405 compile/link and firmware artifact upload all passed. Artifact: `STM32F405_USB_CDC-firmware` (874,779 bytes).
+- Android CI run [51857586176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51857586176): PASS. Android unit tests and both debug APK builds passed; no Android source was changed in this implementation.
+- Physical target validation was NOT RUN. Scheduler jitter under active phone IMU/USB load, actual wheel first-edge timing and physical motor behavior still require on-target testing.
+- Status: IMPLEMENTED / HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.

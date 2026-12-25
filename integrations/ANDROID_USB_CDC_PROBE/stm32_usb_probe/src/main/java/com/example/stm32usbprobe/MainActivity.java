@@ -954,6 +954,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     raw.response.payload, messageId, requestId);
             startupDutyPending = false;
             startupDutyConfirmed = true;
+            lastBenchControlState = response.controllerState;
+            lastBenchControlArmed = response.armed;
+            lastBenchControlFaultFlags = response.faultFlags;
+            benchControlStateKnown = true;
+            lastMotionState = response.controllerState;
             confirmedStartupDutyLeft = response.appliedLeftPermille;
             confirmedStartupDutyRight = response.appliedRightPermille;
             String result = "STM32 startup duty "

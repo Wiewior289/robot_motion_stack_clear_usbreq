@@ -111,3 +111,16 @@ These events close the software-observation gap between dispatcher acceptance, c
 | Physical platform test | NOT RUN | Target-hardware evidence still required |
 
 The STM32 run explicitly reported `robot service stage timing tests: PASS`, `robot_control_scheduler: all tests passed`, and `ROBOT FIRMWARE SESSION ROLLOVER tests: PASS`. Successful CI establishes compile/link and host behavior only; it is not evidence that the earlier 425/548 us late-start condition has been eliminated on the physical platform.
+
+
+## TRACTION-STARTUP-DUTY-001 — Independent per-wheel startup duty — 2026-12-25
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Protocol `TRACTION STARTUP DUTY V1` | CONTRACTED / HOST_TESTED | Additive command `0x1D` and response `0x1E`; fixed sizes and literal request/response vectors; 0..1000 permille bounds; response correlation and applied-value reporting. C and Java codec tests pass. | USB electrical transport and cross-language exchange on physical devices. |
+| STM32 adapter runtime setting | HOST_TESTED / CI_CONFIRMED | Independent RAM-only left/right fields; source boot defaults 200/200; values bounded by platform max; adapter rejects active wheel/output state; adapter reset API restores 200/200; zero duty is accepted by startup config validation without bypassing first-edge timeout. | Physical session rollover restoring config on target and physical PWM/output behavior. |
+| STM32 request safety gate | SOURCE-IMPLEMENTED / CI_CONFIRMED | DISARMED SAFE_STANDBY only, pending stop/session/motion rejected, fault flags and adapter faults rejected, valid stopped feedback/interlocks required, no output command or prepared direction. | Hardware interlock truth and physical stopped feedback under real motor conditions. |
+| Android sliders and TX path | HOST_TESTED / CI_CONFIRMED | Two independent 0..1000‰ controls, send only on drag release, queued through existing TX owner, pending request coalescing and STOP priority, applied values only shown after correlated STM32 response, controls locked outside confirmed safe state. | Actual Android USB CDC request/response on the target phone and safe-state UI transition with live STM32 telemetry. |
+| STM32 CI | PASS | [Run 51811649648](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51811649648): host tests, C codec, app route, adapter tests, firmware compile/link and artifact upload. Firmware artifact: `STM32F405_USB_CDC-firmware`. | Physical flash and platform validation. |
+| Android CI | PASS | [Run 51811713839](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51811713839): Java unit tests, both debug APK builds and upload of `robot-motion-android-debug`. | Installation and end-to-end operation on target Android phone. |
+| Physical platform | NOT RUN | No physical validation is claimed. | Flash new firmware, install matching USB probe APK, DISARM, wait for confirmed SAFE_STANDBY/stopped feedback, submit left/right values, verify response and compare actual encoder/PWM behavior. |

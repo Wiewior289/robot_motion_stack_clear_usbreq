@@ -144,3 +144,18 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Verified explicit host-test output: `robot service stage timing tests: PASS`, `robot_control_scheduler: all tests passed`, and `ROBOT FIRMWARE SESSION ROLLOVER tests: PASS`.
 - STM32 artifact `STM32F405_USB_CDC-firmware` uploaded, 863435 bytes, not expired at verification time. Download is available from the STM32 Actions run.
 - CI proves host regressions and target compile/link. It does NOT prove physical wheel encoder signals, motor output behavior, stop response or loaded timing on the real platform.
+
+
+## 2026-12-25 — TRACTION-STARTUP-DUTY-001 — Independent RAM-only per-wheel startup duty
+
+- Working branch: `feature/independent-startup-duty-sliders-2026-12-25`; base branch: `fix/scheduler-fault-lockout-stop-timing-2026-12-25` at `0e9b2d3e9254d9bdcf9f9caf8a6466d3eda12ce9`.
+- Added additive application protocol `TRACTION STARTUP DUTY V1`: command `0x1D` (20 bytes) and response `0x1E` (36 bytes), with request/message correlation and separate requested/applied left/right values. Existing CZAR V1, BENCH_CONTROL V1 and ROBOT CONTROL LINK V1 layouts were not changed.
+- STM32 adapter now accepts independent left/right `startup_duty_permille` values in its runtime RAM config only. It does not write PWM/GPIO, Flash, EEPROM or external storage. The existing traction adapter remains sole output owner.
+- Firmware request handler requires DISARMED `SAFE_STANDBY`, no active stop/session/command, no controller/scheduler/platform fault, valid platform/interlocks and stopped feedback, inactive wheels, zero commands and zero prepared directions. `STOPPED` while armed is not accepted.
+- Both values default to 200 permille on MCU reset and are restored to 200/200 when a USB/CZAR session rollover is consumed. Startup duty 0 permille is now a valid diagnostic setting; the existing first-edge acquisition timeout remains active and unchanged.
+- Android USB probe exposes two independent 0..1000 permille SeekBars. It submits one pair only from `onStopTrackingTouch`, through the existing TX scheduler/owner. Pending values are not displayed as applied; only response values confirmed by STM32 become authoritative in the UI. UI controls remain locked unless current transport and state are confirmed as disarmed SAFE_STANDBY with no faults.
+- Added C and Java codecs, literal golden vectors, adapter and startup-acquisition tests, app policy tests, TX scheduler coalescing/STOP tests, protocol documentation and CI wiring.
+- STM32 CI run `51811649648` on commit `f43669e14e7182b00369e1d3b49ebbf93b3eeed8`: PASS, including C protocol codec, application routing, adapter/startup acquisition host tests, full existing host suite, STM32F405 compile/link and firmware artifact upload. Artifact: `STM32F405_USB_CDC-firmware` (873443 bytes).
+- Android CI run `51811713839` on final Android source commit `f1dc71f0b25681aeb25308b557a741048f3e3719`: PASS, including unit tests, both debug APK builds and artifact upload. Artifact: `robot-motion-android-debug` (ZIP contains `usb_probe-debug.apk` and `motion_probe-debug.apk`).
+- Hardware behavior is NOT VERIFIED: no flash-to-board, USB session rollover on physical Android/STM32, slider-to-response transaction or real motor/encoder startup test has been performed. CI confirms source tests and target compile/link only.
+- Status: IMPLEMENTED / HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.

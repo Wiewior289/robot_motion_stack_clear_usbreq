@@ -36,6 +36,7 @@ import io.github.wiewior289.robotmotion.protocol.RobotMotionDiagnosticV1;
 import io.github.wiewior289.robotmotion.protocol.RobotControlPriorityScheduler;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1;
 import io.github.wiewior289.robotmotion.protocol.BenchControlV1;
+import io.github.wiewior289.robotmotion.protocol.TractionStartupDutyV1;
 import io.github.wiewior289.robotmotion.protocol.RobotControlLinkV1.MotionStatus;
 
 import java.io.BufferedWriter;
@@ -98,7 +99,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             usbService.setListener(new ImuUsbService.Listener() {
                 @Override public void onUsbStateChanged(boolean connected, String status, long transportGeneration) {
                     if (transportGeneration < activeTransportGeneration) return;
+                    boolean generationChanged = transportGeneration != activeTransportGeneration;
                     activeTransportGeneration = transportGeneration;
+                    if (generationChanged || !connected) resetStartupDutyStateForTransport();
                     MotionDiagnosticCsvWriter diagWriter = diagnosticCsvWriter;
                     if (diagWriter != null) diagWriter.metadata(connected ? "USB_ATTACH" : "USB_STATE",
                             SystemClock.elapsedRealtimeNanos(), transportGeneration,
@@ -238,6 +241,19 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile int manualVelocityMmS = 120;
     private volatile int manualLeaseMs = 500;
     private TextView manualControlStatusView;
+    private SeekBar startupDutyLeftBar;
+    private SeekBar startupDutyRightBar;
+    private TextView startupDutyLeftLabel;
+    private TextView startupDutyRightLabel;
+    private TextView startupDutyStatusView;
+    private volatile int lastBenchControlState = -1;
+    private volatile int lastBenchControlArmed = -1;
+    private volatile int lastBenchControlFaultFlags;
+    private volatile boolean benchControlStateKnown;
+    private volatile boolean startupDutyPending;
+    private volatile boolean startupDutyConfirmed;
+    private volatile int confirmedStartupDutyLeft = TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE;
+    private volatile int confirmedStartupDutyRight = TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE;
     private final ScheduledExecutorService heartbeatExecutor =
             Executors.newSingleThreadScheduledExecutor();
     private volatile ScheduledFuture<?> heartbeatTask;
@@ -611,6 +627,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(armRow);
 
+        addStartupDutyControls(root);
+
         TextView velocityLabel = new TextView(this);
         velocityLabel.setText("Linear / angular command magnitude: 120 mm/s");
         root.addView(velocityLabel);
@@ -689,7 +707,119 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(safetyNote);
     }
 
-    private Button directionButton(String label, int linear, int angular) {
+    private void addStartupDutyControls(LinearLayout root) {
+        TextView heading = new TextView(this);
+        heading.setText("STM32 STARTUP DUTY / TEMPORARY RAM");
+        heading.setTextSize(15);
+        root.addView(heading);
+
+        startupDutyStatusView = new TextView(this);
+        startupDutyStatusView.setText("STM32 applied value: unconfirmed; expected reset default 200/200‰.");
+        root.addView(startupDutyStatusView);
+
+        startupDutyLeftLabel = new TextView(this);
+        startupDutyLeftLabel.setText("LEFT startup duty: 200‰");
+        root.addView(startupDutyLeftLabel);
+        startupDutyLeftBar = new SeekBar(this);
+        startupDutyLeftBar.setMax(TractionStartupDutyV1.MAX_DUTY_PERMILLE);
+        startupDutyLeftBar.setProgress(TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE);
+        startupDutyLeftBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                startupDutyLeftLabel.setText("LEFT startup duty: " + value + "‰");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { requestStartupDutyUpdate(); }
+        });
+        root.addView(startupDutyLeftBar);
+
+        startupDutyRightLabel = new TextView(this);
+        startupDutyRightLabel.setText("RIGHT startup duty: 200‰");
+        root.addView(startupDutyRightLabel);
+        startupDutyRightBar = new SeekBar(this);
+        startupDutyRightBar.setMax(TractionStartupDutyV1.MAX_DUTY_PERMILLE);
+        startupDutyRightBar.setProgress(TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE);
+        startupDutyRightBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                startupDutyRightLabel.setText("RIGHT startup duty: " + value + "‰");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { requestStartupDutyUpdate(); }
+        });
+        root.addView(startupDutyRightBar);
+        refreshStartupDutyUi();
+    }
+
+    private boolean isStartupDutySafeToRequest() {
+        return isUsbConnected() && !startupDutyPending && benchControlStateKnown
+                && lastBenchControlState == TractionStartupDutyV1.STATE_SAFE_STANDBY
+                && lastMotionState == TractionStartupDutyV1.STATE_SAFE_STANDBY
+                && lastBenchControlArmed == 0 && lastBenchControlFaultFlags == 0;
+    }
+
+    private void resetStartupDutyStateForTransport() {
+        startupDutyPending = false;
+        startupDutyConfirmed = false;
+        confirmedStartupDutyLeft = TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE;
+        confirmedStartupDutyRight = TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE;
+        benchControlStateKnown = false;
+        lastBenchControlState = -1;
+        lastBenchControlArmed = -1;
+        lastBenchControlFaultFlags = 0;
+        lastMotionState = -1;
+        runOnUiThread(() -> {
+            if (startupDutyLeftBar != null) startupDutyLeftBar.setProgress(
+                    TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE);
+            if (startupDutyRightBar != null) startupDutyRightBar.setProgress(
+                    TractionStartupDutyV1.DEFAULT_DUTY_PERMILLE);
+            refreshStartupDutyUi();
+        });
+    }
+
+    private void refreshStartupDutyUi() {
+        runOnUiThread(() -> {
+            boolean safe = isStartupDutySafeToRequest();
+            if (startupDutyLeftBar != null) startupDutyLeftBar.setEnabled(safe);
+            if (startupDutyRightBar != null) startupDutyRightBar.setEnabled(safe);
+            if (startupDutyStatusView != null) {
+                String value = startupDutyConfirmed
+                        ? confirmedStartupDutyLeft + "/" + confirmedStartupDutyRight + "‰ confirmed by STM32"
+                        : "STM32 applied value: unconfirmed; expected reset default 200/200‰";
+                if (startupDutyPending) value = "STM32 startup duty update pending; " + value;
+                else if (!safe) value += " | locked: require USB + DISARMED SAFE_STANDBY + no faults";
+                startupDutyStatusView.setText(value);
+            }
+        });
+    }
+
+    private boolean requestStartupDutyUpdate() {
+        if (!isStartupDutySafeToRequest()) {
+            appendLog("STARTUP_DUTY_LOCAL_REJECTED;reason=UNSAFE_OR_UNKNOWN_STATE");
+            refreshStartupDutyUi();
+            return false;
+        }
+        if (startupDutyLeftBar == null || startupDutyRightBar == null) return false;
+        int left = startupDutyLeftBar.getProgress();
+        int right = startupDutyRightBar.getProgress();
+        long now = SystemClock.elapsedRealtimeNanos();
+        RobotControlPriorityScheduler.ControlOfferStatus status = txScheduler.offerControl(
+                RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY,
+                ScheduledTxMessage.forStartupDuty(left, right), now);
+        trace("STARTUP_DUTY_QUEUED", "left_permille=" + left + ";right_permille=" + right
+                + ";offer_status=" + status + ";transport_generation=" + activeTransportGeneration);
+        if (status != RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED
+                && status != RobotControlPriorityScheduler.ControlOfferStatus.REPLACED_PENDING) {
+            lastError = "Startup duty queue rejected: " + status;
+            appendLog(lastError);
+            refreshStartupDutyUi();
+            return false;
+        }
+        startupDutyPending = true;
+        refreshStartupDutyUi();
+        ensureTxOwnerRunning();
+        return true;
+    }
+
+    private Button directionButton(String label, int linear, int angular) {    private Button directionButton(String label, int linear, int angular) {
         Button button = new Button(this);
         button.setText(label);
         button.setOnTouchListener((view, event) -> {
@@ -762,6 +892,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         try {
             BenchControlV1.Response response = BenchControlV1.decodeResponse(
                     raw.response.payload, messageId, requestId);
+            lastBenchControlState = response.controllerState;
+            lastBenchControlArmed = response.armed;
+            lastBenchControlFaultFlags = response.faultFlags;
+            benchControlStateKnown = true;
+            lastMotionState = response.controllerState;
             String state = "BENCH CONTROL " + (response.operation == BenchControlV1.OP_ARM
                     ? "ARM" : "DISARM") + ": "
                     + (response.result == BenchControlV1.RESULT_ACCEPTED ? "ACCEPTED" : "REJECTED")
@@ -775,9 +910,16 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                     + ";rtt_ns=" + raw.rttNs);
             if (response.operation == BenchControlV1.OP_DISARM
                     && response.result == BenchControlV1.RESULT_ACCEPTED) {
-                manualControlSessionActive = false;
-                cancelHeartbeatProducer();
+                if (response.controllerState == TractionStartupDutyV1.STATE_SAFE_STANDBY
+                        && response.armed == 0) {
+                    manualControlSessionActive = false;
+                    cancelHeartbeatProducer();
+                } else {
+                    manualControlSessionActive = true;
+                    startHeartbeatProducer();
+                }
             }
+            refreshStartupDutyUi();
         } catch (IllegalArgumentException error) {
             lastError = "BENCH_CONTROL response decode: " + error.getMessage();
             appendLog(lastError);
@@ -785,7 +927,60 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         refreshStatus();
     }
 
-    private void addTuningPanel(LinearLayout root) {
+    /** Called only by the single TX owner. */
+    private void sendStartupDuty(int leftPermille, int rightPermille,
+                                 long enqueuedAtNs, long dequeuedAtNs) {
+        int messageId = nextApplicationMessageId();
+        int requestId = benchRequestId.incrementAndGet();
+        byte[] payload = TractionStartupDutyV1.encodeCommand(
+                new TractionStartupDutyV1.Command(messageId, requestId, leftPermille, rightPermille));
+        trace("STARTUP_DUTY_SEND_BEGIN", "message_id=" + Integer.toUnsignedString(messageId)
+                + ";request_id=" + Integer.toUnsignedString(requestId)
+                + ";left_permille=" + leftPermille + ";right_permille=" + rightPermille
+                + ";queue_wait_ns=" + Math.max(0L, dequeuedAtNs - enqueuedAtNs));
+        RawTransaction raw = executeCzarRaw(payload);
+        if (!raw.ok || raw.response == null) {
+            startupDutyPending = false;
+            startupDutyConfirmed = false;
+            lastError = "TRACTION_STARTUP_DUTY transaction failed: " + raw.error
+                    + "; application result is unconfirmed";
+            appendLog(lastError);
+            refreshStartupDutyUi();
+            return;
+        }
+        try {
+            TractionStartupDutyV1.Response response = TractionStartupDutyV1.decodeResponse(
+                    raw.response.payload, messageId, requestId);
+            startupDutyPending = false;
+            startupDutyConfirmed = true;
+            confirmedStartupDutyLeft = response.appliedLeftPermille;
+            confirmedStartupDutyRight = response.appliedRightPermille;
+            String result = "STM32 startup duty "
+                    + (response.result == TractionStartupDutyV1.RESULT_ACCEPTED ? "ACCEPTED" : "REJECTED")
+                    + "; requested=" + response.requestedLeftPermille + "/" + response.requestedRightPermille + "‰"
+                    + "; applied=" + response.appliedLeftPermille + "/" + response.appliedRightPermille + "‰"
+                    + "; state=" + response.controllerState + "; armed=" + response.armed
+                    + "; reason=" + response.reason + "; faults=0x" + Integer.toHexString(response.faultFlags);
+            runOnUiThread(() -> {
+                if (startupDutyLeftBar != null) startupDutyLeftBar.setProgress(response.appliedLeftPermille);
+                if (startupDutyRightBar != null) startupDutyRightBar.setProgress(response.appliedRightPermille);
+                if (manualControlStatusView != null) manualControlStatusView.setText(result);
+                refreshStartupDutyUi();
+            });
+            appendLog("STARTUP_DUTY_RESULT;" + result.replace(';', ',') + ";rtt_ns=" + raw.rttNs);
+            trace("STARTUP_DUTY_SEND_END", "result=" + response.result + ";reason=" + response.reason
+                    + ";applied_left=" + response.appliedLeftPermille
+                    + ";applied_right=" + response.appliedRightPermille);
+        } catch (IllegalArgumentException error) {
+            startupDutyPending = false;
+            startupDutyConfirmed = false;
+            lastError = "TRACTION_STARTUP_DUTY response decode: " + error.getMessage();
+            appendLog(lastError);
+            refreshStartupDutyUi();
+        }
+    }
+
+    private void addTuningPanel(LinearLayout root) {    private void addTuningPanel(LinearLayout root) {
         TextView heading = new TextView(this);
         heading.setText("\nSTM32 DETECTOR TUNING / TEMPORARY RAM");
         heading.setTextSize(17);
@@ -1959,6 +2154,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                         && entry.payload.benchControlOperation != 0) {
                     sendBenchControl(entry.payload.benchControlOperation,
                             entry.enqueuedAtNs, dequeuedAtNs);
+                } else if (entry.kind == RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY
+                        && entry.payload.startupDutyUpdate) {
+                    sendStartupDuty(entry.payload.startupDutyLeft, entry.payload.startupDutyRight,
+                            entry.enqueuedAtNs, dequeuedAtNs);
                 } else if (entry.kind == RobotControlPriorityScheduler.Kind.SERVICE_TIMING
                         && entry.payload.serviceTimingOperation != 0) {
                     sendServiceTiming(entry.payload.serviceTimingOperation,
@@ -2113,6 +2312,13 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             lastMotionStatusNs = lastHeartbeatResponseNs;
             lastMotionState = outcome.motionStatus.motionState;
             lastMotionCommandResult = outcome.motionStatus.commandResult;
+            lastBenchControlFaultFlags = outcome.motionStatus.faultFlags;
+            if (benchControlStateKnown && lastBenchControlArmed == 0
+                    && lastMotionState == TractionStartupDutyV1.STATE_SAFE_STANDBY) {
+                manualControlSessionActive = false;
+                cancelHeartbeatProducer();
+            }
+            refreshStartupDutyUi();
         }
         SessionLogger current = logger;
         if (current != null) current.logTransaction(messageId, czarSequence, outcome);
@@ -2979,11 +3185,25 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         final int benchControlOperation;
         final int diagnosticMaxRecords;
         final long diagnosticTransportGeneration;
+        final boolean startupDutyUpdate;
+        final int startupDutyLeft;
+        final int startupDutyRight;
 
         private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
                                    MotionCommandRequest motionCommand, int serviceTimingOperation,
                                    int benchControlOperation, int diagnosticMaxRecords,
                                    long diagnosticTransportGeneration) {
+            this(imuBatch, heartbeat, motionCommand, serviceTimingOperation,
+                    benchControlOperation, diagnosticMaxRecords, diagnosticTransportGeneration,
+                    false, 0, 0);
+        }
+
+        private ScheduledTxMessage(ImuBatchWork imuBatch, boolean heartbeat,
+                                   MotionCommandRequest motionCommand, int serviceTimingOperation,
+                                   int benchControlOperation, int diagnosticMaxRecords,
+                                   long diagnosticTransportGeneration,
+                                   boolean startupDutyUpdate, int startupDutyLeft,
+                                   int startupDutyRight) {
             this.imuBatch = imuBatch;
             this.heartbeat = heartbeat;
             this.motionCommand = motionCommand;
@@ -2991,6 +3211,9 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             this.benchControlOperation = benchControlOperation;
             this.diagnosticMaxRecords = diagnosticMaxRecords;
             this.diagnosticTransportGeneration = diagnosticTransportGeneration;
+            this.startupDutyUpdate = startupDutyUpdate;
+            this.startupDutyLeft = startupDutyLeft;
+            this.startupDutyRight = startupDutyRight;
         }
 
         static ScheduledTxMessage forImuBatch(ImuBatchWork work) {
@@ -3017,6 +3240,15 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             if (maxRecords < 1 || maxRecords > MotionDiagnosticEventV1.MAX_RECORDS)
                 throw new IllegalArgumentException("invalid diagnostic record limit");
             return new ScheduledTxMessage(null, false, null, 0, 0, maxRecords, generation);
+        }
+
+        static ScheduledTxMessage forStartupDuty(int leftPermille, int rightPermille) {
+            if (leftPermille < 0 || leftPermille > TractionStartupDutyV1.MAX_DUTY_PERMILLE
+                    || rightPermille < 0 || rightPermille > TractionStartupDutyV1.MAX_DUTY_PERMILLE) {
+                throw new IllegalArgumentException("startup duty outside 0..1000 permille");
+            }
+            return new ScheduledTxMessage(null, false, null, 0, 0, 0, 0L,
+                    true, leftPermille, rightPermille);
         }
 
         static ScheduledTxMessage forServiceTiming(int operation) {

@@ -2514,6 +2514,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             case 27: return "CONTROLLER_STEP_ENTER";
             case 28: return "CONTROLLER_STEP_EXIT";
             case 29: return "SCHEDULER_REARM_ATTEMPT";
+            case 30: return "SERVICE_STAGE_TIMING";
             default: return "UNKNOWN";
         }
     }

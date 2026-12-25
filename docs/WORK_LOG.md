@@ -123,3 +123,14 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Added host scheduler tests and static source checks for the HAL BUSY path, transport recovery states and app/service ordering. Added the working branch to the STM32 CI branch filter.
 - Validation at commit creation: CI PENDING; physical target build/flash and A/B loaded timing test NOT RUN. Peripheral reset still cannot release a slave physically holding SDA low; that remains a hardware bus-recovery limitation.
 - Status: IMPLEMENTATION COMMITTED / CI PENDING / ON-TARGET UNVERIFIED.
+
+
+## 2026-12-25 — SCHED-LOCKOUT-001 — Scheduler fault lockout and stop-only service
+
+- Working branch: `fix/scheduler-fault-lockout-stop-timing-2026-12-25`; base commit: `65aa0f2bfe14acafff98268913b6434584048a41`.
+- Kept the scheduler fault latch permanent for the boot. BENCH_CONTROL ARM returns the existing `FAULT_LATCHED` reason when the scheduler is latched. No scheduler reset, REARM command or protocol change was introduced; canonical BENCH_CONTROL V1 withholds REARM pending a separate recovery policy.
+- Added a paced, cooperative stop-only maintenance path after scheduler fault. It refreshes encoder feedback, consumes pending session rollover, services controller STOP state/timeout and advances adapter coast/stop qualification. It cannot grant motion authority, clear the scheduler fault or accept ARM. P0 STOP remains serviceable.
+- Added a one-second windowed service-stage duration probe and additive MOTION_DIAGNOSTIC event `SERVICE_STAGE_TIMING` (0x001E), retaining the existing SERVICE_TIMING V1 wire contract.
+- Fixed the initial false `OUTPUT_FAULT arg0=0` report by establishing adapter boot fault state as the diagnostic baseline.
+- Added full-service host regression for overrun → DISARM/STOP → P0 STOP maintenance → SAFE_STANDBY → ARM rejection, plus a portable service-stage timing unit test. Updated Android event naming and protocol documentation.
+- CI and target validation are separate evidence gates. The 1 ms stop-only maintenance cadence is cooperative from the main loop, not an interrupt-driven hard-real-time task.

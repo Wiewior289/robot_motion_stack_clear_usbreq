@@ -89,3 +89,13 @@ These events close the software-observation gap between dispatcher acceptance, c
 | Source audit of `feature/motion-command-path-diagnostics-2026-12-21` at `435cb17ae89210481b0594e15c9b3d6db6ac3462` | SOURCE-CONFIRMED | The master transmit/receive HAL IT entry points contained a CPU spin while `I2C_FLAG_BUSY` remained asserted. The submit call occurred from the main-loop LCD service path after the scheduler cycle. | Whether I2C was actually BUSY at the timestamp of the physical 442 us scheduler fault. |
 | `fix/i2c-nonblocking-motion-scheduler-2026-12-25` | IMPLEMENTATION COMMITTED / CI PENDING | HAL IT BUSY checks return immediately; transport retry/recovery is state-driven and split across service turns; I2C service is independent of LCD state; background observer work is deferred near the next motion deadline. | Exact commit CI result, on-target WCET, loaded scheduler jitter, actual bus electrical behavior and A/B correlation with the former 442 us fault. |
 | Physical A/B: LCD enabled vs LCD service suppressed | NOT RUN | Planned validation using the same motor/USB/IMU workload and service timing capture. | Must be run on the assembled platform. |
+
+
+## SCHED-LOCKOUT-001 — Scheduler fault lockout, stop maintenance and service-stage timing — 2026-12-25
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Scheduler fault ARM lockout | IMPLEMENTED / HOST-TEST PENDING | ARM is rejected with existing reason `FAULT_LATCHED` while scheduler latch is set; no automatic scheduler reset or REARM is introduced. | Exact target-device response under load and reboot recovery procedure. |
+| Stop-only maintenance after scheduler fault | IMPLEMENTED / HOST-TEST PENDING | Cooperative maintenance continues local STOP state/timeout, encoder refresh and adapter coast service without resuming motion ticks. | Physical stop, encoder quiet validity and timing under loaded USB/IMU/LCD traffic. |
+| SERVICE_STAGE_TIMING 0x001E | IMPLEMENTED / HOST-TEST PENDING | One-second windowed last/max/count measurements for control, encoder, controller, traction, stop-only service, peripheral, LED, USB TX/RX, I2C and LCD stages. Existing SERVICE_TIMING V1 body remains unchanged. | On-target measurement, diagnostic ring capacity under actual capture/poll rate and causal attribution under representative load. |
+| OUTPUT_FAULT initial baseline | IMPLEMENTED | Sentinel initialization no longer reports a false initial fault-clear event. | Actual output-fault transitions on target hardware. |

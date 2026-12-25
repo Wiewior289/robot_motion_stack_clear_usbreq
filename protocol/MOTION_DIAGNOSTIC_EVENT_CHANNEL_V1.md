@@ -142,6 +142,7 @@ Unknown source IDs must be retained numerically by Android.
 | 0x001B | CONTROLLER_STEP_ENTER | controller state before Step | armed | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | scheduler fault latched |
 | 0x001C | CONTROLLER_STEP_EXIT | controller state after Step | armed | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | controller fault flags |
 | 0x001D | SCHEDULER_REARM_ATTEMPT | controller state | armed | missed deadline count | execution overrun count |
+| 0x001E | SERVICE_STAGE_TIMING | stage ID | last duration us | max duration us | sample count in 1 s window |
 
 COMMAND_DEQUEUED is emitted only after RobotMotionController takes a queued command.
 APPLY_BODY_VELOCITY_RESULT is emitted around the platform callback and distinguishes a
@@ -157,6 +158,31 @@ Scheduler/command-path event behavior:
 - CONTROLLER_STEP_ENTER and CONTROLLER_STEP_EXIT bracket only controller steps where a STOP or SET_MOTION slot was pending at entry. These events are not emitted for idle 1 kHz ticks.
 - SCHEDULER_OVERRUN is emitted once on the first latched overrun. Stage 1 is Poll rejecting a late cycle start; ARG1 is now_us - next_deadline_us. Stage 2 is Complete detecting execution longer than the configured period; ARG1 is now_us - cycle_started_us. ARG2 and ARG3 are cumulative missed-deadline and execution-overrun counters.
 - SCHEDULER_REARM_ATTEMPT marks an ARM request received while the scheduler fault latch remains set. It reports the condition and does not change ARM policy.
+- SERVICE_STAGE_TIMING is emitted at most once per stage per one-second reporting window and only if samples exist. COMMAND_ID is 0xFFFFFFFF; EVENT_FLAGS is zero. ARG0 is the stage ID, ARG1 is last duration in microseconds, ARG2 is maximum duration in the window, and ARG3 is sample count. Durations use TIM2's 1 MHz counter and unsigned wrap-safe subtraction. Repeated calls accumulate within the reporting window. Stage 1 is an envelope around the scheduler/control block and overlaps its detailed sub-stages; do not sum it with those sub-stages.
+
+### Service stage IDs
+
+| ID | Stage |
+|---:|---|
+| 1 | CONTROL_SCHEDULER_BLOCK (envelope; overlaps sub-stages) |
+| 2 | ENCODER_FEEDBACK_UPDATE |
+| 3 | MOTION_CONTROLLER_STEP |
+| 4 | TRACTION_ADAPTER_SERVICE |
+| 5 | SCHEDULER_FAULT_STOP_SERVICE (stop-only maintenance, including first fault stop) |
+| 6 | PERIPHERAL_SERVICE |
+| 7 | LED_SERVICE |
+| 8 | CZAR_TX_PUMP |
+| 9 | CZAR_RX_PARSE (overflow handling, CDC read and parser feed) |
+| 10 | I2C_TRANSPORT_SERVICE |
+| 11 | LCD_OBSERVE_SOURCES |
+| 12 | LCD_RENDERER_SERVICE |
+| 13 | LCD2004_SERVICE |
+
+These durations describe main-loop work observed at the instrumentation points. They do not prove
+that a particular stage caused a missed scheduler deadline. The main-loop service remains
+cooperative; stop-only maintenance continues local stop qualification after a scheduler fault but
+does not clear the scheduler latch or permit a new ARM. Recovery requires a controlled firmware/MCU restart.
+
 The event list is additive. Unknown future EVENT_CODE values must be preserved by Android. EVENT_FLAGS bit 1 marks fields whose value is unavailable; 0xFFFFFFFF is used as the numeric sentinel for unavailable u32 fields.
 Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
 samples only. Suggested maximum production rate is 100 events/s; the ring and poll policy

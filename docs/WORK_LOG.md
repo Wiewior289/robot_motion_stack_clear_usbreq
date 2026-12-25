@@ -109,3 +109,17 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Corrected TILT math: quaternion path uses sensor-frame gravity direction; gyro path propagates gravity with `dg/dt = -omega × g`. Raw three-channel sensor profile and existing baseline/window/latch/rearm are retained. No eight-sector XY classification was included.
 - Physical validation was NOT RUN: real wheel movement/direction, physical deceleration/stop time-distance, encoder quiet cross-check, target-phone IMU traces, USB detach, relay contacts and NC E-STOP remain UNVERIFIED.
 - Status: HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.
+
+
+## 2026-12-25 — I2C-SCHED-001 — Non-blocking I2C start and background admission
+
+- Working branch: `fix/i2c-nonblocking-motion-scheduler-2026-12-25`.
+- Base: `feature/motion-command-path-diagnostics-2026-12-21` at `435cb17ae89210481b0594e15c9b3d6db6ac3462`.
+- Confirmed source defect: the vendored STM32F4 `HAL_I2C_Master_Transmit_IT()` and `HAL_I2C_Master_Receive_IT()` entry points spun on `I2C_FLAG_BUSY` before enabling their interrupt-driven transfer. This could stall the cooperative main loop before returning from an ostensibly non-blocking API.
+- Changed those two HAL IT entry points to return `HAL_BUSY` immediately when the bus flag is set. Other polling/DMA/sequential HAL APIs were not changed because they are not used by the current LCD transport path.
+- Reworked `I2CAsyncTransport`: persistent bus BUSY is retained as `WAIT_BUS_IDLE`; its age is bounded; timeout/error recovery progresses through ABORT, DEINIT and INIT on separate service calls. A single service call executes at most one recovery phase.
+- Removed transport servicing from `LCD2004_Service()`. The firmware app now services I2C independently of LCD health and admits low-priority LCD/I2C work only when the fixed-phase scheduler reports more than the configured background guard before its next deadline.
+- Extended the fixed-phase scheduler with a wrap-safe background-budget query. The 1,000 us period, 250 us start-lateness threshold, no-catch-up behavior and fail-closed fault latch are unchanged. Motion execution remains cooperatively polled from the main loop; this change does not claim an interrupt-driven hard-real-time scheduler.
+- Added host scheduler tests and static source checks for the HAL BUSY path, transport recovery states and app/service ordering. Added the working branch to the STM32 CI branch filter.
+- Validation at commit creation: CI PENDING; physical target build/flash and A/B loaded timing test NOT RUN. Peripheral reset still cannot release a slave physically holding SDA low; that remains a hardware bus-recovery limitation.
+- Status: IMPLEMENTATION COMMITTED / CI PENDING / ON-TARGET UNVERIFIED.

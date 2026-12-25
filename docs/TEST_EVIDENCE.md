@@ -80,3 +80,12 @@ Historical synthetic-run counts from the audit-base generator remain observation
 | MOTION-DIAG-PATH-001 | STM32 controller/adapter diagnostic observer | HOST_TESTED / CI_CONFIRMED | Added COMMAND_DEQUEUED (0x0016), APPLY_BODY_VELOCITY_RESULT (0x0017) and STARTUP_OUTPUT_APPLIED (0x0018). Tests verify dequeue/apply ordering and that startup output is reported only after successful L298N SetWheel plus sequencer confirmation. Startup output event is emitted once per startup epoch per wheel. | STM32 CI run 50903073158 and Android CI run 50903073245 passed for source commit be9927f4b5fe4ee02c282ef87e1d5ddf79331846. Flash and execute on the vacuum platform; verify event sequence and physical motor behavior separately. |
 
 These events close the software-observation gap between dispatcher acceptance, controller dequeue, platform target acceptance and startup duty application. They do not prove physical voltage at the driver, IR input edges, wheel rotation or direction.
+
+
+## I2C-SCHED-001 — Non-blocking LCD/I2C and motion background admission — 2026-12-25
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Source audit of `feature/motion-command-path-diagnostics-2026-12-21` at `435cb17ae89210481b0594e15c9b3d6db6ac3462` | SOURCE-CONFIRMED | The master transmit/receive HAL IT entry points contained a CPU spin while `I2C_FLAG_BUSY` remained asserted. The submit call occurred from the main-loop LCD service path after the scheduler cycle. | Whether I2C was actually BUSY at the timestamp of the physical 442 us scheduler fault. |
+| `fix/i2c-nonblocking-motion-scheduler-2026-12-25` | IMPLEMENTATION COMMITTED / CI PENDING | HAL IT BUSY checks return immediately; transport retry/recovery is state-driven and split across service turns; I2C service is independent of LCD state; background observer work is deferred near the next motion deadline. | Exact commit CI result, on-target WCET, loaded scheduler jitter, actual bus electrical behavior and A/B correlation with the former 442 us fault. |
+| Physical A/B: LCD enabled vs LCD service suppressed | NOT RUN | Planned validation using the same motor/USB/IMU workload and service timing capture. | Must be run on the assembled platform. |

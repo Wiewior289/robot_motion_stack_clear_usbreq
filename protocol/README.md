@@ -16,6 +16,9 @@ Implementation status does not belong in this wire-contract index. Consult [Curr
 8. **ROBOT SERVICE TIMING V1** — read-only service timing diagnostics.
 9. **BENCH CONTROL V1** — bench-only ARM/DISARM request and authoritative response; it does not modify frozen ROBOT CONTROL LINK V1 or CZAR V1.
 10. **MOTION DIAGNOSTIC EVENT CHANNEL V1** — opt-in polled causal event log for controller, relay and traction output diagnostics.
+11. **TRACTION STARTUP DUTY V1** — temporary independent left/right startup duty settings, RAM-only and accepted only in disarmed SAFE_STANDBY.
+
+See [TRACTION STARTUP DUTY V1](TRACTION_STARTUP_DUTY_V1.md) for message types 0x1D/0x1E. This additive contract does not alter BENCH_CONTROL V1 or ROBOT CONTROL LINK V1.
 
 Do not change CZAR V1 or existing core message bodies to add a new application feature. Use an additive message type with an explicit body contract and literal vectors, or introduce a new schema version only when an existing message's bytes/semantics must change.
 

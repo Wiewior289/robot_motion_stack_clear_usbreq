@@ -78,6 +78,15 @@ The current bench configuration in robot_firmware_app.c is:
 
 These are values found in source, not fully commissioned motor constants. They must not be copied as mower or production defaults.
 
-## 8. Evidence boundary
+
+## 8. Temporary per-wheel startup duty tuning
+
+The vacuum-platform bench profile exposes independent left/right startup duty values through TRACTION STARTUP DUTY V1 (0x1D/0x1E), expressed in permille and inclusive 0..1000. The setting changes only the STM32 adapter's runtime RAM copy of its immutable boot configuration; it is not written to Flash, EEPROM, or external storage.
+
+A request is accepted only while the controller is DISARMED in SAFE_STANDBY, with no pending STOP or SET_MOTION, no session rollover, no controller/scheduler/platform fault, valid platform interlocks and live feedback, and adapter feedback confirming a stopped platform with inactive wheels and zero outputs. STOPPED while armed is not sufficient. Android only requests and displays the setting; the STM32 adapter remains the sole owner of motor/PWM outputs.
+
+Both values return to 200 permille on MCU reset and when a USB/CZAR session rollover is consumed. Zero is a valid diagnostic setting but does not bypass the existing first-edge timeout for a commanded motion. PI gains, speed limits, lease/watchdog timing and startup timeouts are unchanged.
+
+## 9. Evidence boundary## 8. Evidence boundary
 
 Host tests and CI demonstrate software behavior within their test seams. They do not prove physical wheel rotation, direction, current limits, loaded scheduler timing, mechanical stop distance, relay contact position, E-STOP interruption or mower safety. Those remain separate hardware acceptance gates.

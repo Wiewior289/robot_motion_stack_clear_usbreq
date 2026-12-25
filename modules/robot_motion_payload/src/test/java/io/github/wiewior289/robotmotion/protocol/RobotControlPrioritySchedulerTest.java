@@ -145,6 +145,18 @@ public class RobotControlPrioritySchedulerTest {
     }
 
     @Test
+    public void startupDutyIsCoalescedAndBlockedByPendingStop() {
+        RobotControlPriorityScheduler<String> s=new RobotControlPriorityScheduler<>(2,1);
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.ACCEPTED,s.offerControl(RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY,"200/200",1L));
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.REPLACED_PENDING,s.offerControl(RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY,"250/875",2L));
+        assertEquals("250/875",s.pollNextControl().payload);
+        s.offerControl(RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY,"300/700",3L);
+        s.offerControl(RobotControlPriorityScheduler.Kind.STOP,"stop",4L);
+        assertEquals(RobotControlPriorityScheduler.ControlOfferStatus.BLOCKED_BY_PENDING_STOP,s.offerControl(RobotControlPriorityScheduler.Kind.TRACTION_STARTUP_DUTY,"400/600",5L));
+        assertEquals("stop",s.pollNext().payload);assertNull(s.pollNext());
+    }
+
+    @Test
     public void diagnosticIsCoalescedAndRunsAfterControlAndImuTelemetry() {
         RobotControlPriorityScheduler<String> scheduler =
                 new RobotControlPriorityScheduler<>(4, 2);

@@ -18,7 +18,8 @@ public final class RobotControlPriorityScheduler<T> {
         VISION_EVENT,
         SERVICE_TIMING,
         MOTION_DIAGNOSTIC,
-        BENCH_CONTROL
+        BENCH_CONTROL,
+        TRACTION_STARTUP_DUTY
     }
 
     public enum ControlOfferStatus {
@@ -66,18 +67,21 @@ public final class RobotControlPriorityScheduler<T> {
         if (payload == null) throw new IllegalArgumentException("payload == null");
         if (kind == Kind.STOP) {
             removeQueuedKind(Kind.SET_MOTION);
+            removeQueuedKind(Kind.TRACTION_STARTUP_DUTY);
             boolean replaced = pendingStop != null;
             pendingStop = new Entry<>(kind, payload, enqueuedAtNs);
             notifyAll();
             return replaced ? ControlOfferStatus.REPLACED_PENDING
                     : ControlOfferStatus.ACCEPTED;
         }
-        if (kind == Kind.BENCH_CONTROL) {
+        if (kind == Kind.BENCH_CONTROL || kind == Kind.TRACTION_STARTUP_DUTY) {
             if (pendingStop != null) return ControlOfferStatus.BLOCKED_BY_PENDING_STOP;
-            if (controlQueue.size() >= controlCapacity) return ControlOfferStatus.CONTROL_QUEUE_FULL;
+            boolean replaced = kind == Kind.TRACTION_STARTUP_DUTY
+                    && removeQueuedKind(Kind.TRACTION_STARTUP_DUTY);
+            if (!replaced && controlQueue.size() >= controlCapacity) return ControlOfferStatus.CONTROL_QUEUE_FULL;
             controlQueue.addLast(new Entry<>(kind, payload, enqueuedAtNs));
             notifyAll();
-            return ControlOfferStatus.ACCEPTED;
+            return replaced ? ControlOfferStatus.REPLACED_PENDING : ControlOfferStatus.ACCEPTED;
         }
         if (kind != Kind.SET_MOTION && kind != Kind.HEARTBEAT) {
             throw new IllegalArgumentException("Not a control message kind: " + kind);

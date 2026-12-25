@@ -37,11 +37,36 @@ class LcdObserverContractTests(unittest.TestCase):
         transport = self.read("Core/Src/i2c_async_transport.c")
         self.assertIn("HAL_I2C_Master_Transmit_IT(", transport)
         self.assertIn("HAL_I2C_Master_Abort_IT(", transport)
+        self.assertIn("I2C_ASYNC_WAIT_BUS_IDLE", transport)
+        self.assertIn("I2C_RECOVERY_STEP_DEINIT", transport)
+        self.assertIn("I2C_RECOVERY_STEP_INIT", transport)
+        self.assertNotIn("while (", transport)
+        driver = self.read("Core/Src/lcd2004_driver.c")
+        self.assertNotIn("I2CAsyncTransport_Service();", driver)
         driver = self.read("Core/Src/lcd2004_driver.c")
         self.assertIn("#define LCD_RETRY_DELAY_MS    1U", driver)
         self.assertIn("LCD2004_GetTxCount", driver)
         renderer = self.read("Core/Src/lcd_renderer.c")
         self.assertIn("LCDRenderer_GetRenderCount", renderer)
+
+
+    def test_hal_interrupt_entry_points_never_spin_on_bus_busy(self):
+        hal = self.read(
+            "Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_i2c.c"
+        )
+        for name in (
+            "HAL_I2C_Master_Transmit_IT(",
+            "HAL_I2C_Master_Receive_IT(",
+        ):
+            start = hal.index(name)
+            end = hal.index("\n/**", start)
+            body = hal[start:end]
+            self.assertIn(
+                "__HAL_I2C_GET_FLAG(hi2c, I2C_FLAG_BUSY)", body, name
+            )
+            self.assertIn("return HAL_BUSY;", body, name)
+            self.assertNotIn("while (", body, name)
+            self.assertNotIn("do\n", body, name)
 
     def test_mapping_gate_is_fail_closed_when_profile_is_unverified(self):
         header = self.read("Core/Inc/lcd2004_board_config.h")
@@ -95,9 +120,15 @@ class LcdObserverContractTests(unittest.TestCase):
 
         service_end = app.index("\n}", service_start)
         service_body = app[service_start:service_end]
+        self.assertIn("RobotControlScheduler_HasBackgroundBudget(", service_body)
+        self.assertIn("I2CAsyncTransport_Service();", service_body)
         self.assertIn("LCD_ObserveSources();", service_body)
         self.assertIn("LCDRenderer_Service(HAL_GetTick());", service_body)
         self.assertIn("LCD2004_Service();", service_body)
+        self.assertLess(service_body.index("RobotControlScheduler_HasBackgroundBudget("),
+                        service_body.index("I2CAsyncTransport_Service();"))
+        self.assertLess(service_body.index("I2CAsyncTransport_Service();"),
+                        service_body.index("LCD2004_Service();"))
         self.assertIn('"MOTION: STANDBY"', self.read("Core/Src/lcd_renderer.c"))
         self.assertIn("LCD_DIAG_VALID_MOTION_STATE", app)
         self.assertIn("LCD_DIAG_EVENT_BENCH_CONTROL_ACCEPTED", app)

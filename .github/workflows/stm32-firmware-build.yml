@@ -12,6 +12,7 @@ on:
       - fix/stop-authority-imu-tilt-2026-12-20
       - feature/motion-diagnostic-csv-2026-12-20
       - feature/motion-command-path-diagnostics-2026-12-21
+      - fix/i2c-nonblocking-motion-scheduler-2026-12-25
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"

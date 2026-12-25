@@ -134,3 +134,13 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Fixed the initial false `OUTPUT_FAULT arg0=0` report by establishing adapter boot fault state as the diagnostic baseline.
 - Added full-service host regression for overrun → DISARM/STOP → P0 STOP maintenance → SAFE_STANDBY → ARM rejection, plus a portable service-stage timing unit test. Updated Android event naming and protocol documentation.
 - CI and target validation are separate evidence gates. The 1 ms stop-only maintenance cadence is cooperative from the main loop, not an interrupt-driven hard-real-time task.
+
+
+## SCHED-LOCKOUT-001 — post-commit CI verification
+
+- Tested source commit: `89cc7bba31df711d2fd101dc570a09892cf909ba`.
+- STM32F405 workflow run `51792567445`: SUCCESS. Both `static-observer-contract` and `build` jobs completed successfully.
+- Android workflow run `51792567443`: SUCCESS.
+- Verified explicit host-test output: `robot service stage timing tests: PASS`, `robot_control_scheduler: all tests passed`, and `ROBOT FIRMWARE SESSION ROLLOVER tests: PASS`.
+- STM32 artifact `STM32F405_USB_CDC-firmware` uploaded, 863435 bytes, not expired at verification time. Download is available from the STM32 Actions run.
+- CI proves host regressions and target compile/link. It does NOT prove physical wheel encoder signals, motor output behavior, stop response or loaded timing on the real platform.

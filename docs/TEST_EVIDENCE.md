@@ -176,3 +176,15 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | Host-only trace, STM32 CI run `51991776528` | SOURCE-OBSERVED / HOST TEST FAIL | Both wheel estimates were valid at 266 mm/s; the new wheel reached READY. Handoff rejected the already-closed-loop peer because exact tracking of its changed target at held 200‰ required -584‰ integral, beyond the ±500‰ bound. | Corrected handoff regression and CI. |
 | Updated handoff | IMPLEMENTED / CI PENDING | Startup wheels are tracked against applied startup duty; existing closed-loop peers preserve their established PI state through the temporary shared-gate pause. | Host regression and STM32 compile/link. |
 | Physical platform | NOT RUN | No physical response is claimed. | Verify one-wheel operation, active-set expansion, duty response and current transient on target hardware. |
+
+
+## TRACTION-ACTIVE-FEEDBACK-001 — Final CI verification — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| STM32 host suite | PASS | Run [51992008979](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51992008979): all host tests passed, including adapter active-wheel feedback gating, one-wheel operation with an inactive encoder, shared active-set reacquisition, PI state preservation and next-tick PI resume. | Physical motor/encoder response and loaded scheduler timing. |
+| Static observer contract | PASS | Same STM32 run; source-level observer checks passed. | Physical behavior. |
+| STM32F405 build/link | PASS | Same STM32 run; target firmware compiled and linked successfully. | Flash/execute on target. |
+| Firmware artifact | UPLOADED | `STM32F405_USB_CDC-firmware`, 875,218 bytes; artifact was not expired at verification. | Actual device programming and runtime validation. |
+| Android CI | PASS | Run [51992008980](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51992008980); Android job completed successfully. Android source was not changed. | None for this firmware-only change. |
+| Physical platform | NOT RUN | No physical result is claimed. | Verify inactive-wheel encoder absence while other wheel is closed-loop, then zero→nonzero active-set transition, applied PWM and measured wheel speed. |

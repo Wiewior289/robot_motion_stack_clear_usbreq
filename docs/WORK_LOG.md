@@ -213,4 +213,4 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Updated shared handoff semantics: only wheels in `STARTUP` are newly tracked against the currently applied startup output. Peers that were already `CLOSED_LOOP` retain their existing PI accumulator across the bounded shared-gate pause and resume PI on the next control tick.
 - Extended regression now verifies the right wheel holds 200 permille during left-wheel acquisition, preserves the existing integral through handoff, and then increases output on the next PI tick for its updated 350 mm/s target.
 - Removed temporary host-only tracing. No runtime logging, integral limits, PI gains, startup duty values or timeout values changed.
-- Validation at commit creation: STM32 CI PENDING; hardware validation NOT RUN.
+- CI verification: STM32 run `51992008979` PASS (static-observer-contract and build); Android run `51992008980` PASS. Firmware artifact `STM32F405_USB_CDC-firmware` uploaded (875,218 bytes; not expired at verification). Hardware validation NOT RUN.

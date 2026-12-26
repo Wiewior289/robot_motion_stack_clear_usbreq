@@ -30,6 +30,8 @@ uint8_t RobotWheelStartupAcquisition_Begin(
     acquisition->baseline_pulse_count = baseline_pulse_count;
     acquisition->started_at_us = now_us;
     acquisition->first_edge_at_us = 0U;
+    acquisition->last_duty_step_at_us = now_us;
+    acquisition->current_duty_permille = config->startup_duty_permille;
     acquisition->status = ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE;
     return 1U;
 }
@@ -96,6 +98,20 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
                 return ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT;
             }
 
+            if ((acquisition->current_duty_permille <
+                 ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE) &&
+                ((uint32_t)(now_us - acquisition->last_duty_step_at_us) >=
+                 ROBOT_WHEEL_STARTUP_DUTY_STEP_INTERVAL_US))
+            {
+                uint32_t next_duty =
+                    (uint32_t)acquisition->current_duty_permille +
+                    ROBOT_WHEEL_STARTUP_DUTY_STEP_PERMILLE;
+                acquisition->current_duty_permille =
+                    (next_duty > ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE) ?
+                    ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE : (uint16_t)next_duty;
+                acquisition->last_duty_step_at_us = now_us;
+            }
+
             return ROBOT_WHEEL_STARTUP_OK;
         }
     }
@@ -125,5 +141,7 @@ void RobotWheelStartupAcquisition_Cancel(
     acquisition->baseline_pulse_count = 0U;
     acquisition->started_at_us = 0U;
     acquisition->first_edge_at_us = 0U;
+    acquisition->last_duty_step_at_us = 0U;
+    acquisition->current_duty_permille = 0U;
     acquisition->status = ROBOT_WHEEL_STARTUP_IDLE;
 }

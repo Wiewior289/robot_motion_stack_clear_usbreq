@@ -188,3 +188,13 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | Firmware artifact | UPLOADED | `STM32F405_USB_CDC-firmware`, 875,218 bytes; artifact was not expired at verification. | Actual device programming and runtime validation. |
 | Android CI | PASS | Run [51992008980](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51992008980); Android job completed successfully. Android source was not changed. | None for this firmware-only change. |
 | Physical platform | NOT RUN | No physical result is claimed. | Verify inactive-wheel encoder absence while other wheel is closed-loop, then zero→nonzero active-set transition, applied PWM and measured wheel speed. |
+
+
+## TRACTION-ADAPTIVE-STARTUP-001 — Adaptive startup and independent Android speed controls — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Startup acquisition ramp | IMPLEMENTED / CI PENDING | Per-wheel startup state begins at 100‰, advances +30‰ per 10 ms while waiting for the first edge, and saturates at 500‰. The 100 ms first-edge deadline is not extended by ramp steps. | Final STM32 host suite and target compile/link for the exact final commit. |
+| Startup-to-PI handoff | SOURCE-CONFIRMED | Existing independent wheel acquisition and coordinated bumpless shared PI handoff remain the transition after estimator-qualified period/direction feedback. | Physical speed transient and closed-loop stability. |
+| Android manual console | IMPLEMENTED / CI PENDING | Linear 50–120 mm/s and Angular 50–600 mrad/s now have independent controls; directional buttons use only their corresponding value. Manual Duty controls are not displayed. | Android unit tests/build for the exact final commit and physical USB command exchange. |
+| Physical platform | NOT RUN | No physical result is claimed. | Verify startup duty ramp, first-edge timing, measured speed, PI duty correction, reversal and STOP behavior on the assembled platform. |

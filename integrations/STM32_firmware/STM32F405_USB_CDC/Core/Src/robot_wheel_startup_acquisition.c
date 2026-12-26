@@ -31,7 +31,9 @@ uint8_t RobotWheelStartupAcquisition_Begin(
     acquisition->started_at_us = now_us;
     acquisition->first_edge_at_us = 0U;
     acquisition->last_duty_step_at_us = now_us;
-    acquisition->current_duty_permille = config->startup_duty_permille;
+    acquisition->current_duty_permille =
+        (config->startup_duty_permille > ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) ?
+        ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE : config->startup_duty_permille;
     acquisition->status = ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE;
     return 1U;
 }
@@ -99,7 +101,7 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
             }
 
             if ((acquisition->current_duty_permille <
-                 ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE) &&
+                 ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) &&
                 ((uint32_t)(now_us - acquisition->last_duty_step_at_us) >=
                  ROBOT_WHEEL_STARTUP_DUTY_STEP_INTERVAL_US))
             {
@@ -107,8 +109,8 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
                     (uint32_t)acquisition->current_duty_permille +
                     ROBOT_WHEEL_STARTUP_DUTY_STEP_PERMILLE;
                 acquisition->current_duty_permille =
-                    (next_duty > ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE) ?
-                    ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE : (uint16_t)next_duty;
+                    (next_duty > ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) ?
+                    ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE : (uint16_t)next_duty;
                 acquisition->last_duty_step_at_us = now_us;
             }
 

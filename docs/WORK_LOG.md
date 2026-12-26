@@ -223,3 +223,14 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Updated the workflow to collect both debug APK outputs, publish them under a commit-specific artifact name, and include a build manifest with repository, branch, commit SHA, run ID and SHA-256 checksums.
 - The workflow remains triggered on push, pull request and manual dispatch. This commit's push should start a new build for the exact updated HEAD.
 - Validation boundary: CI run and artifact availability are pending; no APK is claimed available until the new run succeeds and its artifact is inspected.
+
+
+## 2026-12-26 — TRACTION-ADAPTIVE-STARTUP-001 — Local adaptive startup and independent speed requests
+
+- Working branch: `feature/independent-startup-duty-sliders-2026-12-25`.
+- Startup acquisition now stores a per-wheel applied startup-duty command and advances it by 30 permille every 10 ms while waiting for the first encoder edge, from the configured 100 permille initial value up to a 500 permille ceiling. The ramp is independent per wheel and stops when the first edge is captured.
+- First-edge timeout is 100,000 µs from confirmed PWM application. Ramp steps do not restart the deadline. Pulse-period timeout remains 50,000 µs. The existing estimator qualification, coordinated shared handoff and PI controller remain in place.
+- Android manual console replaces the shared Linear/Angular magnitude slider with independent Linear 50–120 mm/s and Angular 50–600 mrad/s controls. FORWARD/REVERSE use Linear; ROTATE LEFT/RIGHT use Angular. Manual Startup Duty controls are no longer displayed.
+- Added a host unit regression for ramp step timing, saturation and absolute first-edge timeout. Existing adapter tests continue to exercise shared handoff and post-handoff feedback fault behavior.
+- Validation: CI was triggered for the firmware and Android commits; final results are recorded after completion. No physical target test is claimed.
+- Status: SOURCE IMPLEMENTED / CI PENDING / PHYSICAL HARDWARE UNVERIFIED.

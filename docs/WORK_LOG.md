@@ -234,3 +234,13 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Added a host unit regression for ramp step timing, saturation and absolute first-edge timeout. Existing adapter tests continue to exercise shared handoff and post-handoff feedback fault behavior.
 - Validation: CI was triggered for the firmware and Android commits; final results are recorded after completion. No physical target test is claimed.
 - Status: SOURCE IMPLEMENTED / CI PENDING / PHYSICAL HARDWARE UNVERIFIED.
+
+
+## 2026-12-26 — TRACTION-ADAPTIVE-STARTUP-001 — CI and APK artifact confirmation
+
+- Final source commit tested: `6cabaffc8fc6df2279f6cccdeff08b5375342e9d`.
+- Android run [52020971853](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52020971853): PASS. Unit tests and debug APK assembly passed. Uploaded artifact `robot-motion-android-debug-6cabaffc8fc6df2279f6cccdeff08b5375342e9d`, 1,883,445 bytes, containing both debug APK outputs; expiry 2027-01-25.
+- STM32 run [52020971755](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52020971755): PASS. Static observer contract, STM32 host tests and STM32F405 compile/link passed. Uploaded artifact `STM32F405_USB_CDC-firmware`, 875,922 bytes; expiry 2027-03-26.
+- The exact commit above is common to both workflows, so the APK and firmware artifacts are source-aligned.
+- Physical platform validation remains NOT RUN. CI does not establish motor startup, encoder acquisition, actual PWM/current, closed-loop stability or safe stop behavior on hardware.
+- Status: SOURCE IMPLEMENTED / HOST_TESTED / ANDROID_TESTED / CI_CONFIRMED / ARTIFACTS_UPLOADED / PHYSICAL HARDWARE UNVERIFIED.

@@ -159,3 +159,11 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | Initial STM32 run `51991281824` | FAIL | Static observer contract PASS; adapter host test stopped at an obsolete assertion expecting encoder refresh to clear PI/output fields on incomplete pair validity. | Corrected regression and full STM32 build. |
 | Android run `51991281822` | PASS | Android workflow completed successfully; Android source was not changed. | None for this source-only STM32 correction. |
 | Corrected adapter host regression | IMPLEMENTED / CI PENDING | Test now separates encoder-estimator publication from traction-owned PI/output gating; refresh must report invalid feedback without mutating applied PI/output fields. | CI rerun. |
+
+
+## TRACTION-ACTIVE-FEEDBACK-001 — Handoff failure localization — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| STM32 CI run `51991506794` | FAIL | Static observer contract PASS; adapter test reached active-set expansion and failed at the final shared handoff service call. | Exact state causing handoff failure. |
+| Host-only trace | IMPLEMENTED / CI PENDING | Prints pre-handoff estimator, direction, acquisition, PI and actuator state only in the host regression process. | CI trace output. |

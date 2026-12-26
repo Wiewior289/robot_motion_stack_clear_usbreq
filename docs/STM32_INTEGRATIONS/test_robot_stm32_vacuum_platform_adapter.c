@@ -1168,7 +1168,41 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
     g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 8000U;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
-    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    fprintf(stderr,
+        "PRE-HANDOFF left(mode=%u acq=%u status=%u speed=%ld period=%lu dir=%d dir_at=%lu) "
+        "right(mode=%u status=%u speed=%ld period=%lu dir=%d dir_at=%lu) "
+        "duty=(%d,%d) target=(%ld,%ld) mask=%u active=%u pi_clock=%u handoff=%u\\n",
+        (unsigned)adapter.wheel_mode[0],
+        (unsigned)adapter.startup_acquisition[0].status,
+        (unsigned)adapter.feedback.wheel[0].status,
+        (long)adapter.feedback.wheel[0].signed_speed_mm_s,
+        (unsigned long)adapter.feedback.wheel[0].pulse_period_us,
+        (int)adapter.direction[0].applied_direction,
+        (unsigned long)adapter.direction[0].last_change_timestamp_us,
+        (unsigned)adapter.wheel_mode[1],
+        (unsigned)adapter.feedback.wheel[1].status,
+        (long)adapter.feedback.wheel[1].signed_speed_mm_s,
+        (unsigned long)adapter.feedback.wheel[1].pulse_period_us,
+        (int)adapter.direction[1].applied_direction,
+        (unsigned long)adapter.direction[1].last_change_timestamp_us,
+        (int)drive.left_command_permille, (int)drive.right_command_permille,
+        (long)adapter.control.target_wheel_speed_mm_s[0],
+        (long)adapter.control.target_wheel_speed_mm_s[1],
+        (unsigned)adapter.active_mask, (unsigned)adapter.feedback.valid_mask,
+        (unsigned)adapter.pi_clock_valid, (unsigned)adapter.handoff_complete);
+    {
+        uint8_t service_result = RobotStm32VacuumPlatformAdapter_Service(&adapter);
+        fprintf(stderr,
+            "HANDOFF-RESULT=%u fault=%u output_fault=%u left_acq=%u left_mode=%u "
+            "duties=(%d,%d) pi_clock=%u handoff=%u\\n",
+            (unsigned)service_result, (unsigned)adapter.traction_fault_latched,
+            (unsigned)adapter.output_fault,
+            (unsigned)adapter.startup_acquisition[0].status,
+            (unsigned)adapter.wheel_mode[0],
+            (int)drive.left_command_permille, (int)drive.right_command_permille,
+            (unsigned)adapter.pi_clock_valid, (unsigned)adapter.handoff_complete);
+        assert(service_result == 1U);
+    }
     assert(adapter.handoff_complete == 1U);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);

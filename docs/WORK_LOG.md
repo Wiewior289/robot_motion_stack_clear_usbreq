@@ -197,3 +197,11 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Updated the test to assert that the refresh reports invalid estimator/control feedback while leaving PI/output state untouched. Output gating and fault handling remain owned by the traction service, which evaluates active-wheel targets.
 - No production source changed in this CI correction.
 - Validation after correction: STM32 CI PENDING; physical motor/encoder validation NOT RUN.
+
+
+## 2026-12-26 — TRACTION-ACTIVE-FEEDBACK-001 — Host-only handoff failure localization
+
+- Follow-up STM32 CI run `51991506794` passed static contract checks but failed the expanded adapter host test during the active-set requalification handoff.
+- Added temporary host-test-only state output immediately before the failing service call to capture each estimator status/speed/period, direction epoch, startup acquisition state, target mask, PI clock, and applied drive commands.
+- No production firmware logging or runtime instrumentation is added. The host trace will be removed after the failure is localized.
+- Validation: STM32 CI diagnostic rerun PENDING; hardware validation NOT RUN.

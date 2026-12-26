@@ -74,7 +74,7 @@ The current bench configuration in robot_firmware_app.c is:
 - track width 235 mm;
 - 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference;
 - maximum wheel speed 500 mm/s and maximum PWM 1000 permille;
-- startup duty 200 permille, first-edge timeout 50,000 µs and period timeout 50,000 µs;
+- startup duty 100 permille initial, adaptive +30 permille every 10,000 µs up to 500 permille; first-edge timeout 100,000 µs and period timeout 50,000 µs;
 - reversal deadtime 50,000 µs;
 - PI Kp 256 Q8, Ki 0, integral limit ±500 permille, maximum update interval 100,000 µs;
 - controller link watchdog 1,500,000 µs, stop timeout 1,000,000 µs, command validity ceiling 500 ms;
@@ -83,13 +83,11 @@ The current bench configuration in robot_firmware_app.c is:
 These are values found in source, not fully commissioned motor constants. They must not be copied as mower or production defaults.
 
 
-## 8. Temporary per-wheel startup duty tuning
+## 8. Legacy startup-duty tuning interface
 
-The vacuum-platform bench profile exposes independent left/right startup duty values through TRACTION STARTUP DUTY V1 (0x1D/0x1E), expressed in permille and inclusive 0..1000. The setting changes only the STM32 adapter's runtime RAM copy of its immutable boot configuration; it is not written to Flash, EEPROM, or external storage.
+TRACTION STARTUP DUTY V1 (0x1D/0x1E) remains in the wire registry for compatibility with the earlier bench console. The current Android manual traction console no longer displays or sends these controls. The normal operator path supplies only bounded body-velocity requests; startup duty is generated locally by the STM32 adaptive acquisition state.
 
-A request is accepted only while the controller is DISARMED in SAFE_STANDBY, with no pending STOP or SET_MOTION, no session rollover, no controller/scheduler/platform fault, valid platform interlocks and live feedback, and adapter feedback confirming a stopped platform with inactive wheels and zero outputs. STOPPED while armed is not sufficient. Android only requests and displays the setting; the STM32 adapter remains the sole owner of motor/PWM outputs.
-
-Both values return to 200 permille on MCU reset and when a USB/CZAR session rollover is consumed. Zero is a valid diagnostic setting but does not bypass the existing first-edge timeout for a commanded motion. PI gains, speed limits, lease/watchdog timing and startup timeouts are unchanged.
+The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. Adaptive acquisition clamps its initial applied duty to 500 permille and uses the fixed ramp profile described in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
 
 ## 9. Evidence boundary## 8. Evidence boundary
 

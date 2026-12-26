@@ -666,7 +666,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP)
             {
                 uint16_t startup_duty =
-                    adapter->config.startup[wheel].startup_duty_permille;
+                    (adapter->startup_acquisition[wheel].status ==
+                     ROBOT_WHEEL_STARTUP_IDLE) ?
+                    adapter->config.startup[wheel].startup_duty_permille :
+                    adapter->startup_acquisition[wheel].current_duty_permille;
                 requested_duty = (target < 0) ?
                     -(int16_t)startup_duty : (int16_t)startup_duty;
             }

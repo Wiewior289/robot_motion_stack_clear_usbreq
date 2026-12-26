@@ -985,12 +985,63 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
         &adapter, 100, 0) == 0U);
 }
 
+static void test_split_pi_ignores_zero_target_wheel_feedback(void)
+{
+    RobotWheelEncoder encoder;
+    RobotStm32VacuumPlatformAdapter adapter = {0};
+    RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    RobotStm32VacuumPlatformControlOutput control;
+
+    memset(&encoder, 0, sizeof(encoder));
+    memset(&g_snapshot, 0, sizeof(g_snapshot));
+    encoder.initialized = 1U;
+    encoder.capture_active = 1U;
+    g_snapshot.capture_active = 1U;
+    g_snapshot.snapshot_timestamp_us = 100000U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_RIGHT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 20U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 20000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 100000U;
+
+    assert(RobotStm32VacuumPlatformAdapter_Init(
+        &adapter, &encoder, &config) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
+        &adapter, ROBOT_WHEEL_ENCODER_RIGHT, 1, 1000U) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 150, 1000) == 1U);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] == 300);
+
+    /* First active sample establishes the PI time origin. */
+    assert(RobotStm32VacuumPlatformAdapter_UpdateWheelControl(&adapter) == 0U);
+
+    g_snapshot.snapshot_timestamp_us = 110000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 110000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
+        &adapter) == 1U);
+    assert(adapter.feedback.feedback_valid == 0U);
+    assert(RobotStm32VacuumPlatformAdapter_UpdateWheelControl(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_GetControlOutput(
+        &adapter, &control) == 1U);
+    assert(control.active_mask == ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID);
+    assert(control.control_valid == 1U);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 0);
+    assert(control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] > 0);
+    assert(adapter.feedback.feedback_valid == 0U);
+    assert(adapter.feedback.control_valid == 1U);
+}
+
 static void test_zero_target_wheel_is_excluded_from_control_gate(void)
 {
     RobotWheelEncoder encoder;
     RobotL298nDrive drive;
     RobotStm32VacuumPlatformAdapter adapter = {0};
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
+    int16_t right_hold_duty;
+    uint32_t pi_last_update_us;
 
     memset(&encoder, 0, sizeof(encoder));
     memset(&drive, 0, sizeof(drive));
@@ -1019,12 +1070,18 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] == 0);
     assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] == 300);
 
+    /*
+     * Reproduce the production app order: refresh encoder feedback before
+     * every traction-service turn. The inactive left wheel has no edges.
+     */
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.active_mask == ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_INACTIVE);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_STARTUP);
 
     g_snapshot.snapshot_timestamp_us = 2000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(drive.left_command_permille == 0);
     assert(drive.right_command_permille == 200);
@@ -1034,6 +1091,8 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 2U;
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 1000U;
     g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_RIGHT] = 3000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(adapter.feedback.feedback_valid == 0U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
 
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_INACTIVE);
@@ -1043,6 +1102,72 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.feedback.control_valid == 1U);
     assert(drive.left_command_permille == 0);
     assert(drive.right_command_permille == 200);
+
+    /* The next pre-service pair refresh must not erase the active wheel PI. */
+    g_snapshot.snapshot_timestamp_us = 4000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(adapter.feedback.feedback_valid == 0U);
+    assert(adapter.feedback.control_valid == 1U);
+    assert(adapter.pi_clock_valid == 1U);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 200);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.pi_clock_valid == 1U);
+    assert(drive.left_command_permille == 0);
+    assert(drive.right_command_permille > 0);
+    right_hold_duty = drive.right_command_permille;
+    pi_last_update_us = adapter.last_pi_update_us;
+    assert(pi_last_update_us == 4000U);
+
+    /*
+     * A second wheel becoming active closes the shared PI update gate.
+     * The already-running wheel holds its applied duty while the new wheel
+     * executes its own startup acquisition.
+     */
+    assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
+        &adapter, 200, 1000) == 1U);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT] == 50);
+    assert(adapter.control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT] == 350);
+
+    g_snapshot.snapshot_timestamp_us = 5000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(drive.right_command_permille == right_hold_duty);
+    assert(adapter.last_pi_update_us == pi_last_update_us);
+
+    g_snapshot.snapshot_timestamp_us = 6000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(drive.right_command_permille == right_hold_duty);
+    assert(adapter.last_pi_update_us == pi_last_update_us);
+
+    g_snapshot.snapshot_timestamp_us = 7000U;
+    g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 0U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 7000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
+    assert(drive.right_command_permille == right_hold_duty);
+    assert(adapter.last_pi_update_us == pi_last_update_us);
+
+    g_snapshot.snapshot_timestamp_us = 8000U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 8000U;
+    assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.handoff_complete == 1U);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(drive.right_command_permille == right_hold_duty);
+    assert(adapter.last_pi_update_us == 8000U);
 }
 
 
@@ -1166,6 +1291,7 @@ int main(void)
     test_motion_platform_ops_bridge_readiness_and_stop_feedback();
     test_firmware_controller_binding_stays_fail_closed();
     test_single_cycle_startup_shared_handoff_and_common_fault();
+    test_split_pi_ignores_zero_target_wheel_feedback();
     test_zero_target_wheel_is_excluded_from_control_gate();
     test_zero_target_cancels_prepared_direction_before_pwm();
     test_invalid_configuration_and_arguments();

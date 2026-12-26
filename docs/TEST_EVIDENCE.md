@@ -139,3 +139,14 @@ The STM32 run explicitly reported `robot service stage timing tests: PASS`, `rob
 | Physical platform | NOT RUN | No physical result is claimed by CI. | Flash firmware, then repeat low-speed and reverse startup tests with current slider settings; compare observed motion/encoder acquisition and confirm no early FAULT. |
 
 The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed. No new runtime diagnostic events, counters or logging were introduced. Startup duty controls and their RAM-only semantics remain intact.
+
+
+## TRACTION-ACTIVE-FEEDBACK-001 — Conditional active-wheel feedback and shared PI gate — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Application/service ordering audit | SOURCE-CONFIRMED | The main control tick refreshes encoder feedback before `RobotMotionController_Step()` and `RobotStm32VacuumPlatformAdapter_Service()`. The former refresh previously cleared both PI states when complete-pair validity was false, even when the missing wheel had target zero. | Physical reproduction of the previous duty collapse on the assembled robot. |
+| Adapter feedback refresh regression | IMPLEMENTED / CI PENDING | Complete-pair validity remains reserved for odometry. Incomplete pair feedback no longer clears traction PI/output when the invalid wheel is inactive; active-wheel validity remains explicit. | Target-device execution with an actual inactive encoder input. |
+| Shared active-set handoff regression | IMPLEMENTED / CI PENDING | An active-set expansion or direction reacquisition pauses PI updates for already-closed-loop peers while they hold their last applied duty. All active wheels must qualify before the shared bumpless handoff resumes PI. | Loaded motor transitions, physical current/velocity transient and mechanical response. |
+| Split PI API regression | IMPLEMENTED / CI PENDING | A zero-target wheel with NO_EDGE does not block the valid nonzero-target wheel; complete-pair odometry validity remains false. | Firmware production uses the atomic traction service; split API is retained as a tested non-production entry point. |
+| Physical platform | NOT RUN | No physical behavior is claimed. | Flash the tested firmware and repeat one-wheel/arc-turn and active-set transition tests while monitoring both encoder channels and PWM. |

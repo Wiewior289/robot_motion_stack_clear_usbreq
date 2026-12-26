@@ -175,3 +175,16 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Android CI run [51857586176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/51857586176): PASS. Android unit tests and both debug APK builds passed; no Android source was changed in this implementation.
 - Physical target validation was NOT RUN. Scheduler jitter under active phone IMU/USB load, actual wheel first-edge timing and physical motor behavior still require on-target testing.
 - Status: IMPLEMENTED / HOST_TESTED / CI_CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.
+
+
+## 2026-12-26 — TRACTION-ACTIVE-FEEDBACK-001 — Active-wheel feedback gating and shared PI reacquisition
+
+- Working branch: `feature/independent-startup-duty-sliders-2026-12-25`; audited base HEAD: `61b0f53ce830ae35ce25ec921fadc22eeab3d051`.
+- Contract audit confirmed that zero-target wheels are INACTIVE/COAST and excluded from traction PI gating, while complete-pair validity remains mandatory for odometry.
+- Source audit found an integration contradiction: `RobotFirmwareApp_Service()` refreshes encoder feedback before the motion-controller step and the traction service, but `RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback()` invalidated both PI states and both wheel duties whenever either estimator was invalid. A zero-target wheel with NO_EDGE therefore erased the active wheel's PI output on every main control tick.
+- Removed complete-pair odometry validity as a reason to clear traction output. The refresh now publishes complete-pair odometry validity separately from active-wheel feedback validity; hard snapshot/configuration failures remain fail-closed.
+- Aligned the split PI API with the active target mask. It updates only nonzero-target wheels, while an inactive wheel is held at zero duty and excluded from the feedback gate.
+- Closed a second shared-handoff gap: when the active set expands or a wheel reverses, already-running closed-loop peers hold their last applied duty and do not integrate PI until every active wheel is requalified. The coordinated handoff then tracks each PI state against the actual applied drive command.
+- Added host regressions reproducing the production app order (encoder refresh before traction service), an inactive encoder with no edges, one-wheel PI operation, and active-set expansion through WAIT_FIRST_EDGE/WAIT_PERIOD to shared PI handoff.
+- Startup acquisition, single-channel direction inference, first-edge timing boundary, 50 ms timeouts, PWM carrier, startup duty defaults/sliders, PI gains and protocol layouts are unchanged.
+- Validation at commit creation: CI PENDING; physical motor/encoder validation NOT RUN.

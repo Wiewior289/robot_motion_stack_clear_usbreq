@@ -128,6 +128,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetAppliedDirection(
  * it does not mean that either wheel estimate is valid. The timestamp used
  * for age qualification is captured inside the atomic encoder snapshot.
  */
+/* Refresh per-wheel estimates; feedback_valid is complete-pair odometry only. */
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
     RobotStm32VacuumPlatformAdapter *adapter);
 
@@ -146,7 +147,11 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(
 uint8_t RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(
     RobotStm32VacuumPlatformAdapter *adapter);
 
-/* Run PI only with both valid wheel estimates and a bounded nonzero dt. */
+/*
+ * Run PI only for nonzero-target wheels with valid signed feedback and a
+ * bounded nonzero dt. A zero-target wheel is excluded; complete-pair
+ * feedback_valid remains reserved for odometry.
+ */
 uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
     RobotStm32VacuumPlatformAdapter *adapter);
 

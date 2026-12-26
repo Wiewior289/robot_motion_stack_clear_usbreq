@@ -428,6 +428,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
     uint8_t wheel;
     uint8_t handoff_cycle = 0U;
     uint8_t all_active_feedback_valid = 1U;
+    uint8_t all_active_ready = 0U;
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->encoder == NULL) || (adapter->drive_attached == 0U) ||
@@ -564,8 +565,10 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
         ((active_mask != 0U) && (all_active_feedback_valid != 0U)) ?
         1U : 0U;
 
-    if ((active_mask != 0U) &&
-        (all_active_wheels_ready(adapter, active_mask) != 0U))
+    all_active_ready = (active_mask != 0U) ?
+        all_active_wheels_ready(adapter, active_mask) : 0U;
+
+    if ((active_mask != 0U) && (all_active_ready != 0U))
     {
         uint8_t any_startup = 0U;
         for (wheel = 0U; wheel < 2U; ++wheel)
@@ -590,7 +593,16 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
         (active_mask != 0U) ? 1U : 0U;
     adapter->control.active_mask = active_mask;
 
-    if ((active_mask != 0U) && (handoff_cycle == 0U))
+    /*
+     * If a newly active/reversing wheel is still acquiring feedback, already
+     * closed-loop peers hold their last applied duty. No wheel integrates PI
+     * until the whole current active set is qualified and shared handoff has
+     * completed.
+     */
+    if ((active_mask != 0U) &&
+        (all_active_ready != 0U) &&
+        (adapter->handoff_complete != 0U) &&
+        (handoff_cycle == 0U))
     {
         if (adapter->pi_clock_valid == 0U)
         {

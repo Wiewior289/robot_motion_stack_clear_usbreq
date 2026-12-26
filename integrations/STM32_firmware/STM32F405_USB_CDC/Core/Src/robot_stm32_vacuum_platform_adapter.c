@@ -247,10 +247,28 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(
         (next_feedback.valid_mask == ROBOT_STM32_VACUUM_WHEELS_VALID) ?
         1U : 0U;
 
-    /* Publish both wheel estimates as one main-context feedback snapshot. */
+    /*
+     * Complete-pair validity belongs to odometry. Traction validity is
+     * conditional on the currently active target set: an inactive wheel
+     * without encoder edges must not reset the other wheel's PI state/output.
+     * The traction service re-evaluates this mask after any target change and
+     * owns post-handoff loss/fault handling.
+     */
+    next_feedback.active_mask = adapter->active_mask;
+    if (adapter->active_mask != 0U)
+    {
+        uint8_t active_feedback_valid = 1U;
+        if (((adapter->active_mask & ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID) != 0U) &&
+            ((next_feedback.valid_mask & ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID) == 0U))
+            active_feedback_valid = 0U;
+        if (((adapter->active_mask & ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID) != 0U) &&
+            ((next_feedback.valid_mask & ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID) == 0U))
+            active_feedback_valid = 0U;
+        next_feedback.control_valid = active_feedback_valid;
+    }
+
+    /* Publish estimates atomically; do not gate traction on complete-pair odometry. */
     adapter->feedback = next_feedback;
-    if (next_feedback.feedback_valid == 0U)
-        invalidate_control_output(adapter);
     return 1U;
 }
 
@@ -306,23 +324,63 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
 {
     uint32_t now_us;
     uint32_t elapsed_us;
-    int16_t left_duty = 0;
-    int16_t right_duty = 0;
+    uint8_t active_mask = 0U;
+    uint8_t wheel;
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->control.target_valid == 0U))
         return 0U;
 
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = 0;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = 0;
-    adapter->control.control_valid = 0U;
+    for (wheel = 0U; wheel < 2U; ++wheel)
+    {
+        if (adapter->control.target_wheel_speed_mm_s[wheel] != 0)
+            active_mask |= (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
+                ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
+                ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
+        else
+        {
+            adapter->control.wheel_duty_permille[wheel] = 0;
+            RobotDifferentialDrive_ResetWheel(&adapter->pi_state[wheel]);
+        }
+    }
 
-    if ((adapter->feedback.snapshot_valid == 0U) ||
-        (adapter->feedback.feedback_valid == 0U))
+    adapter->control.active_mask = active_mask;
+    adapter->feedback.active_mask = active_mask;
+    adapter->control.control_valid = 0U;
+    adapter->feedback.control_valid = 0U;
+
+    if (adapter->feedback.snapshot_valid == 0U)
     {
         invalidate_control_output(adapter);
         return 0U;
     }
+
+    /* No active wheel means no PI feedback requirement and no output. */
+    if (active_mask == 0U)
+    {
+        adapter->pi_clock_valid = 0U;
+        return 1U;
+    }
+
+    /*
+     * Only wheels with nonzero targets participate in traction feedback
+     * gating. feedback_valid remains the separate complete-pair odometry flag.
+     */
+    for (wheel = 0U; wheel < 2U; ++wheel)
+    {
+        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
+            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
+            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
+
+        if (((active_mask & bit) != 0U) &&
+            (adapter->feedback.wheel[wheel].status != ROBOT_WHEEL_SPEED_VALID))
+        {
+            invalidate_control_output(adapter);
+            adapter->feedback.active_mask = active_mask;
+            return 0U;
+        }
+    }
+    adapter->feedback.control_valid = 1U;
 
     now_us = adapter->feedback.sampled_at_us;
     if (adapter->pi_clock_valid == 0U)
@@ -345,30 +403,32 @@ uint8_t RobotStm32VacuumPlatformAdapter_UpdateWheelControl(
         return 0U;
     }
 
-    if ((RobotDifferentialDrive_UpdateWheelPI(
-             &adapter->config.differential_drive,
-             &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT],
-             adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_LEFT],
-             adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].signed_speed_mm_s,
-             elapsed_us,
-             &left_duty) == 0U) ||
-        (RobotDifferentialDrive_UpdateWheelPI(
-             &adapter->config.differential_drive,
-             &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT],
-             adapter->control.target_wheel_speed_mm_s[ROBOT_WHEEL_ENCODER_RIGHT],
-             adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].signed_speed_mm_s,
-             elapsed_us,
-             &right_duty) == 0U))
+    for (wheel = 0U; wheel < 2U; ++wheel)
     {
-        RobotDifferentialDrive_ResetWheel(
-            &adapter->pi_state[ROBOT_WHEEL_ENCODER_LEFT]);
-        RobotDifferentialDrive_ResetWheel(
-            &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
-        return 0U;
+        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
+            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
+            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
+        int16_t duty = 0;
+
+        if ((active_mask & bit) == 0U)
+            continue;
+
+        if (RobotDifferentialDrive_UpdateWheelPI(
+                &adapter->config.differential_drive,
+                &adapter->pi_state[wheel],
+                adapter->control.target_wheel_speed_mm_s[wheel],
+                adapter->feedback.wheel[wheel].signed_speed_mm_s,
+                elapsed_us,
+                &duty) == 0U)
+        {
+            invalidate_control_output(adapter);
+            adapter->feedback.active_mask = active_mask;
+            adapter->feedback.control_valid = 0U;
+            return 0U;
+        }
+        adapter->control.wheel_duty_permille[wheel] = duty;
     }
 
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] = left_duty;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] = right_duty;
     adapter->control.updated_at_us = now_us;
     adapter->control.control_valid = 1U;
     return 1U;

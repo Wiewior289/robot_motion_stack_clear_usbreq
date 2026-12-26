@@ -1,6 +1,6 @@
 # Motion control and traction contract
 
-**Revision:** 2026-12-20; active-set clarification added 2026-12-26  
+**Revision:** 2026-12-20; active-set clarification updated 2026-12-26  
 **Scope:** shared motion controller and current vacuum-platform traction adapter  
 **Status:** REQUIRED behavior; implementation state is summarized separately below.
 
@@ -35,7 +35,7 @@ All active wheels must qualify before any active wheel enters closed-loop PI. Th
 
 A target-zero wheel is INACTIVE and coasted. If both targets become zero, cancel acquisition and coast both wheels. The zero-target exception does not make the wheel physically stopped and does not relax odometry's complete-pair requirement.
 
-When the active set expands because a wheel changes from zero target to nonzero, or when an active wheel changes direction, the shared PI update gate closes while that wheel performs startup reacquisition. Any already-closed-loop peer holds its last successfully applied duty without further PI updates. Once every currently active wheel has fresh, direction-qualified feedback, perform a coordinated bumpless handoff for the full active set, tracking each PI state against its actually applied output. Removing a wheel from the active set does not require feedback from that now-inactive wheel; the remaining active set continues under its own qualified feedback.
+When the active set expands because a wheel changes from zero target to nonzero, or when an active wheel changes direction, the shared PI update gate closes while that wheel performs startup reacquisition. Any already-closed-loop peer holds its last successfully applied duty without further PI updates and retains its existing PI accumulator. Once every currently active wheel has fresh, direction-qualified feedback, perform the coordinated handoff: seed only wheels still in STARTUP against their actually applied startup output; preserve PI state for peers that were already in CLOSED_LOOP. Resume PI updates for the complete active set on the next control tick. Removing a wheel from the active set does not require feedback from that now-inactive wheel; the remaining active set continues under its own qualified feedback.
 
 After handoff, invalid/stale/direction-ambiguous feedback on any active wheel latches a common traction fault and coasts both wheels. Do not retry startup automatically after a post-handoff feedback fault.
 

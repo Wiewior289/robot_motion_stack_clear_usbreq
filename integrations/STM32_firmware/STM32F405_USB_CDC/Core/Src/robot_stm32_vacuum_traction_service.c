@@ -231,13 +231,28 @@ static uint8_t perform_shared_handoff(
         target = adapter->control.target_wheel_speed_mm_s[wheel];
         applied = drive_command(adapter->drive, (RobotWheelEncoderId)wheel);
 
-        if (RobotDifferentialDrive_TrackWheelPI(
-                &adapter->config.differential_drive,
-                &adapter->pi_state[wheel],
-                target,
-                adapter->feedback.wheel[wheel].signed_speed_mm_s,
-                applied) == 0U)
+        /*
+         * A wheel still in STARTUP is entering closed loop now and must be
+         * tracked against the startup duty actually applied to its bridge.
+         * A peer already in CLOSED_LOOP was tracked before this temporary
+         * shared-gate pause; preserve its integral state and resume it on the
+         * next PI tick instead of trying to re-track a changed setpoint into
+         * a possibly unreachable integral value.
+         */
+        if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP)
+        {
+            if (RobotDifferentialDrive_TrackWheelPI(
+                    &adapter->config.differential_drive,
+                    &adapter->pi_state[wheel],
+                    target,
+                    adapter->feedback.wheel[wheel].signed_speed_mm_s,
+                    applied) == 0U)
+                return 0U;
+        }
+        else if (adapter->wheel_mode[wheel] != WHEEL_CONTROL_CLOSED_LOOP)
+        {
             return 0U;
+        }
     }
 
     for (wheel = 0U; wheel < 2U; ++wheel)

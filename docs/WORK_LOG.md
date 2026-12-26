@@ -205,3 +205,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Added temporary host-test-only state output immediately before the failing service call to capture each estimator status/speed/period, direction epoch, startup acquisition state, target mask, PI clock, and applied drive commands.
 - No production firmware logging or runtime instrumentation is added. The host trace will be removed after the failure is localized.
 - Validation: STM32 CI diagnostic rerun PENDING; hardware validation NOT RUN.
+
+
+## 2026-12-26 — TRACTION-ACTIVE-FEEDBACK-001 — Preserve established PI state across peer reacquisition
+
+- Host-only trace from STM32 CI run `51991776528` confirmed both wheel estimates were valid (`266 mm/s`, `1000 us` period) and the newly activated left wheel had reached `READY`. The shared handoff failed because the already-closed-loop right wheel's new target (350 mm/s) could not be exactly tracked at its held 200 permille output within the configured ±500 permille integral limit; `TrackWheelPI()` correctly rejected the unreachable state.
+- Updated shared handoff semantics: only wheels in `STARTUP` are newly tracked against the currently applied startup output. Peers that were already `CLOSED_LOOP` retain their existing PI accumulator across the bounded shared-gate pause and resume PI on the next control tick.
+- Extended regression now verifies the right wheel holds 200 permille during left-wheel acquisition, preserves the existing integral through handoff, and then increases output on the next PI tick for its updated 350 mm/s target.
+- Removed temporary host-only tracing. No runtime logging, integral limits, PI gains, startup duty values or timeout values changed.
+- Validation at commit creation: STM32 CI PENDING; hardware validation NOT RUN.

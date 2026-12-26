@@ -167,3 +167,12 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 |---|---|---|---|
 | STM32 CI run `51991506794` | FAIL | Static observer contract PASS; adapter test reached active-set expansion and failed at the final shared handoff service call. | Exact state causing handoff failure. |
 | Host-only trace | IMPLEMENTED / CI PENDING | Prints pre-handoff estimator, direction, acquisition, PI and actuator state only in the host regression process. | CI trace output. |
+
+
+## TRACTION-ACTIVE-FEEDBACK-001 — Preserve established PI state during peer reacquisition — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Host-only trace, STM32 CI run `51991776528` | SOURCE-OBSERVED / HOST TEST FAIL | Both wheel estimates were valid at 266 mm/s; the new wheel reached READY. Handoff rejected the already-closed-loop peer because exact tracking of its changed target at held 200‰ required -584‰ integral, beyond the ±500‰ bound. | Corrected handoff regression and CI. |
+| Updated handoff | IMPLEMENTED / CI PENDING | Startup wheels are tracked against applied startup duty; existing closed-loop peers preserve their established PI state through the temporary shared-gate pause. | Host regression and STM32 compile/link. |
+| Physical platform | NOT RUN | No physical response is claimed. | Verify one-wheel operation, active-set expansion, duty response and current transient on target hardware. |

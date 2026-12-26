@@ -151,8 +151,14 @@ static void test_adaptive_duty_ramp_is_bounded_and_timeout_is_absolute(void)
            ROBOT_WHEEL_STARTUP_OK);
     assert(state.current_duty_permille == 160U);
 
-    assert(update(&state, &config, 0U, 0U, 0U, 141000U) ==
-           ROBOT_WHEEL_STARTUP_OK);
+    {
+        uint32_t now_us;
+        for (now_us = 31000U; now_us <= 141000U; now_us += 10000U)
+        {
+            assert(update(&state, &config, 0U, 0U, 0U, now_us) ==
+                   ROBOT_WHEEL_STARTUP_OK);
+        }
+    }
     assert(state.current_duty_permille == 500U);
 
     /* Ramp saturation does not restart or extend the first-edge deadline. */

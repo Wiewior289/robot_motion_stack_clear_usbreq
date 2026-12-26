@@ -239,7 +239,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile String captureSyntheticProfile;
     private volatile boolean manualControlSessionActive;
     private final AtomicInteger benchRequestId = new AtomicInteger();
-    private volatile int manualVelocityMmS = 120;
+    private volatile int manualLinearVelocityMmS = 120;
+    private volatile int manualAngularVelocityMradS = 400;
     private volatile int manualLeaseMs = 500;
     private TextView manualControlStatusView;
     private SeekBar startupDutyLeftBar;
@@ -628,24 +629,38 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(armRow);
 
-        addStartupDutyControls(root);
-
-        TextView velocityLabel = new TextView(this);
-        velocityLabel.setText("Linear / angular command magnitude: 120 mm/s");
-        root.addView(velocityLabel);
-        SeekBar velocity = new SeekBar(this);
-        velocity.setMax(450);
-        velocity.setProgress(70);
-        velocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        TextView linearLabel = new TextView(this);
+        linearLabel.setText("LINEAR VELOCITY: 120 mm/s");
+        root.addView(linearLabel);
+        SeekBar linearVelocity = new SeekBar(this);
+        linearVelocity.setMax(70);
+        linearVelocity.setProgress(70);
+        linearVelocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                manualVelocityMmS = 50 + value;
-                velocityLabel.setText("Linear / angular command magnitude: "
-                        + manualVelocityMmS + " mm/s or mrad/s");
+                manualLinearVelocityMmS = 50 + value;
+                linearLabel.setText("LINEAR VELOCITY: " + manualLinearVelocityMmS + " mm/s");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
-        root.addView(velocity);
+        root.addView(linearVelocity);
+
+        TextView angularLabel = new TextView(this);
+        angularLabel.setText("ANGULAR VELOCITY: 400 mrad/s");
+        root.addView(angularLabel);
+        SeekBar angularVelocity = new SeekBar(this);
+        angularVelocity.setMax(550);
+        angularVelocity.setProgress(350);
+        angularVelocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                manualAngularVelocityMradS = 50 + value;
+                angularLabel.setText("ANGULAR VELOCITY: "
+                        + manualAngularVelocityMradS + " mrad/s");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+        root.addView(angularVelocity);
 
         TextView leaseLabel = new TextView(this);
         leaseLabel.setText("MOVE lease: 500 ms");
@@ -684,10 +699,10 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(heartbeat);
 
         LinearLayout directions = new LinearLayout(this);
-        Button forward = directionButton("FORWARD", manualVelocityMmS, 0);
-        Button reverse = directionButton("REVERSE", -manualVelocityMmS, 0);
-        Button left = directionButton("ROTATE LEFT", 0, manualVelocityMmS);
-        Button right = directionButton("ROTATE RIGHT", 0, -manualVelocityMmS);
+        Button forward = directionButton("FORWARD", 1, 0);
+        Button reverse = directionButton("REVERSE", -1, 0);
+        Button left = directionButton("ROTATE LEFT", 0, 1);
+        Button right = directionButton("ROTATE RIGHT", 0, -1);
         directions.addView(forward, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         directions.addView(reverse, new LinearLayout.LayoutParams(0,
@@ -825,8 +840,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         button.setText(label);
         button.setOnTouchListener((view, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                int l = linear != 0 ? (linear > 0 ? manualVelocityMmS : -manualVelocityMmS) : 0;
-                int a = angular != 0 ? (angular > 0 ? manualVelocityMmS : -manualVelocityMmS) : 0;
+                int l = linear != 0 ? (linear > 0 ? manualLinearVelocityMmS : -manualLinearVelocityMmS) : 0;
+                int a = angular != 0 ? (angular > 0 ? manualAngularVelocityMradS : -manualAngularVelocityMradS) : 0;
                 requestSetMotion(l, a, manualLeaseMs, 0);
                 return true;
             }

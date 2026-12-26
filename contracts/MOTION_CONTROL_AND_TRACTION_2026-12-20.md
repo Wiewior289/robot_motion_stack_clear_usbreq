@@ -1,6 +1,6 @@
 # Motion control and traction contract
 
-**Revision:** 2026-12-20; active-set clarification updated 2026-12-26  
+**Revision:** 2026-12-20; adaptive-startup and active-set clarifications updated 2026-12-26  
 **Scope:** shared motion controller and current vacuum-platform traction adapter  
 **Status:** REQUIRED behavior; implementation state is summarized separately below.
 
@@ -89,6 +89,6 @@ TRACTION STARTUP DUTY V1 (0x1D/0x1E) remains in the wire registry for compatibil
 
 The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. Adaptive acquisition clamps its initial applied duty to 500 permille and uses the fixed ramp profile described in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
 
-## 9. Evidence boundary## 8. Evidence boundary
+## 9. Evidence boundary
 
 Host tests and CI demonstrate software behavior within their test seams. They do not prove physical wheel rotation, direction, current limits, loaded scheduler timing, mechanical stop distance, relay contact position, E-STOP interruption or mower safety. Those remain separate hardware acceptance gates.

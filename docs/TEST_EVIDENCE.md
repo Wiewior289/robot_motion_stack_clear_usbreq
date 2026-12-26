@@ -150,3 +150,12 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | Shared active-set handoff regression | IMPLEMENTED / CI PENDING | An active-set expansion or direction reacquisition pauses PI updates for already-closed-loop peers while they hold their last applied duty. All active wheels must qualify before the shared bumpless handoff resumes PI. | Loaded motor transitions, physical current/velocity transient and mechanical response. |
 | Split PI API regression | IMPLEMENTED / CI PENDING | A zero-target wheel with NO_EDGE does not block the valid nonzero-target wheel; complete-pair odometry validity remains false. | Firmware production uses the atomic traction service; split API is retained as a tested non-production entry point. |
 | Physical platform | NOT RUN | No physical behavior is claimed. | Flash the tested firmware and repeat one-wheel/arc-turn and active-set transition tests while monitoring both encoder channels and PWM. |
+
+
+## TRACTION-ACTIVE-FEEDBACK-001 — CI correction — 2026-12-26
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Initial STM32 run `51991281824` | FAIL | Static observer contract PASS; adapter host test stopped at an obsolete assertion expecting encoder refresh to clear PI/output fields on incomplete pair validity. | Corrected regression and full STM32 build. |
+| Android run `51991281822` | PASS | Android workflow completed successfully; Android source was not changed. | None for this source-only STM32 correction. |
+| Corrected adapter host regression | IMPLEMENTED / CI PENDING | Test now separates encoder-estimator publication from traction-owned PI/output gating; refresh must report invalid feedback without mutating applied PI/output fields. | CI rerun. |

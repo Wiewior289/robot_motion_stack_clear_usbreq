@@ -306,9 +306,15 @@ static void test_stale_and_no_edge_are_not_valid_zero_speed(void)
            ROBOT_WHEEL_SPEED_STALE);
     assert(feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_SPEED_NO_EDGE);
-    assert(adapter.control.control_valid == 0U);
-    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 0);
-    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 0);
+    /*
+     * Encoder refresh publishes estimator state only. It must not be used as
+     * an implicit PI/output gate; the traction service evaluates active_mask
+     * and owns output/fault transitions.
+     */
+    assert(feedback.control_valid == 0U);
+    assert(adapter.control.control_valid == 1U);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] == 100);
+    assert(adapter.control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] == 100);
 }
 
 static void test_snapshot_failure_invalidates_published_feedback(void)

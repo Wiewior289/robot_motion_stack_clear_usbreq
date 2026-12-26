@@ -188,3 +188,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Added host regressions reproducing the production app order (encoder refresh before traction service), an inactive encoder with no edges, one-wheel PI operation, and active-set expansion through WAIT_FIRST_EDGE/WAIT_PERIOD to shared PI handoff.
 - Startup acquisition, single-channel direction inference, first-edge timing boundary, 50 ms timeouts, PWM carrier, startup duty defaults/sliders, PI gains and protocol layouts are unchanged.
 - Validation at commit creation: CI PENDING; physical motor/encoder validation NOT RUN.
+
+
+## 2026-12-26 — TRACTION-ACTIVE-FEEDBACK-001 — CI regression correction
+
+- First STM32 CI run `51991281824` completed with static observer contract PASS and firmware build job FAIL. Android run `51991281822` passed.
+- The failing assertion was in the pre-existing `test_stale_and_no_edge_are_not_valid_zero_speed()`: it expected the encoder-refresh helper itself to clear PI validity and both duty fields whenever the complete wheel pair was invalid. That expectation encoded the same estimator/traction/odometry conflation being removed.
+- Updated the test to assert that the refresh reports invalid estimator/control feedback while leaving PI/output state untouched. Output gating and fault handling remain owned by the traction service, which evaluates active-wheel targets.
+- No production source changed in this CI correction.
+- Validation after correction: STM32 CI PENDING; physical motor/encoder validation NOT RUN.

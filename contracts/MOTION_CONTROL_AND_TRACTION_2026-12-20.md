@@ -28,10 +28,12 @@ Keep three distinct notions:
 For each commanded nonzero wheel:
 - establish the requested H-bridge direction at zero duty;
 - capture a fresh atomic pulse-count baseline after the direction epoch is established;
-- apply bounded, caller-configured startup duty;
-- independently wait for first-edge and estimator-qualified period/direction feedback.
+- apply an initial 100 permille startup duty only after the direction and baseline are confirmed;
+- while no first edge has arrived, independently ramp that wheel by 30 permille every 10 ms, saturating at 500 permille;
+- enforce a 100 ms first-edge deadline measured from confirmed nonzero PWM application; ramp steps never restart or extend this deadline;
+- after the first edge, stop the startup ramp and independently wait for estimator-qualified period/direction feedback (50 ms period timeout).
 
-All active wheels must qualify before any active wheel enters closed-loop PI. The handoff is coordinated and bumpless: PI state is tracked/seeded against the currently applied startup duty and latest measured speed. A wheel that becomes READY early remains in bounded STARTUP until the shared gate opens.
+All active wheels must qualify before any active wheel enters closed-loop PI. The handoff is coordinated and bumpless: PI state is tracked/seeded against the currently applied startup duty and latest measured speed. A wheel that becomes READY early remains in bounded STARTUP until the shared gate opens. After handoff, the existing PI is the only owner of speed correction; it increases or decreases PWM from measured speed error. Android supplies body-velocity requests only and does not select motor duty.
 
 A target-zero wheel is INACTIVE and coasted. If both targets become zero, cancel acquisition and coast both wheels. The zero-target exception does not make the wheel physically stopped and does not relax odometry's complete-pair requirement.
 

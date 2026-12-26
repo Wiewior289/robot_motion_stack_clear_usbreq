@@ -4,7 +4,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE 1000U
+#define ROBOT_WHEEL_STARTUP_DUTY_MAX_PERMILLE 500U
+#define ROBOT_WHEEL_STARTUP_DUTY_STEP_PERMILLE 30U
+#define ROBOT_WHEEL_STARTUP_DUTY_STEP_INTERVAL_US 10000UL
 typedef enum {
  ROBOT_WHEEL_STARTUP_IDLE = 0U,
  ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE,
@@ -27,6 +29,8 @@ typedef struct {
  uint32_t baseline_pulse_count;
  uint32_t started_at_us;
  uint32_t first_edge_at_us;
+ uint32_t last_duty_step_at_us;
+ uint16_t current_duty_permille;
  RobotWheelStartupAcquisitionStatus status;
 } RobotWheelStartupAcquisition;
 uint8_t RobotWheelStartupAcquisition_ValidateConfig(const RobotWheelStartupAcquisitionConfig *config);

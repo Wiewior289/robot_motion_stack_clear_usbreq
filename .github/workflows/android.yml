@@ -43,12 +43,31 @@ jobs:
       - name: Run unit tests and assemble APKs
         run: gradle -p android testDebugUnitTest assembleDebug --no-daemon
 
-      - name: Upload Android debug APK
+      - name: Prepare APK checksums and build manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-artifacts/android
+          mapfile -t apks < <(find \
+            integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/build/outputs/apk/debug \
+            integrations/ANDROID_MOTION_PROBE/app/build/outputs/apk/debug \
+            -maxdepth 1 -type f -name '*.apk' -print | sort)
+          test "${#apks[@]}" -ge 2
+          {
+            echo "repository=${GITHUB_REPOSITORY}"
+            echo "branch=${GITHUB_REF_NAME}"
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo
+            sha256sum "${apks[@]}"
+          } | tee build-artifacts/android/BUILD-MANIFEST.txt
+          cp "${apks[@]}" build-artifacts/android/
+
+      - name: Upload installable Android debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: robot-motion-android-debug
-          path: |
-            integrations/ANDROID_USB_CDC_PROBE/stm32_usb_probe/build/outputs/apk/debug/*.apk
-            integrations/ANDROID_MOTION_PROBE/app/build/outputs/apk/debug/*.apk
+          name: robot-motion-android-debug-${{ github.sha }}
+          path: build-artifacts/android/*
           if-no-files-found: error
           retention-days: 30

@@ -214,3 +214,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Extended regression now verifies the right wheel holds 200 permille during left-wheel acquisition, preserves the existing integral through handoff, and then increases output on the next PI tick for its updated 350 mm/s target.
 - Removed temporary host-only tracing. No runtime logging, integral limits, PI gains, startup duty values or timeout values changed.
 - CI verification: STM32 run `51992008979` PASS (static-observer-contract and build); Android run `51992008980` PASS. Firmware artifact `STM32F405_USB_CDC-firmware` uploaded (875,218 bytes; not expired at verification). Hardware validation NOT RUN.
+
+
+## 2026-12-26 — ANDROID-APK-001 — Explicit installable APK artifact and provenance
+
+- Branch: `feature/independent-startup-duty-sliders-2026-12-25`; base HEAD: `6ac865c1ca7e1003a171d9d5283323defd59e389`.
+- Existing Android workflow already ran `testDebugUnitTest assembleDebug`; the previous artifact was tied to an older commit and had no embedded build provenance.
+- Updated the workflow to collect both debug APK outputs, publish them under a commit-specific artifact name, and include a build manifest with repository, branch, commit SHA, run ID and SHA-256 checksums.
+- The workflow remains triggered on push, pull request and manual dispatch. This commit's push should start a new build for the exact updated HEAD.
+- Validation boundary: CI run and artifact availability are pending; no APK is claimed available until the new run succeeds and its artifact is inspected.

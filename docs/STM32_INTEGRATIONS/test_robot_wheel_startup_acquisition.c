@@ -131,6 +131,36 @@ static void test_invalid(void)
     assert(!RobotWheelStartupAcquisition_Begin(&state, &config, 0U, 0U));
 }
 
+static void test_adaptive_duty_ramp_is_bounded_and_timeout_is_absolute(void)
+{
+    RobotWheelStartupAcquisition state = {0};
+    RobotWheelStartupAcquisitionConfig config = {100U, 200000U, 50000U};
+
+    assert(RobotWheelStartupAcquisition_Begin(&state, &config, 0U, 1000U));
+    assert(state.current_duty_permille == 100U);
+
+    assert(update(&state, &config, 0U, 0U, 0U, 10999U) ==
+           ROBOT_WHEEL_STARTUP_OK);
+    assert(state.current_duty_permille == 100U);
+
+    assert(update(&state, &config, 0U, 0U, 0U, 11000U) ==
+           ROBOT_WHEEL_STARTUP_OK);
+    assert(state.current_duty_permille == 130U);
+
+    assert(update(&state, &config, 0U, 0U, 0U, 21000U) ==
+           ROBOT_WHEEL_STARTUP_OK);
+    assert(state.current_duty_permille == 160U);
+
+    assert(update(&state, &config, 0U, 0U, 0U, 141000U) ==
+           ROBOT_WHEEL_STARTUP_OK);
+    assert(state.current_duty_permille == 500U);
+
+    /* Ramp saturation does not restart or extend the first-edge deadline. */
+    assert(update(&state, &config, 0U, 0U, 0U, 201001U) ==
+           ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT);
+    assert(state.current_duty_permille == 500U);
+}
+
 static void test_zero_duty_does_not_bypass_startup_timeout(void)
 {
     RobotWheelStartupAcquisition state = {0};
@@ -153,6 +183,7 @@ int main(void)
     test_period_timeout_and_wrap();
     test_invalid();
     test_zero_duty_does_not_bypass_startup_timeout();
+    test_adaptive_duty_ramp_is_bounded_and_timeout_is_absolute();
     puts("ROBOT WHEEL STARTUP ACQUISITION tests: PASS");
     return 0;
 }

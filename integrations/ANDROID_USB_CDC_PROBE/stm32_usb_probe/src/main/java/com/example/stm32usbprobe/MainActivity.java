@@ -259,6 +259,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private final ScheduledExecutorService heartbeatExecutor =
             Executors.newSingleThreadScheduledExecutor();
     private volatile ScheduledFuture<?> heartbeatTask;
+    private volatile ScheduledFuture<?> manualMotionRefreshTask;
     private int heartbeatCounter;
     private volatile long heartbeatPeriodMs = DEFAULT_HEARTBEAT_PERIOD_MS;
     private final AtomicBoolean batchCollectorRunning = new AtomicBoolean(false);
@@ -550,7 +551,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(turns);
 
         TextView note = new TextView(this);
-        note.setText("Hold a direction to refresh SET_MOTION. Releasing sends P0 STOP. "
+        note.setText("Hold a direction to refresh SET_MOTION every 150 ms. Releasing sends P0 STOP. "
                 + "USB transmission is not proof of physical movement.");
         note.setTextSize(12);
         root.addView(note);
@@ -673,13 +674,21 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         button.setText(label);
         button.setOnTouchListener((view, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                ScheduledFuture<?> previous = manualMotionRefreshTask;
+                if (previous != null) previous.cancel(false);
                 int l = linear != 0 ? (linear > 0 ? manualLinearVelocityMmS : -manualLinearVelocityMmS) : 0;
                 int a = angular != 0 ? (angular > 0 ? manualAngularVelocityMradS : -manualAngularVelocityMradS) : 0;
                 requestSetMotion(l, a, manualLeaseMs, 0);
+                manualMotionRefreshTask = heartbeatExecutor.scheduleAtFixedRate(
+                        () -> requestSetMotion(l, a, manualLeaseMs, 0),
+                        150L, 150L, TimeUnit.MILLISECONDS);
                 return true;
             }
             if (event.getAction() == MotionEvent.ACTION_UP
                     || event.getAction() == MotionEvent.ACTION_CANCEL) {
+                ScheduledFuture<?> refresh = manualMotionRefreshTask;
+                manualMotionRefreshTask = null;
+                if (refresh != null) refresh.cancel(false);
                 requestMotionStop();
                 return true;
             }

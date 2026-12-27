@@ -815,8 +815,8 @@ static void test_motion_platform_ops_bridge_readiness_and_stop_feedback(void)
     adapter.control.wheel_duty_permille[1] = 200;
     g_tim2_instance.CNT = g_snapshot.snapshot_timestamp_us;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
-    assert(drive.left_command_permille == 500);
-    assert(drive.right_command_permille == 500);
+    assert(drive.left_command_permille == 200);
+    assert(drive.right_command_permille == 200);
 
     assert(ops->request_stop(&adapter) == ROBOT_MOTION_PLATFORM_OK);
     assert(drive.left_command_permille == 0);

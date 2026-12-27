@@ -293,6 +293,8 @@ static void FirmwareMotionDiagnosticObserver(
         bench, timestamp_us, event_code,
         (event_code == ROBOT_MOTION_DIAG_EVENT_STARTUP_OUTPUT_APPLIED) ?
             ROBOT_MOTION_DIAG_SOURCE_L298N_OUTPUT :
+        (event_code == ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT) ?
+            ROBOT_MOTION_DIAG_SOURCE_VACUUM_PLATFORM_ADAPTER :
             ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
         event_flags, command_id, arg0, arg1, arg2, arg3);
 }

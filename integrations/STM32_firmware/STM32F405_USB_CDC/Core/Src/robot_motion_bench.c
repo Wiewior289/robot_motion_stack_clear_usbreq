@@ -256,6 +256,10 @@ uint8_t RobotMotionBench_DiagnosticPush(RobotMotionBench *bench,
     uint32_t command_id, int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
 {
     if (bench == NULL) return 0U;
+    if (event_code == ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT)
+        return RobotMotionDiagnosticRing_PushCritical(&bench->diagnostic_ring,
+            timestamp_us, event_code, source_id, event_flags, command_id,
+            arg0, arg1, arg2, arg3);
     return RobotMotionDiagnosticRing_Push(&bench->diagnostic_ring, timestamp_us,
         event_code, source_id, event_flags, command_id, arg0, arg1, arg2, arg3);
 }

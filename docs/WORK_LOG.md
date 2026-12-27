@@ -254,3 +254,13 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Expanded the C host regression to fill the normal quota, verify a normal drop, enqueue a critical fault record into slot 128, verify a subsequent drop, and drain the FIFO while checking that the final critical record is returned last.
 - The critical API is now available for the traction fault snapshot added in the next implementation step. This commit does not yet emit the new fault event.
 - Validation at commit creation: CI PENDING; physical target validation NOT RUN.
+
+
+## 2026-12-27 — TRACTION-FAULT-SNAPSHOT-001 — Preserve fault context before adapter reset
+
+- Added diagnostic event 0x001F TRACTION_FAULT_SNAPSHOT. The traction adapter emits it once, before setting the fault latch and before clearing startup acquisition, PI state, duty commands and wheel modes.
+- The record identifies the cause and failing wheel, and snapshots both wheel acquisition status, control mode, estimator status, signed duty and captured pulse period. Fault call sites provide distinct causes for snapshot failure, service timing, active feedback loss, startup timeout, shared handoff, PI and output application failures.
+- The bench diagnostic path classifies only this event as critical and routes it through the ring's reserved slot. All existing events remain normal-priority; no PI-tick, encoder-edge or ramp-step logging was added.
+- Android CSV event naming now recognizes TRACTION_FAULT_SNAPSHOT (0x001F); the V1 diagnostic response layout is unchanged.
+- Added adapter and bench host regressions for pre-clear snapshot contents, one-shot emission and reserved-slot routing.
+- Validation at commit creation: CI PENDING; physical target validation NOT RUN.

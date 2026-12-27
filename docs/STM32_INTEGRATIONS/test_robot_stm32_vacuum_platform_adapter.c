@@ -12,18 +12,20 @@ static uint8_t g_fail_start_zero = 0U;
 static uint8_t g_fail_coast = 0U;
 static uint8_t g_live_snapshot_clock = 0U;
 
-typedef struct { uint8_t count; uint16_t code[4]; int32_t wheel[4]; int32_t command[4]; } StartupDiagnosticCapture;
+typedef struct { uint8_t count; uint16_t code[4]; int32_t wheel[4]; int32_t command[4]; uint32_t arg2[4]; uint32_t arg3[4]; } StartupDiagnosticCapture;
 static void capture_startup_diagnostic(void *context, uint32_t timestamp_us,
     uint16_t event_code, uint8_t flags, uint32_t command_id,
     int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3)
 {
     StartupDiagnosticCapture *capture = (StartupDiagnosticCapture *)context;
     uint8_t i = capture->count;
-    (void)timestamp_us; (void)flags; (void)command_id; (void)arg2; (void)arg3;
+    (void)timestamp_us; (void)flags; (void)command_id;
     if (i >= 4U) return;
     capture->code[i] = event_code;
     capture->wheel[i] = arg0;
     capture->command[i] = arg1;
+    capture->arg2[i] = arg2;
+    capture->arg3[i] = arg3;
     capture->count++;
 }
 
@@ -987,6 +989,19 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(drive.left_command_permille == 0);
     assert(drive.right_command_permille == 0);
     assert(RobotStm32VacuumPlatformAdapter_GetOutputFault(&adapter) == 1U);
+    assert(startup_capture.count == 3U);
+    assert(startup_capture.code[2] ==
+           ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT);
+    assert(startup_capture.wheel[2] ==
+           ROBOT_STM32_TRACTION_FAULT_ACTIVE_FEEDBACK_LOST);
+    assert(((uint32_t)startup_capture.command[2] & 0x03U) ==
+           ROBOT_WHEEL_ENCODER_LEFT);
+    assert((uint16_t)startup_capture.arg2[2] == 200U);
+    assert((uint16_t)startup_capture.arg3[2] == 200U);
+    assert((((uint32_t)startup_capture.command[2] >> 12) & 0x07U) ==
+           ROBOT_WHEEL_SPEED_NO_PERIOD);
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 0U);
+    assert(startup_capture.count == 3U);
     assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
         &adapter, 100, 0) == 0U);
 }

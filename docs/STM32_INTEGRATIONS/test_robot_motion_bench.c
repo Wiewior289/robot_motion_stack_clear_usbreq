@@ -764,6 +764,34 @@ static void test_traction_startup_duty_route(void)
  RobotMotionBench_Complete(&b);
 }
 
+static void test_fault_snapshot_uses_reserved_diagnostic_slot(void)
+{
+    RobotMotionBench bench;
+    uint32_t i;
+    uint16_t last_index;
+
+    RobotMotionBench_Init(&bench);
+    for (i = 0U; i < ROBOT_MOTION_DIAG_RING_NORMAL_CAPACITY; ++i)
+    {
+        assert(RobotMotionBench_DiagnosticPush(
+            &bench, i, 0x0010U, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+            0U, 0xFFFFFFFFUL, 0, 0, 0U, 0U) == 1U);
+    }
+    assert(RobotMotionBench_DiagnosticPush(
+        &bench, 1000U, 0x0010U, ROBOT_MOTION_DIAG_SOURCE_MOTION_CONTROLLER,
+        0U, 0xFFFFFFFFUL, 0, 0, 0U, 0U) == 0U);
+    assert(RobotMotionBench_DiagnosticPush(
+        &bench, 1001U, ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT,
+        ROBOT_MOTION_DIAG_SOURCE_VACUUM_PLATFORM_ADAPTER,
+        0U, 0xFFFFFFFFUL, 5, 0, 0U, 0U) == 1U);
+    assert(bench.diagnostic_ring.count == ROBOT_MOTION_DIAG_RING_CAPACITY);
+    last_index = (uint16_t)((bench.diagnostic_ring.head +
+        ROBOT_MOTION_DIAG_RING_CAPACITY - 1U) %
+        ROBOT_MOTION_DIAG_RING_CAPACITY);
+    assert(bench.diagnostic_ring.records[last_index].event_code ==
+           ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT);
+}
+
 int main(void)
 {
     test_impact_response_and_payload_copy();
@@ -776,6 +804,7 @@ int main(void)
     test_service_timing_snapshot_and_deferred_reset();
     test_bench_control_arm_disarm_response();
     test_motion_diagnostic_request_and_session_preservation();
+    test_fault_snapshot_uses_reserved_diagnostic_slot();
     puts("ROBOT MOTION bench dispatcher tests: PASS");
     return 0;
 }

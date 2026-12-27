@@ -44,10 +44,56 @@ static void clear_wheel_startup(
     adapter->startup_output_logged[wheel] = 0U;
 }
 
+static uint32_t pack_fault_wheel_state(
+    const RobotStm32VacuumPlatformAdapter *adapter,
+    RobotWheelEncoderId wheel)
+{
+    uint32_t period_10us =
+        adapter->feedback.wheel[wheel].pulse_period_us / 10U;
+    if (period_10us > 0xFFFFU)
+        period_10us = 0xFFFFU;
+    return (uint32_t)(uint16_t)adapter->control.wheel_duty_permille[wheel] |
+           (period_10us << 16);
+}
+
+static uint32_t pack_fault_metadata(
+    const RobotStm32VacuumPlatformAdapter *adapter,
+    uint8_t failing_wheel)
+{
+    uint32_t wheel_code =
+        (failing_wheel <= ROBOT_WHEEL_ENCODER_RIGHT) ?
+        (uint32_t)failing_wheel : 2U;
+    return wheel_code |
+        (((uint32_t)adapter->startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status & 0x07U) << 2) |
+        (((uint32_t)adapter->startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status & 0x07U) << 5) |
+        (((uint32_t)adapter->wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] & 0x03U) << 8) |
+        (((uint32_t)adapter->wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] & 0x03U) << 10) |
+        (((uint32_t)adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_LEFT].status & 0x07U) << 12) |
+        (((uint32_t)adapter->feedback.wheel[ROBOT_WHEEL_ENCODER_RIGHT].status & 0x07U) << 15);
+}
+
 static void latch_traction_fault(
-    RobotStm32VacuumPlatformAdapter *adapter)
+    RobotStm32VacuumPlatformAdapter *adapter,
+    RobotStm32TractionFaultCause cause,
+    uint8_t failing_wheel)
 {
     uint32_t now_us;
+
+    if ((adapter == NULL) || (adapter->traction_fault_latched != 0U))
+        return;
+
+    /* Preserve the causal state before the existing fail-closed reset path. */
+    now_us = __HAL_TIM_GET_COUNTER(&htim2);
+    if (adapter->diagnostic_observer != NULL)
+    {
+        adapter->diagnostic_observer(
+            adapter->diagnostic_observer_context, now_us,
+            ROBOT_MOTION_DIAG_EVENT_TRACTION_FAULT_SNAPSHOT,
+            0U, 0xFFFFFFFFUL, (int32_t)cause,
+            (int32_t)pack_fault_metadata(adapter, failing_wheel),
+            pack_fault_wheel_state(adapter, ROBOT_WHEEL_ENCODER_LEFT),
+            pack_fault_wheel_state(adapter, ROBOT_WHEEL_ENCODER_RIGHT));
+    }
 
     adapter->traction_fault_latched = 1U;
     adapter->control.control_valid = 0U;
@@ -455,7 +501,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
 
     if (read_feedback_snapshot(adapter, &snapshot) == 0U)
     {
-        latch_traction_fault(adapter);
+        latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_FEEDBACK_SNAPSHOT_FAILED,
+                             ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
         return 0U;
     }
 
@@ -506,7 +553,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             if ((elapsed_us == 0U) ||
                 (elapsed_us > adapter->config.differential_drive.max_update_interval_us))
             {
-                latch_traction_fault(adapter);
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_SERVICE_CLOCK_INVALID,
+                                     ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
                 return 0U;
             }
         }
@@ -532,7 +580,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_CLOSED_LOOP)
             {
                 /* Feedback loss after handoff is never an open-loop retry. */
-                latch_traction_fault(adapter);
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_ACTIVE_FEEDBACK_LOST,
+                                         wheel);
                 return 0U;
             }
             if ((adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP) &&
@@ -540,7 +589,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
                  ROBOT_WHEEL_STARTUP_READY))
             {
                 /* READY must remain valid while a peer is still acquiring. */
-                latch_traction_fault(adapter);
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_READY_FEEDBACK_LOST,
+                                         wheel);
                 return 0U;
             }
         }
@@ -564,12 +614,17 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
                 if ((result == ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT) ||
                     (result == ROBOT_WHEEL_STARTUP_PERIOD_TIMEOUT))
                 {
-                    latch_traction_fault(adapter);
+                    latch_traction_fault(adapter,
+                        (result == ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT) ?
+                            ROBOT_STM32_TRACTION_FAULT_FIRST_EDGE_TIMEOUT :
+                            ROBOT_STM32_TRACTION_FAULT_PERIOD_TIMEOUT,
+                        wheel);
                     return 0U;
                 }
                 if (result == ROBOT_WHEEL_STARTUP_INVALID_ARGUMENT)
                 {
-                    latch_traction_fault(adapter);
+                    latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_STARTUP_RESULT_INVALID,
+                                         wheel);
                     return 0U;
                 }
             }
@@ -597,7 +652,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
         {
             if (perform_shared_handoff(adapter, active_mask) == 0U)
             {
-                latch_traction_fault(adapter);
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_SHARED_HANDOFF_FAILED,
+                                     ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
                 return 0U;
             }
             handoff_cycle = 1U;
@@ -630,7 +686,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             if ((pi_elapsed_us == 0U) ||
                 (pi_elapsed_us > adapter->config.differential_drive.max_update_interval_us))
             {
-                latch_traction_fault(adapter);
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_PI_INTERVAL_INVALID,
+                                     ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
                 return 0U;
             }
 
@@ -647,7 +704,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
                         pi_elapsed_us,
                         &adapter->control.wheel_duty_permille[wheel]) == 0U)
                 {
-                    latch_traction_fault(adapter);
+                    latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_PI_UPDATE_FAILED,
+                                         wheel);
                     return 0U;
                 }
             }
@@ -688,7 +746,8 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
                 &snapshot, requested_duty, now_us) == 0U)
         {
             adapter->output_fault = 1U;
-            latch_traction_fault(adapter);
+            latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_OUTPUT_APPLY_FAILED,
+                                     wheel);
             return 0U;
         }
     }

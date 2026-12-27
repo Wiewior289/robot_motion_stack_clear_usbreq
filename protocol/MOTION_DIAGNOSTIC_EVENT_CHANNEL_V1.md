@@ -143,6 +143,7 @@ Unknown source IDs must be retained numerically by Android.
 | 0x001C | CONTROLLER_STEP_EXIT | controller state after Step | armed | packed slot state: STOP bit0, SET_MOTION bit8, controller-ready bit16 | controller fault flags |
 | 0x001D | SCHEDULER_REARM_ATTEMPT | controller state | armed | missed deadline count | execution overrun count |
 | 0x001E | SERVICE_STAGE_TIMING | stage ID | last duration us | max duration us | sample count in 1 s window |
+| 0x001F | TRACTION_FAULT_SNAPSHOT | fault cause ID | packed wheel/acquisition/mode/estimator state | packed left duty/period | packed right duty/period |
 
 COMMAND_DEQUEUED is emitted only after RobotMotionController takes a queued command.
 APPLY_BODY_VELOCITY_RESULT is emitted around the platform callback and distinguishes a
@@ -187,6 +188,23 @@ The event list is additive. Unknown future EVENT_CODE values must be preserved b
 Do not log every PI tick or every encoder edge. Emit state transitions and rate-limited
 samples only. Suggested maximum production rate is 100 events/s; the ring and poll policy
 must expose overflow rather than blocking a producer.
+
+TRACTION_FAULT_SNAPSHOT (0x001F) is emitted once, immediately before the first traction-fault
+latch mutates or clears the adapter state. Its source is VACUUM_PLATFORM_ADAPTER and COMMAND_ID
+is 0xFFFFFFFF. ARG0 cause IDs are: 1 feedback snapshot failed; 2 service-clock interval invalid;
+3 active closed-loop feedback lost; 4 a READY wheel lost feedback while a peer was acquiring;
+5 first-edge timeout; 6 pulse-period timeout; 7 invalid startup-acquisition result; 8 shared PI
+handoff failed; 9 PI update interval invalid; 10 PI calculation failed; 11 wheel output application
+failed.
+
+ARG1 is a packed u32: bits 0..1 failing wheel (0 left, 1 right, 2 global/unknown); bits 2..4 left
+startup-acquisition status; bits 5..7 right startup-acquisition status; bits 8..9 left wheel
+control mode; bits 10..11 right wheel control mode; bits 12..14 left estimator status; bits 15..17
+right estimator status; remaining bits are zero. ARG2 and ARG3 describe left and right wheel
+respectively: low 16 bits are the signed applied duty permille in two's-complement form; high
+16 bits are the last captured pulse period in 10 us units (zero means no period was captured,
+otherwise the value saturates at 0xFFFF). The packed values are copied before startup state, PI
+state and duty outputs are cleared.
 
 ### Important interpretation limits
 

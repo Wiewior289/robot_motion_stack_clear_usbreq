@@ -2745,6 +2745,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             case 28: return "CONTROLLER_STEP_EXIT";
             case 29: return "SCHEDULER_REARM_ATTEMPT";
             case 30: return "SERVICE_STAGE_TIMING";
+            case 31: return "TRACTION_FAULT_SNAPSHOT";
             default: return "UNKNOWN";
         }
     }

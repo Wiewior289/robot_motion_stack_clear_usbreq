@@ -924,7 +924,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
-    assert(drive.left_command_permille == 200);
+    assert(drive.left_command_permille == 500);
     assert(drive.right_command_permille == 200);
     assert(startup_capture.count == 2U);
     assert(startup_capture.code[0] == 0x0018U);
@@ -934,7 +934,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(startup_capture.command[0] == 500);
     assert(startup_capture.command[1] == 500);
 
-    /* Left becomes READY first. Right remains in startup; left duty is held. */
+    /* Left's first edge stops its ramp; the last startup duty is held. */
     g_snapshot.snapshot_timestamp_us = 3000U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
@@ -989,8 +989,8 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(adapter.control.control_valid == 1U);
-    assert(drive.left_command_permille == 200);
-    assert(drive.right_command_permille == 200);
+    assert(drive.left_command_permille == 500);
+    assert(drive.right_command_permille == 500);
 
     /* A post-handoff loss on one active wheel latches a common two-wheel fault. */
     g_snapshot.snapshot_timestamp_us = 6000U;

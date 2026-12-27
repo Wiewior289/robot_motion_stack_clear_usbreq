@@ -176,8 +176,8 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
     config.differential_drive.max_update_interval_us = 100000U;
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
     {
-        config.startup[wheel].startup_duty_permille = 500U;
-        config.startup[wheel].first_edge_timeout_us = 100000U;
+        config.startup[wheel].startup_duty_permille = 200U;
+        config.startup[wheel].first_edge_timeout_us = 50000U;
         config.startup[wheel].pulse_period_timeout_us = 50000U;
     }
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
@@ -883,6 +883,11 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     RobotStm32VacuumPlatformAdapterConfig config = make_config();
     StartupDiagnosticCapture startup_capture = {0};
 
+    config.startup[ROBOT_WHEEL_ENCODER_LEFT].startup_duty_permille = 500U;
+    config.startup[ROBOT_WHEEL_ENCODER_RIGHT].startup_duty_permille = 500U;
+    config.startup[ROBOT_WHEEL_ENCODER_LEFT].first_edge_timeout_us = 100000U;
+    config.startup[ROBOT_WHEEL_ENCODER_RIGHT].first_edge_timeout_us = 100000U;
+
     memset(&encoder, 0, sizeof(encoder));
     memset(&drive, 0, sizeof(drive));
     memset(&g_snapshot, 0, sizeof(g_snapshot));
@@ -1309,8 +1314,8 @@ static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,0U,1000U)==1U);
     assert(adapter.config.startup[0].startup_duty_permille==0U);
     assert(adapter.config.startup[1].startup_duty_permille==1000U);
-    assert(config.startup[0].startup_duty_permille==500U);
-    assert(config.startup[1].startup_duty_permille==500U);
+    assert(config.startup[0].startup_duty_permille==200U);
+    assert(config.startup[1].startup_duty_permille==200U);
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,1001U,100U)==0U);
     assert(adapter.config.startup[0].startup_duty_permille==0U);
     adapter.wheel_mode[0]=WHEEL_CONTROL_STARTUP;

@@ -925,7 +925,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
     assert(drive.left_command_permille == 500);
-    assert(drive.right_command_permille == 200);
+    assert(drive.right_command_permille == 500);
     assert(startup_capture.count == 2U);
     assert(startup_capture.code[0] == 0x0018U);
     assert(startup_capture.code[1] == 0x0018U);

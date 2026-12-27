@@ -980,6 +980,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     /* Shared PI handoff only after the right wheel has a qualified period too. */
     g_snapshot.snapshot_timestamp_us = 5000U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 4U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
     g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 5000U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_RIGHT] = 2U;
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_RIGHT] = 1000U;

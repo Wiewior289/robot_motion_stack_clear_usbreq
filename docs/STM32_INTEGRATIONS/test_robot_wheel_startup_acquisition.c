@@ -165,9 +165,9 @@ static void test_first_edge_stops_ramp_and_holds_duty_until_period_is_valid(void
     assert(state.first_edge_at_us == 32000U);
     assert(state.current_duty_permille == 575U);
     assert(update(&state, &config, 1U, 32000U, 0U, 61000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(update(&state, &config, 1U, 32000U, 0U, 91000U) == ROBOT_WHEEL_STARTUP_OK);
+    assert(update(&state, &config, 1U, 32000U, 0U, 81000U) == ROBOT_WHEEL_STARTUP_OK);
     assert(state.current_duty_permille == 575U);
-    assert(update(&state, &config, 2U, 42000U, 1U, 42000U) == ROBOT_WHEEL_STARTUP_OK);
+    assert(update(&state, &config, 2U, 82000U, 1U, 82000U) == ROBOT_WHEEL_STARTUP_OK);
     assert(state.status == ROBOT_WHEEL_STARTUP_READY);
     assert(state.current_duty_permille == 575U);
 }

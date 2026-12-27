@@ -241,8 +241,8 @@ static const RobotStm32VacuumPlatformAdapterConfig traction_config = {
         {720U, 191640U, 10U, 50000U}
     },
     .startup = {
-        {100U, 100000U, 50000U},
-        {100U, 100000U, 50000U}
+        {500U, 100000U, 50000U},
+        {500U, 100000U, 50000U}
     }
 };
 #endif /* !ROBOT_FIRMWARE_APP_HOST_TEST: production traction configuration */

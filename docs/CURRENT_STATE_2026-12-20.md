@@ -77,6 +77,14 @@ The current firmware source contains the following initial bench profile, not pr
 
 Do not reuse these as production mower values without measurement and review.
 
+## 2026-12-27 traction startup addendum
+
+The current branch replaces the earlier 100‰ / +30‰ per 10 ms / 500‰ cap startup profile with a 500‰ initial breakaway duty and +75‰ per 30 ms ramp, nominally reaching 725‰ by 90 ms. The 100 ms first-edge timeout remains absolute. The first raw encoder edge now stops the ramp immediately; the last applied duty is held while a second edge and fresh direction-qualified period are acquired. The coordinated shared PI handoff remains gated on all active wheels and is seeded from the actual applied startup duty.
+
+The adapter default startup duty and session-reset value are both 500‰ so a USB/CZAR session rollover does not silently restore the old 200‰ startup profile. The legacy RAM-only tuning path remains idle-state gated.
+
+This is source state, not physical acceptance. The 500/575/650/725‰ profile, current transient, actual breakaway margin, speed transient at handoff and reverse operation require controlled on-target validation.
+
 ## Safety boundary
 
 ARM is implemented as a bench request, and accepted ARM invokes the relay-permit policy. The production relay callback supplies constant true arguments to RobotEstopRelay_RequestPermit(1,1). Adapter interlocks_ok is software-derived from drive readiness and adapter/traction fault flags; it is not physical E-STOP/contact feedback. PC1 is a request output, not contact feedback. The board map also assigns PC13 as LOCAL_ARM_BTN, active HIGH with pull-down; the inspected firmware runtime does not read or debounce PC13, so Android BENCH_CONTROL is the implemented bench ARM/DISARM path.

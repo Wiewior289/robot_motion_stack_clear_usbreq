@@ -176,8 +176,8 @@ static RobotStm32VacuumPlatformAdapterConfig make_config(void)
     config.differential_drive.max_update_interval_us = 100000U;
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
     {
-        config.startup[wheel].startup_duty_permille = 200U;
-        config.startup[wheel].first_edge_timeout_us = 50000U;
+        config.startup[wheel].startup_duty_permille = 500U;
+        config.startup[wheel].first_edge_timeout_us = 100000U;
         config.startup[wheel].pulse_period_timeout_us = 50000U;
     }
     for (uint8_t wheel = 0U; wheel < 2U; ++wheel)
@@ -815,8 +815,8 @@ static void test_motion_platform_ops_bridge_readiness_and_stop_feedback(void)
     adapter.control.wheel_duty_permille[1] = 200;
     g_tim2_instance.CNT = g_snapshot.snapshot_timestamp_us;
     assert(RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(&adapter) == 1U);
-    assert(drive.left_command_permille == 200);
-    assert(drive.right_command_permille == 200);
+    assert(drive.left_command_permille == 500);
+    assert(drive.right_command_permille == 500);
 
     assert(ops->request_stop(&adapter) == ROBOT_MOTION_PLATFORM_OK);
     assert(drive.left_command_permille == 0);
@@ -931,23 +931,36 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(startup_capture.code[1] == 0x0018U);
     assert(startup_capture.wheel[0] == ROBOT_WHEEL_ENCODER_LEFT);
     assert(startup_capture.wheel[1] == ROBOT_WHEEL_ENCODER_RIGHT);
-    assert(startup_capture.command[0] == 200);
-    assert(startup_capture.command[1] == 200);
+    assert(startup_capture.command[0] == 500);
+    assert(startup_capture.command[1] == 500);
 
     /* Left becomes READY first. Right remains in startup; left duty is held. */
     g_snapshot.snapshot_timestamp_us = 3000U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
-    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
-    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 0U;
     g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 3000U;
+    assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
+    assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
+           ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(drive.left_command_permille == 500);
+    assert(drive.right_command_permille == 500);
+
+    /* Second left edge qualifies its period; right still waits for first edge. */
+    g_snapshot.snapshot_timestamp_us = 3500U;
+    g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
+    g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 500U;
+    g_snapshot.last_edge_timestamp_us[ROBOT_WHEEL_ENCODER_LEFT] = 3500U;
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_READY);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
-    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
-    assert(drive.left_command_permille == 200);
-    assert(drive.right_command_permille == 200);
+    assert(drive.left_command_permille == 500);
+    assert(drive.right_command_permille == 500);
 
     /* Right first edge establishes its own period window, but is not yet valid. */
     g_snapshot.snapshot_timestamp_us = 4000U;
@@ -961,8 +974,8 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
-    assert(drive.left_command_permille == 200);
-    assert(drive.right_command_permille == 200);
+    assert(drive.left_command_permille == 500);
+    assert(drive.right_command_permille == 500);
 
     /* Shared PI handoff only after the right wheel has a qualified period too. */
     g_snapshot.snapshot_timestamp_us = 5000U;
@@ -997,8 +1010,8 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
            ROBOT_STM32_TRACTION_FAULT_ACTIVE_FEEDBACK_LOST);
     assert(((uint32_t)startup_capture.command[2] & 0x03U) ==
            ROBOT_WHEEL_ENCODER_LEFT);
-    assert((uint16_t)startup_capture.arg2[2] == 200U);
-    assert((uint16_t)startup_capture.arg3[2] == 200U);
+    assert((uint16_t)startup_capture.arg2[2] == 500U);
+    assert((uint16_t)startup_capture.arg3[2] == 500U);
     assert((((uint32_t)startup_capture.command[2] >> 12) & 0x07U) ==
            ROBOT_WHEEL_SPEED_NO_PERIOD);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 0U);
@@ -1295,8 +1308,8 @@ static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,0U,1000U)==1U);
     assert(adapter.config.startup[0].startup_duty_permille==0U);
     assert(adapter.config.startup[1].startup_duty_permille==1000U);
-    assert(config.startup[0].startup_duty_permille==200U);
-    assert(config.startup[1].startup_duty_permille==200U);
+    assert(config.startup[0].startup_duty_permille==500U);
+    assert(config.startup[1].startup_duty_permille==500U);
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,1001U,100U)==0U);
     assert(adapter.config.startup[0].startup_duty_permille==0U);
     adapter.wheel_mode[0]=WHEEL_CONTROL_STARTUP;
@@ -1305,8 +1318,8 @@ static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,300U,400U)==0U);
     adapter.active_mask=0U;
     assert(RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&adapter)==1U);
-    assert(adapter.config.startup[0].startup_duty_permille==200U);
-    assert(adapter.config.startup[1].startup_duty_permille==200U);
+    assert(adapter.config.startup[0].startup_duty_permille==500U);
+    assert(adapter.config.startup[1].startup_duty_permille==500U);
 }
 
 int main(void)

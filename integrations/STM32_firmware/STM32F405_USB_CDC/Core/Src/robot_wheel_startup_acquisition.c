@@ -139,11 +139,10 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
     }
 
     /*
-     * A raw edge starts the period-validity window, but does not yet provide
-     * a trustworthy speed. Keep ramping until the estimator supplies a valid
-     * direction-qualified period or the absolute period timeout expires.
+     * The first raw edge ends the breakaway ramp. Hold the last applied
+     * startup duty while the estimator waits for the next edge and qualifies
+     * a fresh period. One edge is activity, not a speed measurement.
      */
-    advance_startup_duty_ramp(acquisition, now_us);
     return ROBOT_WHEEL_STARTUP_OK;
 }
 

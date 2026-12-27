@@ -221,3 +221,14 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | STM32F405 firmware | PASS / ARTIFACT UPLOADED | Same run compiled and linked the firmware. Artifact `STM32F405_USB_CDC-firmware`, 879,080 bytes, expires 2027-03-27. | Flash and run on physical STM32F405. |
 | Android | PASS / APK ARTIFACT UPLOADED | Android run [52107876194](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876194), artifact `robot-motion-android-debug-60094369897526078359e8b632027dcce31c5ce4`, 1,883,411 bytes, expires 2027-01-26. Includes CSV label for event 0x001F. | Install and verify CSV capture on target Android phone. |
 | Physical traction platform | NOT RUN | No hardware runtime result is claimed. | Confirm event timestamp/encoding, ring reserve under live polling, raw-edge ramp continuation, measured speed and shared PI handoff. |
+
+
+## TRACTION-STARTUP-HANDOFF-003 — Freeze breakaway ramp at first edge — 2026-12-27
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Startup acquisition regression | PENDING CI | Tests specify 500‰ initial duty, +75‰ per 30 ms (nominal 500/575/650/725‰), absolute 100 ms first-edge timeout, immediate ramp freeze on first edge and held duty until estimator-qualified period. | Exact-HEAD CI result and physical response. |
+| Adapter integration regression | PENDING CI | Test drives independent left/right acquisition, verifies first-edge WAIT_PERIOD hold, READY qualification and coordinated bumpless shared PI handoff from 500‰ applied duty. | Exact-HEAD CI result and physical speed transient. |
+| Firmware configuration | SOURCE UPDATED | Runtime and session-reset default both use 500‰; period timeout remains 50 ms. | Actual breakaway margin, current peak and reverse behavior on hardware. |
+| Mower BLDC applicability | HYPOTHESIS ONLY | Contract records a reusable pattern only where the exact BLDC module supports PWM/direction and provides suitable feedback. | Exact driver model, input semantics, telemetry/feedback, arming, internal loops and safety interface. |
+| Physical platform | NOT RUN | No physical result is claimed. | Measure both wheels, both directions, PWM/current profile, first-edge timing, held duty and PI handoff transient. |

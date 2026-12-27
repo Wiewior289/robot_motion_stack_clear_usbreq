@@ -32,6 +32,8 @@ The planned mower uses a different actuator topology:
 - motor-driver/ESC-specific commutation and feedback;
 - mower-specific safety and power-isolation behavior.
 
+A generic two-stage control pattern may be reusable if a selected BLDC driver exposes a bounded PWM/throttle command plus direction and supplies suitable speed/ready feedback: a driver-specific breakaway/startup phase may acquire reliable feedback, followed by a bumpless handoff to the outer speed controller. This is a design hypothesis only, not an approved mower requirement or an assertion about the modules under consideration. Some BLDC modules perform their own commutation and speed/current loops; their input semantics, minimum throttle, arming sequence, startup behavior, feedback source, fault handling and safety interface must be verified from the exact module documentation and bench measurements before adapting this mechanism.
+
 The mower adapter must not reuse L298N/DC electrical assumptions. Blade control is a separate safety-controlled actuator and is not part of the differential traction controller API unless a separate contract explicitly defines such coupling.
 
 ## 4. Current sensing boundary

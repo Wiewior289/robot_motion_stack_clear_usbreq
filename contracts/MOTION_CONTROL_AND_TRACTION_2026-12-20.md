@@ -23,18 +23,24 @@ Keep three distinct notions:
 2. **Traction-control validity:** every wheel with a nonzero target must have valid feedback. A zero-target wheel is commanded PWM=0/COAST and excluded from PI gating; its encoder state remains truthful.
 3. **Odometry validity:** requires a valid, fresh estimate from both wheels. Never calculate complete-pair odometry by substituting zero for a missing wheel.
 
-## 3. Startup and PI handoff
+## 3. Startup and closed-loop PI handoff
 
-For each commanded nonzero wheel:
+For each commanded nonzero wheel, the adapter executes an independent breakaway/acquisition sequence. STM32 deterministically supplies the requested direction through the L298N direction inputs; the single-channel encoder is not a direction sensor.
+
+Per wheel:
 - establish the requested H-bridge direction at zero duty;
 - capture a fresh atomic pulse-count baseline after the direction epoch is established;
-- apply an initial 100 permille startup duty only after the direction and baseline are confirmed;
-- independently ramp that wheel by 30 permille every 10 ms, saturating at 500 permille, while waiting for estimator-qualified feedback;
-- enforce a 100 ms first-edge deadline measured from confirmed nonzero PWM application; ramp steps never restart or extend this deadline;
-- the first raw edge ends first-edge acquisition and starts the 50 ms pulse-period deadline, but does not stop the ramp;
-- continue ramping during WAIT_PERIOD until a fresh, direction-qualified speed estimate is valid; then stop the startup ramp and enter READY. The pulse-period timeout is absolute from the first captured edge and has priority over another ramp step.
+- apply the configured initial startup duty only after direction and baseline are confirmed;
+- start the first-edge deadline from confirmed nonzero PWM application; ramp steps never restart or extend this deadline;
+- while in WAIT_FIRST_EDGE, advance startup duty by 75 permille every 30 ms, with one step maximum per service call;
+- for the current supervised vacuum bench profile, begin at 500 permille and use a 100 ms first-edge deadline. The nominal 1 ms-service sequence is 500 permille at 0 ms, 575 at 30 ms, 650 at 60 ms and 725 at 90 ms. Timeout is checked before a due ramp step; delayed service does not produce catch-up bursts;
+- the first raw edge ends the breakaway ramp immediately and starts the independent 50 ms pulse-period qualification deadline. Hold the last successfully applied startup duty unchanged throughout WAIT_PERIOD; do not reduce it or start PI from one edge;
+- a second captured edge and the estimator's fresh, direction-qualified period/speed validation are required before the wheel enters READY. The period timeout is absolute from the first edge;
+- a wheel that reaches READY holds its actual startup duty while another active wheel is still acquiring.
 
-All active wheels must qualify before any active wheel enters closed-loop PI. The handoff is coordinated and bumpless: PI state is tracked/seeded against the currently applied startup duty and latest measured speed. A wheel that becomes READY early remains in bounded STARTUP until the shared gate opens. After handoff, the existing PI is the only owner of speed correction; it increases or decreases PWM from measured speed error. Android supplies body-velocity requests only and does not select motor duty.
+All currently active wheels must have valid, fresh, direction-qualified feedback before the shared closed-loop gate opens. The coordinated handoff is bumpless: seed/track PI state against each entering wheel's actually applied startup duty and latest measured speed. Already-closed-loop peers retain their PI state and applied duty while the shared gate is temporarily closed for a newly active or reversing wheel. After handoff, the STM32 PI is the sole owner of speed correction and may increase or decrease duty according to measured speed error. The startup profile imposes no artificial minimum-duty floor on closed-loop PI. Android supplies bounded body-velocity requests only.
+
+The state boundary is STARTUP_DUTY_RAMP → WAIT_PERIOD_WITH_HELD_DUTY → READY → BUMPLESS_HANDOFF → CLOSED_LOOP_PI. A zero-target wheel remains inactive/coasted and is excluded from the active feedback gate.
 
 A target-zero wheel is INACTIVE and coasted. If both targets become zero, cancel acquisition and coast both wheels. The zero-target exception does not make the wheel physically stopped and does not relax odometry's complete-pair requirement.
 
@@ -75,7 +81,7 @@ The current bench configuration in robot_firmware_app.c is:
 - track width 235 mm;
 - 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference;
 - maximum wheel speed 500 mm/s and maximum PWM 1000 permille;
-- startup duty 100 permille initial, adaptive +30 permille every 10,000 µs up to 500 permille through WAIT_FIRST_EDGE and WAIT_PERIOD; the ramp stops only when estimator-qualified speed feedback is valid; first-edge timeout 100,000 µs and pulse-period timeout 50,000 µs;
+- startup duty 500 permille initial; +75 permille every 30,000 µs only in WAIT_FIRST_EDGE, nominally 500/575/650/725 permille at 0/30/60/90 ms; first-edge timeout 100,000 µs and pulse-period timeout 50,000 µs; first raw edge freezes the ramp and applied duty is held through WAIT_PERIOD until estimator-qualified feedback is valid;
 - reversal deadtime 50,000 µs;
 - PI Kp 256 Q8, Ki 0, integral limit ±500 permille, maximum update interval 100,000 µs;
 - controller link watchdog 1,500,000 µs, stop timeout 1,000,000 µs, command validity ceiling 500 ms;
@@ -88,7 +94,7 @@ These are values found in source, not fully commissioned motor constants. They m
 
 TRACTION STARTUP DUTY V1 (0x1D/0x1E) remains in the wire registry for compatibility with the earlier bench console. The current Android manual traction console no longer displays or sends these controls. The normal operator path supplies only bounded body-velocity requests; startup duty is generated locally by the STM32 adaptive acquisition state.
 
-The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. Adaptive acquisition clamps its initial applied duty to 500 permille and uses the fixed ramp profile described in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
+The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. The current bench default is 500 permille; first-edge ramp and hold behavior are defined in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
 
 ## 9. Evidence boundary
 

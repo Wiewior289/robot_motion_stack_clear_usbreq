@@ -51,10 +51,13 @@ static uint32_t pack_fault_wheel_state(
 {
     uint32_t period_10us =
         adapter->feedback.wheel[wheel].pulse_period_us / 10U;
+    int16_t applied_duty = adapter->control.wheel_duty_permille[wheel];
+    if ((adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP) &&
+        (adapter->drive != NULL))
+        applied_duty = drive_command(adapter->drive, wheel);
     if (period_10us > 0xFFFFU)
         period_10us = 0xFFFFU;
-    return (uint32_t)(uint16_t)adapter->control.wheel_duty_permille[wheel] |
-           (period_10us << 16);
+    return (uint32_t)(uint16_t)applied_duty | (period_10us << 16);
 }
 
 static uint32_t pack_fault_metadata(

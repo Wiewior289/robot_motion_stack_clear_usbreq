@@ -289,3 +289,16 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Firmware artifact `STM32F405_USB_CDC-firmware`: 879,080 bytes; artifact ID `17976005152`; expiry 2027-03-27.
 - Android Actions run [52107876194](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876194): build and unit tests passed. APK artifact `robot-motion-android-debug-60094369897526078359e8b632027dcce31c5ce4`: 1,883,411 bytes; artifact ID `17975750934`; expiry 2027-01-26.
 - These results establish source/host tests and target compilation only. Physical motor/encoder response, fault injection, real USB CDC exchange and Android installation remain NOT RUN.
+
+
+## 2026-12-27 — TRACTION-STARTUP-HANDOFF-003 — Breakaway ramp freeze and bumpless PI transfer
+
+- Branch: `feature/independent-startup-duty-sliders-2026-12-25`.
+- Base HEAD: `e43ab936e529f34721231598ca17b65c325c5b16`.
+- Updated the normative motion/traction contract: initial 500‰; +75‰ per 30 ms while waiting only for the first edge; 100 ms absolute first-edge deadline; freeze ramp on the first raw edge; hold the last applied duty while the estimator qualifies the second-edge period; coordinated active-wheel gate and bumpless PI tracking from the actual applied duty.
+- Updated firmware acquisition constants, 500‰ platform default and session-reset default. Updated the STM32 runtime bench startup profile to 500‰ / 100 ms / 50 ms.
+- Updated startup acquisition and platform adapter regressions to cover exact 500/575/650/725‰ ramp points, no ramp after first edge, held duty through WAIT_PERIOD, and shared handoff after both wheels qualify.
+- Corrected the fault snapshot's startup-mode duty source so the snapshot records the actual L298N command rather than the still-unused closed-loop duty field.
+- Added a product-boundary note: the two-stage pattern is only a BLDC adaptation hypothesis until the exact driver input/feedback contract is verified; no L298N assumptions are exported to the mower.
+- No wire protocol bytes, IDs, field layouts, Android UI or safety policy changed.
+- Validation: pending exact-HEAD STM32 host suite, static observer contract and STM32F405 compile/link; physical startup, current and handoff remain NOT RUN.

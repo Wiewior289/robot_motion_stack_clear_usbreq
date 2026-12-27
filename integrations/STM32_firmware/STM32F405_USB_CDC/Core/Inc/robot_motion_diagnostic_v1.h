@@ -16,6 +16,10 @@ extern "C" {
 #define ROBOT_MOTION_DIAG_RECORD_SIZE 32U
 #define ROBOT_MOTION_DIAG_MAX_RECORDS 8U
 #define ROBOT_MOTION_DIAG_RING_CAPACITY 128U
+/* Keep one slot available for the first latched traction-fault snapshot. */
+#define ROBOT_MOTION_DIAG_RING_CRITICAL_RESERVE 1U
+#define ROBOT_MOTION_DIAG_RING_NORMAL_CAPACITY \
+    (ROBOT_MOTION_DIAG_RING_CAPACITY - ROBOT_MOTION_DIAG_RING_CRITICAL_RESERVE)
 #define ROBOT_MOTION_DIAG_RESPONSE_MAX_SIZE (ROBOT_MOTION_HEADER_SIZE + ROBOT_MOTION_DIAG_RESPONSE_HEADER_SIZE + ROBOT_MOTION_DIAG_MAX_RECORDS * ROBOT_MOTION_DIAG_RECORD_SIZE)
 
 enum {
@@ -84,6 +88,11 @@ uint8_t RobotMotionDiagnosticRing_Push(RobotMotionDiagnosticRing *ring,
                                        uint8_t source_id, uint8_t event_flags,
                                        uint32_t command_id, int32_t arg0, int32_t arg1,
                                        uint32_t arg2, uint32_t arg3);
+/* Uses the reserved slot; intended only for one latched fault snapshot. */
+uint8_t RobotMotionDiagnosticRing_PushCritical(
+    RobotMotionDiagnosticRing *ring, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t source_id, uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3);
 uint8_t RobotMotionDiagnosticV1_DecodeRequest(const uint8_t *payload, size_t length,
                                                RobotMotionDiagnosticRequest *out);
 uint8_t RobotMotionDiagnosticV1_EncodeResponse(

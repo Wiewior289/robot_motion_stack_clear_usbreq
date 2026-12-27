@@ -22,17 +22,17 @@ static void put_record(uint8_t *p, const RobotMotionDiagnosticRecord *r) {
 void RobotMotionDiagnosticRing_Init(RobotMotionDiagnosticRing *ring) {
     if (ring != NULL) { (void)memset(ring, 0, sizeof(*ring)); ring->next_sequence=1U; }
 }
-uint8_t RobotMotionDiagnosticRing_Push(RobotMotionDiagnosticRing *ring,
-                                       uint32_t timestamp_us, uint16_t event_code,
-                                       uint8_t source_id, uint8_t event_flags,
-                                       uint32_t command_id, int32_t arg0, int32_t arg1,
-                                       uint32_t arg2, uint32_t arg3) {
+static uint8_t diagnostic_ring_push_with_limit(
+    RobotMotionDiagnosticRing *ring, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t source_id, uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3,
+    uint16_t occupancy_limit) {
     RobotMotionDiagnosticRecord *r;
     uint32_t sequence;
     if (ring == NULL) return 0U;
     sequence=ring->next_sequence++;
     if (ring->next_sequence == 0U) ring->next_sequence=1U;
-    if (ring->count >= ROBOT_MOTION_DIAG_RING_CAPACITY) {
+    if (ring->count >= occupancy_limit) {
         ring->total_drops++; ring->overflow_seen=1U; return 0U;
     }
     r=&ring->records[ring->head];
@@ -42,6 +42,23 @@ uint8_t RobotMotionDiagnosticRing_Push(RobotMotionDiagnosticRing *ring,
     ring->head=(uint16_t)((ring->head+1U)%ROBOT_MOTION_DIAG_RING_CAPACITY);
     ring->count++;
     return 1U;
+}
+uint8_t RobotMotionDiagnosticRing_Push(RobotMotionDiagnosticRing *ring,
+                                       uint32_t timestamp_us, uint16_t event_code,
+                                       uint8_t source_id, uint8_t event_flags,
+                                       uint32_t command_id, int32_t arg0, int32_t arg1,
+                                       uint32_t arg2, uint32_t arg3) {
+    return diagnostic_ring_push_with_limit(
+        ring, timestamp_us, event_code, source_id, event_flags, command_id,
+        arg0, arg1, arg2, arg3, ROBOT_MOTION_DIAG_RING_NORMAL_CAPACITY);
+}
+uint8_t RobotMotionDiagnosticRing_PushCritical(
+    RobotMotionDiagnosticRing *ring, uint32_t timestamp_us, uint16_t event_code,
+    uint8_t source_id, uint8_t event_flags, uint32_t command_id,
+    int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3) {
+    return diagnostic_ring_push_with_limit(
+        ring, timestamp_us, event_code, source_id, event_flags, command_id,
+        arg0, arg1, arg2, arg3, ROBOT_MOTION_DIAG_RING_CAPACITY);
 }
 uint8_t RobotMotionDiagnosticV1_DecodeRequest(const uint8_t *payload, size_t length,
                                                RobotMotionDiagnosticRequest *out) {

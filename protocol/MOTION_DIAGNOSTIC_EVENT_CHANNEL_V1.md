@@ -201,10 +201,21 @@ must expose overflow rather than blocking a producer.
 
 ## 7. Ring buffer and delivery semantics
 
-STM32 owns a fixed-size single-producer/single-consumer ring (recommended capacity 128 records).
-Producer writes one complete record and advances a monotonically increasing sequence. If full,
-the producer drops the newest record, increments TOTAL_RING_DROPS and sets RING_OVERFLOW_SEEN.
-It never waits for the consumer and never overwrites a partially read record.
+STM32 owns a fixed-size single-producer/single-consumer ring (capacity 128 records).
+The queue is FIFO and does not overwrite old records.
+
+Normal event producers may occupy at most 127 records. The final physical slot is reserved
+for a critical fault snapshot. A normal push made while 127 records are queued drops the
+newest normal record, increments TOTAL_RING_DROPS and sets RING_OVERFLOW_SEEN. A dedicated
+critical push may use the reserved 128th slot, so the first latched traction-fault snapshot
+is retained even when normal diagnostic traffic has filled its quota. The critical push does
+not evict or reorder any older record. If the reserved slot is already occupied, further
+pushes drop newest using the same counter/flag behavior.
+
+A record sequence is allocated for every push attempt, including dropped records. Therefore
+a rejected normal record leaves a sequence gap; Android must combine sequence-gap accounting
+with TOTAL_RING_DROPS. Neither normal nor critical producers wait for the consumer, format
+text, allocate memory, perform USB I/O or overwrite a record being copied.
 
 The request handler copies up to MAX_RECORDS complete oldest records into the response buffer
 and advances the ring tail only after the copy is complete. The CZAR transport caches and

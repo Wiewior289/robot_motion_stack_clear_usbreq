@@ -244,3 +244,13 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - The exact commit above is common to both workflows, so the APK and firmware artifacts are source-aligned.
 - Physical platform validation remains NOT RUN. CI does not establish motor startup, encoder acquisition, actual PWM/current, closed-loop stability or safe stop behavior on hardware.
 - Status: SOURCE IMPLEMENTED / HOST_TESTED / ANDROID_TESTED / CI_CONFIRMED / ARTIFACTS_UPLOADED / PHYSICAL HARDWARE UNVERIFIED.
+
+
+## 2026-12-27 — DIAG-RING-CRITICAL-RESERVE-001 — Reserve one slot for a fault snapshot
+
+- Audited the current V1 ring implementation against Section 7 of the diagnostic event contract. The previous all-capacity normal FIFO dropped the newest event once 128 records were queued; it had no way to preserve a fault-cause snapshot generated at that moment.
+- Changed normal event admission to a 127-record limit while retaining the fixed 128-record ring and FIFO tail semantics. Added a dedicated critical push API that can occupy the final slot without overwriting, moving or racing the oldest record.
+- Sequence numbers are still consumed for every push attempt, including drops. TOTAL_RING_DROPS and RING_OVERFLOW_SEEN still report overload; no transport body, event record layout, poll rate or event production rate changed.
+- Expanded the C host regression to fill the normal quota, verify a normal drop, enqueue a critical fault record into slot 128, verify a subsequent drop, and drain the FIFO while checking that the final critical record is returned last.
+- The critical API is now available for the traction fault snapshot added in the next implementation step. This commit does not yet emit the new fault event.
+- Validation at commit creation: CI PENDING; physical target validation NOT RUN.

@@ -273,3 +273,10 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Startup output selection already reads each wheel's current acquisition duty while the wheel remains in STARTUP, so no additional PWM writer or service-path modification was required.
 - Updated the traction contract and added regressions for ramp continuation after a raw edge, stopping at first valid feedback, one-step behavior after service delay, and period-timeout precedence.
 - Validation at commit creation: CI PENDING; physical target validation NOT RUN.
+
+
+## 2026-12-27 — TRACTION-FAULT-SNAPSHOT-001 — Compile dependency correction
+
+- The first CI build for snapshot commit `912f853` passed the ring codec and bench tests but stopped while compiling the traction adapter test because the new diagnostic event constant was not visible in the traction service translation unit or adapter regression.
+- Added the direct `robot_motion_diagnostic_v1.h` dependency to the production traction service and its host test. No runtime behavior or event layout changed.
+- Revalidation is pending on the combined current branch HEAD; the earlier failed run is retained as a failed intermediate result.

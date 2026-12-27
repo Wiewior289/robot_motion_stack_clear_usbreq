@@ -1,4 +1,5 @@
 #include "robot_stm32_vacuum_platform_adapter.h"
+#include "robot_motion_diagnostic_v1.h"
 #include "robot_motion_controller.h"
 
 #include <assert.h>

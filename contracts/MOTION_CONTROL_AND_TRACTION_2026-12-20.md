@@ -29,9 +29,10 @@ For each commanded nonzero wheel:
 - establish the requested H-bridge direction at zero duty;
 - capture a fresh atomic pulse-count baseline after the direction epoch is established;
 - apply an initial 100 permille startup duty only after the direction and baseline are confirmed;
-- while no first edge has arrived, independently ramp that wheel by 30 permille every 10 ms, saturating at 500 permille;
+- independently ramp that wheel by 30 permille every 10 ms, saturating at 500 permille, while waiting for estimator-qualified feedback;
 - enforce a 100 ms first-edge deadline measured from confirmed nonzero PWM application; ramp steps never restart or extend this deadline;
-- after the first edge, stop the startup ramp and independently wait for estimator-qualified period/direction feedback (50 ms period timeout).
+- the first raw edge ends first-edge acquisition and starts the 50 ms pulse-period deadline, but does not stop the ramp;
+- continue ramping during WAIT_PERIOD until a fresh, direction-qualified speed estimate is valid; then stop the startup ramp and enter READY. The pulse-period timeout is absolute from the first captured edge and has priority over another ramp step.
 
 All active wheels must qualify before any active wheel enters closed-loop PI. The handoff is coordinated and bumpless: PI state is tracked/seeded against the currently applied startup duty and latest measured speed. A wheel that becomes READY early remains in bounded STARTUP until the shared gate opens. After handoff, the existing PI is the only owner of speed correction; it increases or decreases PWM from measured speed error. Android supplies body-velocity requests only and does not select motor duty.
 
@@ -74,7 +75,7 @@ The current bench configuration in robot_firmware_app.c is:
 - track width 235 mm;
 - 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference;
 - maximum wheel speed 500 mm/s and maximum PWM 1000 permille;
-- startup duty 100 permille initial, adaptive +30 permille every 10,000 µs up to 500 permille; first-edge timeout 100,000 µs and period timeout 50,000 µs;
+- startup duty 100 permille initial, adaptive +30 permille every 10,000 µs up to 500 permille through WAIT_FIRST_EDGE and WAIT_PERIOD; the ramp stops only when estimator-qualified speed feedback is valid; first-edge timeout 100,000 µs and pulse-period timeout 50,000 µs;
 - reversal deadtime 50,000 µs;
 - PI Kp 256 Q8, Ki 0, integral limit ±500 permille, maximum update interval 100,000 µs;
 - controller link watchdog 1,500,000 µs, stop timeout 1,000,000 µs, command validity ceiling 500 ms;

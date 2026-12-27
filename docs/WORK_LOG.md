@@ -264,3 +264,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Android CSV event naming now recognizes TRACTION_FAULT_SNAPSHOT (0x001F); the V1 diagnostic response layout is unchanged.
 - Added adapter and bench host regressions for pre-clear snapshot contents, one-shot emission and reserved-slot routing.
 - Validation at commit creation: CI PENDING; physical target validation NOT RUN.
+
+
+## 2026-12-27 — TRACTION-ADAPTIVE-STARTUP-002 — Continue ramp through period qualification
+
+- Corrected the acquisition semantics: a raw edge ends WAIT_FIRST_EDGE and starts the pulse-period timeout, but it no longer freezes the startup duty. The per-wheel +30 permille / 10 ms ramp continues during WAIT_PERIOD until estimator-qualified, direction-stable speed feedback becomes valid.
+- The first-edge deadline remains measured from confirmed PWM output application; the pulse-period deadline remains measured from the first captured edge. Ramp updates extend neither deadline. Timeout is evaluated before a ramp update, and a delayed service call still performs at most one step.
+- Startup output selection already reads each wheel's current acquisition duty while the wheel remains in STARTUP, so no additional PWM writer or service-path modification was required.
+- Updated the traction contract and added regressions for ramp continuation after a raw edge, stopping at first valid feedback, one-step behavior after service delay, and period-timeout precedence.
+- Validation at commit creation: CI PENDING; physical target validation NOT RUN.

@@ -201,3 +201,12 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | STM32 host suite and target build | PASS | Run [52020971755](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52020971755): host tests, static observer contract and STM32F405 compile/link passed. | Flash and execute on the physical STM32F405. |
 | Firmware artifact | UPLOADED | Artifact `STM32F405_USB_CDC-firmware`, 875,922 bytes, retained until 2027-03-26. | Program the board and verify runtime behavior. |
 | Physical platform | NOT RUN | No physical result is claimed. | Verify startup duty ramp, first-edge timing, measured speed, PI duty correction, reversal and STOP behavior on the assembled platform. |
+
+
+## TRACTION-ADAPTIVE-STARTUP-002 — Continue ramp until estimator-qualified feedback — 2026-12-27
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Startup acquisition state machine | IMPLEMENTED / HOST_TEST PENDING | A raw first edge moves WAIT_FIRST_EDGE to WAIT_PERIOD and starts the absolute pulse-period timeout. The independent +30‰/10 ms ramp now continues during WAIT_PERIOD and stops only on `feedback_valid`; timeout is checked before a further ramp step. One delayed service turn advances at most one step. | Matching CI host test and STM32F405 compile/link; physical wheel response, pulse timing and duty/current profile. |
+| Contract | UPDATED | The normative startup sequence now distinguishes raw edge capture from estimator-qualified speed and documents both independent absolute deadlines. | Physical behavior. |
+| Physical platform | NOT RUN | No physical result is claimed. | Verify ramp under real wheel load, valid period qualification, timeout behavior and coordinated PI handoff on the assembled platform. |

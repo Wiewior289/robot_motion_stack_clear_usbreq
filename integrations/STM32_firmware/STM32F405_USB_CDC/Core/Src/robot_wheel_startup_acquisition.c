@@ -3,6 +3,26 @@
 #include <limits.h>
 #include <stddef.h>
 
+static void advance_startup_duty_ramp(
+    RobotWheelStartupAcquisition *acquisition,
+    uint32_t now_us)
+{
+    uint32_t next_duty;
+
+    if ((acquisition->current_duty_permille >=
+         ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) ||
+        ((uint32_t)(now_us - acquisition->last_duty_step_at_us) <
+         ROBOT_WHEEL_STARTUP_DUTY_STEP_INTERVAL_US))
+        return;
+
+    next_duty = (uint32_t)acquisition->current_duty_permille +
+                ROBOT_WHEEL_STARTUP_DUTY_STEP_PERMILLE;
+    acquisition->current_duty_permille =
+        (next_duty > ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) ?
+        ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE : (uint16_t)next_duty;
+    acquisition->last_duty_step_at_us = now_us;
+}
+
 uint8_t RobotWheelStartupAcquisition_ValidateConfig(
     const RobotWheelStartupAcquisitionConfig *config)
 {
@@ -100,20 +120,7 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
                 return ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT;
             }
 
-            if ((acquisition->current_duty_permille <
-                 ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) &&
-                ((uint32_t)(now_us - acquisition->last_duty_step_at_us) >=
-                 ROBOT_WHEEL_STARTUP_DUTY_STEP_INTERVAL_US))
-            {
-                uint32_t next_duty =
-                    (uint32_t)acquisition->current_duty_permille +
-                    ROBOT_WHEEL_STARTUP_DUTY_STEP_PERMILLE;
-                acquisition->current_duty_permille =
-                    (next_duty > ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE) ?
-                    ROBOT_WHEEL_STARTUP_RAMP_MAX_PERMILLE : (uint16_t)next_duty;
-                acquisition->last_duty_step_at_us = now_us;
-            }
-
+            advance_startup_duty_ramp(acquisition, now_us);
             return ROBOT_WHEEL_STARTUP_OK;
         }
     }
@@ -131,6 +138,12 @@ RobotWheelStartupAcquisitionResult RobotWheelStartupAcquisition_Update(
         return ROBOT_WHEEL_STARTUP_PERIOD_TIMEOUT;
     }
 
+    /*
+     * A raw edge starts the period-validity window, but does not yet provide
+     * a trustworthy speed. Keep ramping until the estimator supplies a valid
+     * direction-qualified period or the absolute period timeout expires.
+     */
+    advance_startup_duty_ramp(acquisition, now_us);
     return ROBOT_WHEEL_STARTUP_OK;
 }
 

@@ -401,214 +401,72 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     }
 
     private void buildUi() {
-        LinearLayout screen = new LinearLayout(this);
-        screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setPadding(16, 10, 16, 8);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(16, 10, 16, 10);
 
-        // Fixed-height live area: telemetry text must never push tuning controls.
         TextView title = new TextView(this);
-        title.setText("ROBOT MOTION LINK / IMU → STM32");
-        title.setTextSize(19);
-        screen.addView(title);
+        title.setText("ROBOT TRACTION / MANUAL CONSOLE");
+        title.setTextSize(20);
+        root.addView(title);
 
         statusView = new TextView(this);
         statusView.setTextSize(12);
-        statusView.setMinHeight(dp(88));
-        statusView.setMaxLines(6);
+        statusView.setMinHeight(dp(54));
+        statusView.setMaxLines(4);
         statusView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        screen.addView(statusView);
+        root.addView(statusView);
 
-        LinearLayout diagnosticButtons = new LinearLayout(this);
-        diagnosticButtons.setOrientation(LinearLayout.HORIZONTAL);
-        diagnosticStartButton = new Button(this);
-        diagnosticStartButton.setText("START DRIVE DIAGNOSTICS");
-        diagnosticStartButton.setOnClickListener(v -> startMotionDiagnosticRecording());
-        diagnosticButtons.addView(diagnosticStartButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        diagnosticStopButton = new Button(this);
-        diagnosticStopButton.setText("STOP & SAVE");
-        diagnosticStopButton.setEnabled(false);
-        diagnosticStopButton.setOnClickListener(v -> stopMotionDiagnosticRecording());
-        diagnosticButtons.addView(diagnosticStopButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        screen.addView(diagnosticButtons);
-        diagnosticStatusView = new TextView(this);
-        diagnosticStatusView.setText("Drive diagnostics: OFF");
-        diagnosticStatusView.setTextSize(11);
-        screen.addView(diagnosticStatusView);
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout connectionRow = new LinearLayout(this);
         connectButton = new Button(this);
-        connectButton.setText("CONNECT");
+        connectButton.setText("CONNECT USB");
         connectButton.setOnClickListener(v -> scanDevices());
-        buttons.addView(connectButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        startButton = new Button(this);
-        startButton.setText("START");
-        startButton.setEnabled(false);
-        startButton.setOnClickListener(v -> startCapture());
-        buttons.addView(startButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        stopButton = new Button(this);
-        stopButton.setText("STOP");
-        stopButton.setEnabled(false);
-        stopButton.setOnClickListener(v -> stopCapture());
-        buttons.addView(stopButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        connectionRow.addView(connectButton, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         motionStopButton = new Button(this);
-        motionStopButton.setText("MOTION STOP");
+        motionStopButton.setText("P0 STOP");
         motionStopButton.setEnabled(false);
         motionStopButton.setOnClickListener(v -> requestMotionStop());
-        buttons.addView(motionStopButton, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        screen.addView(buttons);
+        connectionRow.addView(motionStopButton, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(connectionRow);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(0, dp(8), 0, dp(16));
+
+        addManualControlPanel(content);
+        addStartupDutyControls(content);
 
         eventView = new TextView(this);
-        eventView.setTextSize(15);
-        eventView.setText("Event: NONE");
-        eventView.setMinHeight(dp(64));
-        eventView.setMaxLines(3);
-        eventView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        screen.addView(eventView);
+        eventView.setTextSize(12);
+        eventView.setText("Command result: waiting for STM32");
+        eventView.setMinHeight(dp(36));
+        content.addView(eventView);
 
-        countersView = new TextView(this);
-        countersView.setTextSize(11);
-        countersView.setMinHeight(dp(36));
-        countersView.setMaxLines(2);
-        countersView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        screen.addView(countersView);
-
-        TextView tuningHeading = new TextView(this);
-        tuningHeading.setText("STM32 DETECTOR TUNING");
-        tuningHeading.setTextSize(16);
-        screen.addView(tuningHeading);
-
-        // Only the tuning panel scrolls. Its position is independent of live telemetry.
-        LinearLayout tuningRoot = new LinearLayout(this);
-        tuningRoot.setOrientation(LinearLayout.VERTICAL);
-        tuningRoot.setPadding(0, 0, 0, dp(12));
-        addTuningPanel(tuningRoot);
-        ScrollView tuningScroll = new ScrollView(this);
-        tuningScroll.setFillViewport(false);
-        tuningScroll.addView(tuningRoot);
-        screen.addView(tuningScroll, new LinearLayout.LayoutParams(
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout tabs = new LinearLayout(this);
-        Button linkTab = new Button(this);
-        linkTab.setText("LINK");
-        linkTab.setOnClickListener(v -> showBenchPage(false));
-        Button testsTab = new Button(this);
-        testsTab.setText("TESTS / LOCAL");
-        testsTab.setOnClickListener(v -> showBenchPage(true));
-        tabs.addView(linkTab, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tabs.addView(testsTab, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(tabs);
-
-        ScrollView testScroll = new ScrollView(this);
-        LinearLayout testPage = new LinearLayout(this);
-        testPage.setOrientation(LinearLayout.VERTICAL);
-        testPage.setPadding(16, 12, 16, 12);
-        TextView testTitle = new TextView(this);
-        testTitle.setText("BENCH SCENARIOS / ANDROID SIDE");
-        testTitle.setTextSize(18);
-        testPage.addView(testTitle);
-        addManualControlPanel(testPage);
-        TextView testInfo = new TextView(this);
-        testInfo.setText("LOCAL capture never opens or writes USB. Synthetic profiles enter the same bounded sample queue and batch collector as SensorManager samples. They are test vectors, not physical robot motion.");
-        testInfo.setTextSize(12);
-        testPage.addView(testInfo);
-        testStatusView = new TextView(this);
-        testStatusView.setText("Idle");
-        testPage.addView(testStatusView);
-        localCaptureButton = new Button(this);
-        localCaptureButton.setText("CAPTURE REAL IMU / LOCAL CSV");
-        localCaptureButton.setOnClickListener(v -> startLocalPhysicalCapture());
-        testPage.addView(localCaptureButton);
-        String[] profiles = {"STATIONARY", "YAW_ONLY", "SMOOTH_TILT", "DIRECTIONAL_SWEEP", "IMPULSE", "MIXED"};
-        for (String profile : profiles) {
-            Button run = new Button(this);
-            run.setText("RUN LOCAL SYNTHETIC: " + profile);
-            run.setOnClickListener(v -> startSyntheticScenario(profile));
-            testPage.addView(run);
-            Button runUsb = new Button(this);
-            runUsb.setText("RUN USB END-TO-END: " + profile);
-            runUsb.setOnClickListener(v -> startSyntheticUsbScenario(profile));
-            testPage.addView(runUsb);
-        }
-        Button stopLocal = new Button(this);
-        stopLocal.setText("STOP CAPTURE / TEST");
-        stopLocal.setOnClickListener(v -> stopCapture());
-        testPage.addView(stopLocal);
-        Button commandStop = new Button(this);
-        commandStop.setText("QUEUE STM32 MOTION STOP");
-        commandStop.setOnClickListener(v -> {
-            boolean queued = requestMotionStop();
-            if (testStatusView != null) testStatusView.setText("MOTION STOP queued=" + queued
-                    + "; this tests command transport, not physical stop completion.");
-        });
-        testPage.addView(commandStop);
-        Button commandZero = new Button(this);
-        commandZero.setText("QUEUE ZERO-VELOCITY SET_MOTION");
-        commandZero.setOnClickListener(v -> {
-            boolean queued = requestSetMotion(0, 0, 500, 0);
-            if (testStatusView != null) testStatusView.setText("ZERO SET_MOTION queued=" + queued
-                    + "; firmware may reject while controller is not ready.");
-        });
-        testPage.addView(commandZero);
-        Button runLocalSuite = new Button(this);
-        runLocalSuite.setText("RUN FULL LOCAL SUITE (5 x 8 s)");
-        runLocalSuite.setOnClickListener(v -> startAutomaticSuite(false));
-        testPage.addView(runLocalSuite);
-        Button runUsbSuite = new Button(this);
-        runUsbSuite.setText("RUN FULL USB SUITE (5 x 8 s)");
-        runUsbSuite.setOnClickListener(v -> startAutomaticSuite(true));
-        testPage.addView(runUsbSuite);
-        Button cancelSuite = new Button(this);
-        cancelSuite.setText("CANCEL AUTOMATIC SUITE");
-        cancelSuite.setOnClickListener(v -> cancelAutomaticSuite());
-        testPage.addView(cancelSuite);
-        Button ramView = new Button(this);
-        ramView.setText("VIEW LAST RAM BUFFER");
-        ramView.setOnClickListener(v -> showRecentRamRows());
-        testPage.addView(ramView);
-        Button timingSnapshot = new Button(this);
-        timingSnapshot.setText("STM32 SERVICE TIMING / SNAPSHOT");
-        timingSnapshot.setOnClickListener(v -> queueServiceTiming(ServiceTimingV1.OP_SNAPSHOT));
-        testPage.addView(timingSnapshot);
-        Button timingReset = new Button(this);
-        timingReset.setText("STM32 SERVICE TIMING / RESET");
-        timingReset.setOnClickListener(v -> queueServiceTiming(ServiceTimingV1.OP_RESET));
-        testPage.addView(timingReset);
-        TextView timingInfo = new TextView(this);
-        timingInfo.setText("STM32 timing requests are P2 diagnostics sent by the existing TX owner. Reset returns the pre-reset snapshot; after its ACK, request SNAPSHOT again to verify reset.");
-        testPage.addView(timingInfo);
-        testScroll.addView(testPage);
-        testPageView = testScroll;
-        linkPageView = screen;
-        root.addView(screen, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(testScroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        testPageView.setVisibility(View.GONE);
+        /* Retain non-visible capture controls for safe shutdown of legacy IMU code. */
+        startButton = new Button(this);
+        stopButton = new Button(this);
         setContentView(root);
+        refreshStatus();
     }
 
 
     private void addManualControlPanel(LinearLayout root) {
         TextView heading = new TextView(this);
-        heading.setText("TRACTION MANUAL CONSOLE / BENCH CONTROL V1");
+        heading.setText("MANUAL TRACTION");
         heading.setTextSize(17);
         root.addView(heading);
 
         manualControlStatusView = new TextView(this);
-        manualControlStatusView.setText("Controller state: UNKNOWN / no confirmed response");
-        manualControlStatusView.setMinHeight(dp(44));
+        manualControlStatusView.setText("Controller: UNKNOWN / no confirmed STM32 response");
+        manualControlStatusView.setMinHeight(dp(42));
         root.addView(manualControlStatusView);
 
         LinearLayout armRow = new LinearLayout(this);
@@ -622,23 +480,18 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         disarm.setOnClickListener(v -> requestBenchControl(BenchControlV1.OP_DISARM));
         armRow.addView(disarm, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button stop = new Button(this);
-        stop.setText("P0 STOP");
-        stop.setOnClickListener(v -> requestMotionStop());
-        armRow.addView(stop, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(armRow);
 
         TextView linearLabel = new TextView(this);
-        linearLabel.setText("LINEAR VELOCITY: 120 mm/s");
+        linearLabel.setText("LINEAR SPEED: " + manualLinearVelocityMmS + " mm/s");
         root.addView(linearLabel);
         SeekBar linearVelocity = new SeekBar(this);
         linearVelocity.setMax(70);
-        linearVelocity.setProgress(70);
+        linearVelocity.setProgress(Math.max(0, Math.min(70, manualLinearVelocityMmS - 50)));
         linearVelocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 manualLinearVelocityMmS = 50 + value;
-                linearLabel.setText("LINEAR VELOCITY: " + manualLinearVelocityMmS + " mm/s");
+                linearLabel.setText("LINEAR SPEED: " + manualLinearVelocityMmS + " mm/s");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
@@ -646,15 +499,15 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(linearVelocity);
 
         TextView angularLabel = new TextView(this);
-        angularLabel.setText("ANGULAR VELOCITY: 400 mrad/s");
+        angularLabel.setText("ANGULAR SPEED: " + manualAngularVelocityMradS + " mrad/s");
         root.addView(angularLabel);
         SeekBar angularVelocity = new SeekBar(this);
         angularVelocity.setMax(550);
-        angularVelocity.setProgress(350);
+        angularVelocity.setProgress(Math.max(0, Math.min(550, manualAngularVelocityMradS - 50)));
         angularVelocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 manualAngularVelocityMradS = 50 + value;
-                angularLabel.setText("ANGULAR VELOCITY: "
+                angularLabel.setText("ANGULAR SPEED: "
                         + manualAngularVelocityMradS + " mrad/s");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
@@ -663,64 +516,44 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(angularVelocity);
 
         TextView leaseLabel = new TextView(this);
-        leaseLabel.setText("MOVE lease: 500 ms");
+        leaseLabel.setText("COMMAND LEASE: " + manualLeaseMs + " ms");
         root.addView(leaseLabel);
         SeekBar lease = new SeekBar(this);
         lease.setMax(1900);
-        lease.setProgress(400);
+        lease.setProgress(Math.max(0, Math.min(1900, manualLeaseMs - 100)));
         lease.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                 manualLeaseMs = 100 + value;
-                leaseLabel.setText("MOVE lease: " + manualLeaseMs + " ms");
+                leaseLabel.setText("COMMAND LEASE: " + manualLeaseMs + " ms");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
         root.addView(lease);
 
-        TextView heartbeatLabel = new TextView(this);
-        heartbeatLabel.setText("HEARTBEAT interval: 500 ms (Android producer cadence)");
-        root.addView(heartbeatLabel);
-        SeekBar heartbeat = new SeekBar(this);
-        heartbeat.setMax(1900);
-        heartbeat.setProgress(400);
-        heartbeat.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                heartbeatPeriodMs = 100L + value;
-                heartbeatLabel.setText("HEARTBEAT interval: " + heartbeatPeriodMs
-                        + " ms (Android producer cadence)");
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) {
-                if (captureRunning.get() || manualControlSessionActive)
-                    startHeartbeatProducer();
-            }
-        });
-        root.addView(heartbeat);
-
         LinearLayout directions = new LinearLayout(this);
-        Button forward = directionButton("FORWARD", 1, 0);
         Button reverse = directionButton("REVERSE", -1, 0);
-        Button left = directionButton("ROTATE LEFT", 0, 1);
-        Button right = directionButton("ROTATE RIGHT", 0, -1);
-        directions.addView(forward, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button forward = directionButton("FORWARD", 1, 0);
         directions.addView(reverse, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        directions.addView(forward, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(directions);
+
         LinearLayout turns = new LinearLayout(this);
+        Button left = directionButton("ROTATE LEFT", 0, 1);
+        Button right = directionButton("ROTATE RIGHT", 0, -1);
         turns.addView(left, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         turns.addView(right, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(turns);
+
         TextView note = new TextView(this);
-        note.setText("Hold a direction to request motion; release sends P0 STOP. "
-                + "STM32 acceptance is authoritative. USB TX is not proof of physical movement.");
+        note.setText("Hold a direction to refresh SET_MOTION. Releasing sends P0 STOP. "
+                + "USB transmission is not proof of physical movement.");
+        note.setTextSize(12);
         root.addView(note);
-        TextView safetyNote = new TextView(this);
-        safetyNote.setText("STM32 link-watchdog timeout is firmware configuration, not this Android slider. It is not commissioned in the current zeroed controller profile.");
-        root.addView(safetyNote);
     }
 
     private void addStartupDutyControls(LinearLayout root) {
@@ -1813,11 +1646,6 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 .setMessage(text.toString())
                 .setPositiveButton("CLOSE", null)
                 .show();
-    }
-
-    private void showBenchPage(boolean tests) {
-        if (linkPageView != null) linkPageView.setVisibility(tests ? View.GONE : View.VISIBLE);
-        if (testPageView != null) testPageView.setVisibility(tests ? View.VISIBLE : View.GONE);
     }
 
     @Override public void onSample(ImuSample sample,

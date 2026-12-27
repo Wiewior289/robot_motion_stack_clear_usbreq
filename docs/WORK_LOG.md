@@ -280,3 +280,12 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - The first CI build for snapshot commit `912f853` passed the ring codec and bench tests but stopped while compiling the traction adapter test because the new diagnostic event constant was not visible in the traction service translation unit or adapter regression.
 - Added the direct `robot_motion_diagnostic_v1.h` dependency to the production traction service and its host test. No runtime behavior or event layout changed.
 - Revalidation is pending on the combined current branch HEAD; the earlier failed run is retained as a failed intermediate result.
+
+
+## 2026-12-27 — Final CI verification for diagnostic ring, fault snapshot and startup ramp
+
+- Current verified branch HEAD at this evidence update: `60094369897526078359e8b632027dcce31c5ce4`.
+- STM32F405 Actions run [52107876113](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876113): all host regressions passed, including diagnostic ring reserve/critical enqueue, adapter pre-clear fault snapshot, bench critical routing and startup acquisition ramp tests; static observer contract passed; ARM compiler target build and link passed.
+- Firmware artifact `STM32F405_USB_CDC-firmware`: 879,080 bytes; artifact ID `17976005152`; expiry 2027-03-27.
+- Android Actions run [52107876194](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876194): build and unit tests passed. APK artifact `robot-motion-android-debug-60094369897526078359e8b632027dcce31c5ce4`: 1,883,411 bytes; artifact ID `17975750934`; expiry 2027-01-26.
+- These results establish source/host tests and target compilation only. Physical motor/encoder response, fault injection, real USB CDC exchange and Android installation remain NOT RUN.

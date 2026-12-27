@@ -207,6 +207,17 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 
 | Evidence | Status | What is established | What remains unverified |
 |---|---|---|---|
-| Startup acquisition state machine | IMPLEMENTED / HOST_TEST PENDING | A raw first edge moves WAIT_FIRST_EDGE to WAIT_PERIOD and starts the absolute pulse-period timeout. The independent +30‰/10 ms ramp now continues during WAIT_PERIOD and stops only on `feedback_valid`; timeout is checked before a further ramp step. One delayed service turn advances at most one step. | Matching CI host test and STM32F405 compile/link; physical wheel response, pulse timing and duty/current profile. |
+| Startup acquisition state machine | HOST_TESTED / CI_CONFIRMED | STM32 run [52107876113](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876113) passed the startup acquisition regression, all other STM32 host tests, static observer contract and STM32F405 compile/link. A raw first edge moves WAIT_FIRST_EDGE to WAIT_PERIOD and starts the absolute pulse-period timeout. The +30‰/10 ms ramp continues during WAIT_PERIOD and stops only on `feedback_valid`; timeout precedes a ramp step and a delayed service call advances at most one step. | Physical wheel response, pulse timing, current profile and closed-loop stability. |
 | Contract | UPDATED | The normative startup sequence now distinguishes raw edge capture from estimator-qualified speed and documents both independent absolute deadlines. | Physical behavior. |
 | Physical platform | NOT RUN | No physical result is claimed. | Verify ramp under real wheel load, valid period qualification, timeout behavior and coordinated PI handoff on the assembled platform. |
+
+
+## TRACTION-FAULT-SNAPSHOT-001 — Final CI verification — 2026-12-27
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Diagnostic ring | PASS | STM32 run [52107876113](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876113): 127 normal records are admitted, normal overflow is counted, and the critical fault record occupies slot 128 without overwriting FIFO contents. | Ring behavior under a hardware-generated sustained producer/consumer load. |
+| Fault snapshot and routing | PASS | Same run: adapter regression verifies one pre-clear snapshot with cause, failing wheel, estimator state and pre-reset duty; bench regression verifies the snapshot uses the critical ring slot. Static observer contract passed. | Physical fault injection and verification of the full Android CSV row from the target board. |
+| STM32F405 firmware | PASS / ARTIFACT UPLOADED | Same run compiled and linked the firmware. Artifact `STM32F405_USB_CDC-firmware`, 879,080 bytes, expires 2027-03-27. | Flash and run on physical STM32F405. |
+| Android | PASS / APK ARTIFACT UPLOADED | Android run [52107876194](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52107876194), artifact `robot-motion-android-debug-60094369897526078359e8b632027dcce31c5ce4`, 1,883,411 bytes, expires 2027-01-26. Includes CSV label for event 0x001F. | Install and verify CSV capture on target Android phone. |
+| Physical traction platform | NOT RUN | No hardware runtime result is claimed. | Confirm event timestamp/encoding, ring reserve under live polling, raw-edge ramp continuation, measured speed and shared PI handoff. |

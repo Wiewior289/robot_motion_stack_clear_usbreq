@@ -159,7 +159,7 @@ The Android application should eventually display STM32-authoritative records:
 
 Android may cache and render records, but it must not invent movement boundaries from button presses, refresh timers or local command submission. If a response is missing or stale, the UI must show unavailable/stale rather than a fabricated zero or completed movement.
 
-The existing eventView/command-result text is not an event history. The existing motion diagnostic channel is a low-level causal recorder. A future operator-facing Events view must distinguish:
+The Android main screen now has a read-only TRACTION LIVE MONITOR fed by the existing opt-in motion diagnostic channel. It displays the latest per-wheel target, estimated speed, PI duty, cumulative pulse count and encoder edge age. This is diagnostic telemetry, not per-movement pulse accounting; the panel labels cumulative counts explicitly. The CSV recorder remains available from the same start/stop controls. The existing eventView/command-result text is not an event history. The existing motion diagnostic channel is a low-level causal recorder. A future operator-facing Events view must distinguish:
 1. diagnostic trace records;
 2. qualified robot events;
 3. procedure lifecycle records.
@@ -168,7 +168,7 @@ These are different data classes and should not be collapsed into one generic ev
 
 ## 7. Staged implementation plan
 
-1. **Traction observability and hardware diagnosis (current priority).** Expose left/right wheel targets, estimated speeds, PI outputs, pulse counts/ages and output snapshots. Verify equal straight-line setpoints first, then compare speed/PI/encoder behavior. No IMU integration.
+1. **Traction observability and hardware diagnosis (current priority).** The Android live monitor exposes left/right targets, estimated speeds, PI outputs, cumulative pulse counts and edge ages through the existing diagnostic channel. Verify equal straight-line setpoints first, then compare speed/PI/encoder behavior. Output snapshots remain available in the CSV diagnostic trace. No IMU integration.
 2. **Per-movement encoder result.** Add a small STM32-owned baseline/finalization state tied to the active controller movement. Refresh commands preserve the baseline. P0 STOP finalizes only after feedback-qualified STOPPED. Android retains the last completed result.
 3. **Operation lifecycle extension only if needed.** Do not introduce a general motion_operation_id registry unless command correlation, diagnostic retention or future procedure composition proves it necessary.
 4. **Telemetry transport.** Implement the existing PLATFORM_TELEMETRY_V1 contract or define a reviewed additive telemetry message. Preserve existing wire bytes and golden vectors. Add C/Java codecs and independent literal golden vectors for any new fields.

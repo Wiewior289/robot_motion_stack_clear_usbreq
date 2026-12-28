@@ -202,6 +202,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private Button diagnosticStartButton;
     private Button diagnosticStopButton;
     private TextView diagnosticStatusView;
+    private TextView tractionMonitorView;
+    private final TractionWheelMonitor[] tractionWheelMonitor = {
+            new TractionWheelMonitor(), new TractionWheelMonitor()
+    };
+    private volatile String tractionFaultSummary = "none";
     private Button applyConfigButton;
     private Button defaultsConfigButton;
     private TextView configStatusView;
@@ -439,6 +444,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         content.setPadding(0, dp(8), 0, dp(16));
 
         addManualControlPanel(content);
+        addTractionMonitorPanel(content);
         addStartupDutyControls(content);
 
         eventView = new TextView(this);
@@ -555,6 +561,132 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
                 + "USB transmission is not proof of physical movement.");
         note.setTextSize(12);
         root.addView(note);
+    }
+
+    private void addTractionMonitorPanel(LinearLayout root) {
+        TextView heading = new TextView(this);
+        heading.setText("TRACTION LIVE MONITOR");
+        heading.setTextSize(17);
+        root.addView(heading);
+
+        tractionMonitorView = new TextView(this);
+        tractionMonitorView.setTextSize(13);
+        tractionMonitorView.setText("LEFT  target: n/a | speed: n/a | PI: n/a\n"
+                + "RIGHT target: n/a | speed: n/a | PI: n/a\n"
+                + "Encoder cumulative: L n/a / R n/a\n"
+                + "Start drive diagnostics to receive STM32 wheel observations.");
+        tractionMonitorView.setMinHeight(dp(88));
+        root.addView(tractionMonitorView);
+
+        diagnosticStatusView = new TextView(this);
+        diagnosticStatusView.setTextSize(11);
+        diagnosticStatusView.setText("Drive diagnostics: stopped");
+        root.addView(diagnosticStatusView);
+
+        LinearLayout row = new LinearLayout(this);
+        diagnosticStartButton = new Button(this);
+        diagnosticStartButton.setText("START LIVE MONITOR + CSV");
+        diagnosticStartButton.setOnClickListener(v -> startMotionDiagnosticRecording());
+        row.addView(diagnosticStartButton, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        diagnosticStopButton = new Button(this);
+        diagnosticStopButton.setText("STOP + SAVE CSV");
+        diagnosticStopButton.setEnabled(false);
+        diagnosticStopButton.setOnClickListener(v -> stopMotionDiagnosticRecording());
+        row.addView(diagnosticStopButton, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(row);
+
+        TextView note = new TextView(this);
+        note.setText("Read-only STM32 observations. Target, estimated speed, PI duty and "
+                + "cumulative encoder pulses are shown separately. Counts are not yet "
+                + "per-movement deltas.");
+        note.setTextSize(11);
+        root.addView(note);
+    }
+
+    private static final class TractionWheelMonitor {
+        int targetMmS;
+        int measuredSpeedMmS;
+        int piDutyPermille;
+        long cumulativePulseCount = -1L;
+        long edgeAgeMs = -1L;
+        boolean targetKnown;
+        boolean speedKnown;
+        boolean piKnown;
+        boolean feedbackValid;
+    }
+
+    private void resetTractionMonitor() {
+        synchronized (tractionWheelMonitor) {
+            for (TractionWheelMonitor wheel : tractionWheelMonitor) {
+                wheel.targetKnown = false;
+                wheel.speedKnown = false;
+                wheel.piKnown = false;
+                wheel.feedbackValid = false;
+                wheel.cumulativePulseCount = -1L;
+                wheel.edgeAgeMs = -1L;
+            }
+            tractionFaultSummary = "none";
+        }
+        renderTractionMonitor();
+    }
+
+    private void acceptTractionDiagnostic(MotionDiagnosticEventV1.Record record) {
+        if (record == null) return;
+        synchronized (tractionWheelMonitor) {
+            if (record.eventCode == 10 && (record.arg0 == 0 || record.arg0 == 1)) {
+                TractionWheelMonitor wheel = tractionWheelMonitor[record.arg0];
+                wheel.measuredSpeedMmS = record.arg1;
+                wheel.speedKnown = true;
+                wheel.cumulativePulseCount = record.arg2;
+                wheel.edgeAgeMs = record.arg3;
+                wheel.feedbackValid = (record.eventFlags & 2) == 0;
+            } else if (record.eventCode == 12 && (record.arg0 == 0 || record.arg0 == 1)) {
+                TractionWheelMonitor wheel = tractionWheelMonitor[record.arg0];
+                wheel.targetMmS = record.arg1;
+                wheel.targetKnown = true;
+            } else if (record.eventCode == 13 && (record.arg0 == 0 || record.arg0 == 1)) {
+                TractionWheelMonitor wheel = tractionWheelMonitor[record.arg0];
+                wheel.measuredSpeedMmS = record.arg1;
+                wheel.speedKnown = true;
+                wheel.piDutyPermille = (int) record.arg2;
+                wheel.piKnown = true;
+                wheel.feedbackValid = (record.eventFlags & 2) == 0;
+            } else if (record.eventCode == 31) {
+                tractionFaultSummary = "cause=" + record.arg0
+                        + " packed_state=0x" + Long.toHexString(record.arg2)
+                        + "/0x" + Long.toHexString(record.arg3);
+            }
+        }
+        renderTractionMonitor();
+    }
+
+    private void renderTractionMonitor() {
+        if (tractionMonitorView == null) return;
+        final String rendered;
+        synchronized (tractionWheelMonitor) {
+            TractionWheelMonitor left = tractionWheelMonitor[0];
+            TractionWheelMonitor right = tractionWheelMonitor[1];
+            rendered = "LEFT  target: " + (left.targetKnown ? left.targetMmS + " mm/s" : "n/a")
+                    + " | speed: " + (left.speedKnown ? left.measuredSpeedMmS + " mm/s"
+                    + (left.feedbackValid ? "" : " INVALID") : "n/a")
+                    + " | PI: " + (left.piKnown ? left.piDutyPermille + "‰" : "n/a") + "\n"
+                    + "RIGHT target: " + (right.targetKnown ? right.targetMmS + " mm/s" : "n/a")
+                    + " | speed: " + (right.speedKnown ? right.measuredSpeedMmS + " mm/s"
+                    + (right.feedbackValid ? "" : " INVALID") : "n/a")
+                    + " | PI: " + (right.piKnown ? right.piDutyPermille + "‰" : "n/a") + "\n"
+                    + "Encoder cumulative: L "
+                    + (left.cumulativePulseCount >= 0L ? left.cumulativePulseCount : "n/a")
+                    + " (age " + (left.edgeAgeMs >= 0L ? left.edgeAgeMs + " ms" : "n/a") + ") / R "
+                    + (right.cumulativePulseCount >= 0L ? right.cumulativePulseCount : "n/a")
+                    + " (age " + (right.edgeAgeMs >= 0L ? right.edgeAgeMs + " ms" : "n/a") + ")\n"
+                    + "Last traction fault snapshot: " + tractionFaultSummary;
+        }
+        runOnUiThread(() -> {
+            if (tractionMonitorView != null) tractionMonitorView.setText(rendered);
+        });
     }
 
     private void addStartupDutyControls(LinearLayout root) {
@@ -2430,6 +2562,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             diagnosticCsvWriter = writer;
             diagnosticSequenceTracker.reset();
             diagnosticPollPending.set(false);
+            resetTractionMonitor();
             diagnosticRecorderActive.set(true);
             writer.metadata("RECORDER_START", SystemClock.elapsedRealtimeNanos(),
                     activeTransportGeneration, Integer.toUnsignedLong(sessionId));
@@ -2513,10 +2646,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             if (writer != null) writer.metadata("POLL_COMPLETED;records=" + response.records.size()
                     + ";rtt_ns=" + raw.rttNs, SystemClock.elapsedRealtimeNanos(),
                     queuedGeneration, Integer.toUnsignedLong(raw.response.sessionId));
-            if (writer == null || !diagnosticRecorderActive.get()) return;
             long elapsed = SystemClock.elapsedRealtimeNanos();
             long wall = System.currentTimeMillis();
             for (MotionDiagnosticEventV1.Record record : response.records) {
+                acceptTractionDiagnostic(record);
+                if (writer == null || !diagnosticRecorderActive.get()) continue;
                 long gap = diagnosticSequenceTracker.accept(record.sequence);
                 String detail = "source=" + diagnosticSourceName(record.sourceId)
                         + ";event=" + diagnosticEventName(record.eventCode);

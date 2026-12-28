@@ -318,3 +318,17 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - CI: NOT RUN (documentation-only commit).
 - Hardware validation: NOT RUN.
 - Status: DESIGN DOCUMENT ADDED / IMPLEMENTATION NOT STARTED.
+
+
+## 2026-12-28 — TRACTION-LIVE-MONITOR-001 — Per-wheel traction observability in Android
+
+- Branch: `feature/independent-startup-duty-sliders-2026-12-25`.
+- Source commit: `3f0b98ac0e7819066637d235726098ece22bced8`.
+- Added a read-only TRACTION LIVE MONITOR to the simplified Android manual console.
+- The monitor consumes existing MOTION_DIAGNOSTIC_EVENT_CHANNEL_V1 records through the existing TX owner and displays independent left/right target, estimated speed, PI duty, cumulative encoder count and edge age. It also displays the latest traction fault snapshot.
+- Restored an explicit start/stop surface for the existing opt-in diagnostic CSV recorder; the existing 10 Hz diagnostic polling and P2 scheduling remain unchanged.
+- No firmware source, wire layout, IMU logic, motor-control policy or safety behavior changed.
+- Important limitation: displayed encoder values are cumulative since encoder initialization. Per-movement baseline/finalization and retained movement delta are NOT implemented by this commit.
+- Android CI run `52382869899`: PASS, including CZAR host tests, Android unit tests, APK assembly and artifact upload. Artifact ID `18086586950`, 1,881,235 bytes, expires 2027-01-27.
+- Physical USB CDC, monitor freshness under real motor load, encoder signal integrity and motor response: NOT RUN.
+- Status: ANDROID SOURCE IMPLEMENTED / ANDROID CI CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.

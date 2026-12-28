@@ -302,3 +302,19 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Added a product-boundary note: the two-stage pattern is only a BLDC adaptation hypothesis until the exact driver input/feedback contract is verified; no L298N assumptions are exported to the mower.
 - No wire protocol bytes, IDs, field layouts, Android UI or safety policy changed.
 - Validation: pending exact-HEAD STM32 host suite, static observer contract and STM32F405 compile/link; physical startup, current and handoff remain NOT RUN.
+
+
+## 2026-12-28 — MOTION-GLUE-001 — Motion operation identity and event architecture
+
+- Branch: `feature/independent-startup-duty-sliders-2026-12-25`.
+- Base HEAD inspected: `02e2db3241bb7c84dd2917af03817db26081a7cf`.
+- Documentation commit: `7a6e66b0745cdf86aca91dcdd29b4bcd3c9dfa03`.
+- Added `docs/architecture/MOTION_OPERATION_AND_EVENT_GLUE_DESIGN.md`.
+- Recorded the implementation boundary: motion platform stabilization first; IMU detector/data path remains paused and disconnected from motion/event policy; no YOLO, INA226 recovery policy, autonomous obstacle response or protocol V1 changes.
+- Documented existing cumulative left/right encoder counts and PLATFORM_TELEMETRY_V1 semantics, and separated command_id, proposed motion_operation_id and future procedure_id.
+- Defined a proposed operation accounting model that preserves cumulative counters, treats deltas as unsigned pulse magnitudes, requires adapter-confirmed direction epochs for signed accumulation, and keeps invalid feedback distinct from zero.
+- Defined future event/procedure responsibilities as architecture only. No runtime manager, protocol codec, Android UI or firmware source was changed.
+- Validation: reviewed branch README, canonical contract index, motion/traction and safety contracts, protocol index, PLATFORM_TELEMETRY_V1, MOTION_DIAGNOSTIC_EVENT_CHANNEL_V1, Android IMU architecture and axis-convention documents, and current dispatcher/application source.
+- CI: NOT RUN (documentation-only commit).
+- Hardware validation: NOT RUN.
+- Status: DESIGN DOCUMENT ADDED / IMPLEMENTATION NOT STARTED.

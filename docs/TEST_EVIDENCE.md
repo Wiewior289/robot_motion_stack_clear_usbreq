@@ -232,3 +232,14 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | Firmware configuration | SOURCE UPDATED | Runtime and session-reset default both use 500‰; period timeout remains 50 ms. | Actual breakaway margin, current peak and reverse behavior on hardware. |
 | Mower BLDC applicability | HYPOTHESIS ONLY | Contract records a reusable pattern only where the exact BLDC module supports PWM/direction and provides suitable feedback. | Exact driver model, input semantics, telemetry/feedback, arming, internal loops and safety interface. |
 | Physical platform | NOT RUN | No physical result is claimed. | Measure both wheels, both directions, PWM/current profile, first-edge timing, held duty and PI handoff transient. |
+
+
+## TRACTION-LIVE-MONITOR-001 — Android per-wheel diagnostic view — 2026-12-28
+
+| Evidence | Status | What is established | What remains unverified |
+|---|---|---|---|
+| Android live monitor | ANDROID CI CONFIRMED | Added a read-only main-screen monitor for independent left/right wheel target, estimated speed, PI duty, cumulative encoder pulse count and edge age. It consumes existing MOTION_DIAGNOSTIC_EVENT_CHANNEL_V1 records through the existing TX owner and 10 Hz opt-in diagnostic poll. Existing CSV recording remains available. | Physical USB CDC exchange, event freshness/ring behavior under motor operation and correctness against independent oscilloscope/tachometer measurements. |
+| Android CI | PASS | [Run 52382869899](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52382869899), exact source commit `3f0b98ac0e7819066637d235726098ece22bced8`: CZAR host tests, Android unit tests, debug APK assembly and artifact upload passed. | Install and verify on target phone. |
+| APK artifact | UPLOADED | `robot-motion-android-debug-3f0b98ac0e7819066637d235726098ece22bced8`, 1,881,235 bytes; artifact ID `18086586950`; expires 2027-01-27. | Physical install and USB session validation. |
+| Per-movement pulse result | NOT IMPLEMENTED | This change displays the STM32 cumulative left/right counts. It does not yet capture a per-movement baseline or retain a final movement delta after feedback-qualified STOPPED. | STM32-owned start baseline and STOPPED finalization, additive result transport, Android retained-result state and host regressions. |
+| Physical traction | NOT RUN | No motor, encoder or stop behavior is claimed by Android CI. | Verify equal straight-line targets, per-wheel speed/PI response, encoder pulse progression and final stop result on the assembled platform. |

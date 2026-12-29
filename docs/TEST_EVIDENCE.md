@@ -243,3 +243,18 @@ The 1 ms scheduler period and 250 µs start-lateness threshold were not relaxed.
 | APK artifact | UPLOADED | `robot-motion-android-debug-3f0b98ac0e7819066637d235726098ece22bced8`, 1,881,235 bytes; artifact ID `18086586950`; expires 2027-01-27. | Physical install and USB session validation. |
 | Per-movement pulse result | NOT IMPLEMENTED | This change displays the STM32 cumulative left/right counts. It does not yet capture a per-movement baseline or retain a final movement delta after feedback-qualified STOPPED. | STM32-owned start baseline and STOPPED finalization, additive result transport, Android retained-result state and host regressions. |
 | Physical traction | NOT RUN | No motor, encoder or stop behavior is claimed by Android CI. | Verify equal straight-line targets, per-wheel speed/PI response, encoder pulse progression and final stop result on the assembled platform. |
+
+## TRACTION-ADAPTIVE-DUTY-001 — Independent edge-window controller, 2026-12-29
+
+| Gate | State | Evidence / limitation |
+|---|---|---|
+| Source & contract audit | CONFIRMED | Reviewed existing PI Ki=0, linear FF, shared handoff gate, physical startup acquisition and Android monitor. Updated traction contract supersedes shared handoff. |
+| Independent controller host tests | CI PASS | STM32 run [52604980304](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980304), exact commit `db222398b1af4e3ac5f26205a122fac5bff918d6`. |
+| Traction adapter integration | CI PASS | Same run exercises independent STARTUP to CLOSED_LOOP transitions, active peer correcting late edge during other wheel STARTUP, common fault. |
+| STM32F405 firmware compile/link | CI PASS | Same run, firmware artifact uploaded. Current HEAD validation still requires checking newer changes. |
+| Android APK + unit tests | CI PASS | [52604980176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980176) on same commit. Later UI label requires exact-HEAD Android confirmation. |
+| Protocol | NO WIRE MODIFICATIONS | Existing CZAR/diagnostic events used without introducing new bytes. |
+| Initial hardware trial | NOT RUN | First wheels lifted with short supervised motion, compare each cumulative count, estimated speed, applied Duty and fault. Then one-wheel load asymmetry, surface change, STOP. |
+| Electrical/thermal commissioning | NOT RUN | No measured L298N current, motor stall current, duty-to-torque curve, temperature or loaded scheduler latency. |
+| ESP32 UART diagnostics | DEFERRED | Only after basic physical traction validation. |
+

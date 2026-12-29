@@ -15,6 +15,7 @@ on:
       - fix/i2c-nonblocking-motion-scheduler-2026-12-25
       - fix/scheduler-fault-lockout-stop-timing-2026-12-25
       - feature/independent-startup-duty-sliders-2026-12-25
+      - feature/adaptive-wheel-duty-control-2026-12-29
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"
@@ -304,6 +305,7 @@ jobs:
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_stop_qualifier.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_platform_adapter.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_stm32_vacuum_traction_service.c \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_adaptive_wheel_duty.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_wheel_startup_acquisition.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_link_v1.c \
             integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_control_dispatcher.c \
@@ -379,6 +381,15 @@ jobs:
             docs/STM32_INTEGRATIONS/test_robot_relay_permit_policy.c \
             -o "$RUNNER_TEMP/test_robot_relay_permit_policy"
           "$RUNNER_TEMP/test_robot_relay_permit_policy"
+
+      - name: Adaptive wheel duty independent-controller host tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic \
+            -Iintegrations/STM32_firmware/STM32F405_USB_CDC/Core/Inc \
+            integrations/STM32_firmware/STM32F405_USB_CDC/Core/Src/robot_adaptive_wheel_duty.c \
+            docs/STM32_INTEGRATIONS/test_robot_adaptive_wheel_duty.c \
+            -o "$RUNNER_TEMP/test_robot_adaptive_wheel_duty"
+          "$RUNNER_TEMP/test_robot_adaptive_wheel_duty"
 
       - name: Install ARM GNU Toolchain
         run: |

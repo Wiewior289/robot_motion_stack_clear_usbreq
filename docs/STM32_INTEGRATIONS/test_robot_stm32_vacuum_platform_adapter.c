@@ -1166,9 +1166,9 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(pi_last_update_us == 4000U);
 
     /*
-     * A second wheel becoming active closes the shared PI update gate.
-     * The already-running wheel holds its applied duty while the new wheel
-     * executes its own startup acquisition.
+     * A second wheel entering STARTUP must NOT freeze the existing
+     * closed-loop wheel. The right motor independently compensates late
+     * edges while the left acquires its own period.
      */
     assert(RobotStm32VacuumPlatformAdapter_SetBodyVelocityTarget(
         &adapter, 200, 1000) == 1U);
@@ -1188,7 +1188,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
-    assert(drive.right_command_permille == right_hold_duty);
+    assert(drive.right_command_permille == right_hold_duty + 75);
     assert(adapter.last_pi_update_us == 6000U);
 
     g_snapshot.snapshot_timestamp_us = 7000U;
@@ -1200,8 +1200,8 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
-    assert(drive.right_command_permille == right_hold_duty);
-    assert(adapter.last_pi_update_us == pi_last_update_us);
+    assert(drive.right_command_permille == right_hold_duty + 75);
+    assert(adapter.last_pi_update_us == 7000U);
 
     g_snapshot.snapshot_timestamp_us = 8000U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
@@ -1212,18 +1212,17 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.handoff_complete == 1U);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
-    assert(drive.right_command_permille == right_hold_duty);
+    assert(drive.right_command_permille == right_hold_duty + 75);
     assert(adapter.pi_state[ROBOT_WHEEL_ENCODER_RIGHT].integral_permille ==
            right_integral_before_reacquisition);
     assert(adapter.last_pi_update_us == 8000U);
 
-    /* The existing peer resumes PI on the following tick using its preserved
-     * integrator and the new target, without a second startup handoff. */
+    /* The right peer keeps compensating late feedback while left handoff is independent. */
     g_snapshot.snapshot_timestamp_us = 9000U;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.last_pi_update_us == 9000U);
-    assert(drive.right_command_permille >= right_hold_duty);
+    assert(drive.right_command_permille >= right_hold_duty + 75);
 }
 
 

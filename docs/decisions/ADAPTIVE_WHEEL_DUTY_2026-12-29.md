@@ -1,0 +1,28 @@
+# Adaptive wheel duty — owner intent and implementation plan (2026-12-29)
+
+Status: approved design direction; implementation and validation pending. This note does not yet supersede the normative traction contract.
+
+Base: 56dd97a1dfb3ddc2435fb917d61cee69c28ff191.
+
+## Goals
+- Preserve independent startup: 500 permille, +75 every 30 ms until first edge; hold until qualified second edge.
+- Independently hand off each wheel to closed-loop duty control from actual applied duty, not a linear feed-forward baseline.
+- Correct duty incrementally in either direction over the permitted 0–1000 permille range, subject to existing safety and hardware limits.
+- Derive expected edge period from wheel geometry and requested speed. Use measured period and overdue edge age for correction before feedback timeout.
+- Separate scheduler tick, PWM carrier, per-wheel correction window and absolute feedback timeout. A duty correction must never reset the feedback timeout.
+- Preserve STOP, DISARM, E-STOP, lease/session, reversal and scheduler fault behavior. Missing edges cannot distinguish stall from encoder failure.
+- Keep Android protocol unchanged; use existing per-wheel live monitor for initial physical tests. ESP32 UART logging is deferred.
+
+## Open tuning decisions
+75 permille correction and 50% period tolerance were illustrative, not validated settings. Establish bounded correction steps, deadband, minimum response interval, saturation behavior and low-speed feasibility before hardware use. No claim of stability or safe stall current without measurement.
+
+## Order
+1. Audit current contracts, service, estimator, controller, monitor and CI.
+2. Update normative traction contract and reconcile dependent contracts.
+3. Implement independent handoff and bounded window-based duty correction, retaining raw measurement for odometry.
+4. Add host and integration regressions: independent startup, unequal loads, late/missing edges, overspeed, saturation, reversal, stop, timeout and scheduler wrap.
+5. Run host and target builds and Android APK workflow; verify exact commit and artifacts.
+6. Physical test with wheels lifted first, then straight motion, asymmetric surface load and recovery; compare pulse deltas and monitor values.
+7. Only then add UART DMA / ESP32 diagnostic transport.
+
+Evidence: no new controller implementation, tests or hardware validation at note creation.

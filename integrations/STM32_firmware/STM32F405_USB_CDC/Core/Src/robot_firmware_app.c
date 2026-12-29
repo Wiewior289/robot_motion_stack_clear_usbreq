@@ -520,7 +520,8 @@ static void MotionDiagnostic_TraceTraction(uint32_t now_us)
       {
         (void)RobotMotionBench_DiagnosticPush(&motion_bench, now_us,
             ROBOT_MOTION_DIAG_EVENT_PI_OUTPUT, ROBOT_MOTION_DIAG_SOURCE_WHEEL_ESTIMATOR_PI,
-            (motion_platform_adapter.control.control_valid != 0U) ? 0U : 2U,
+            ((mode == WHEEL_CONTROL_CLOSED_LOOP) &&
+             (estimate->status == ROBOT_WHEEL_SPEED_VALID)) ? 0U : 2U,
             motion_bench.control_dispatcher.active_command_id, (int32_t)wheel,
             estimate->signed_speed_mm_s, (uint32_t)(int32_t)pi_duty,
             (uint32_t)(now_us - motion_platform_adapter.last_pi_update_us));

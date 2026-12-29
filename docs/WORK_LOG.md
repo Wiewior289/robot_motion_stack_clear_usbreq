@@ -332,3 +332,15 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - Android CI run `52382869899`: PASS, including CZAR host tests, Android unit tests, APK assembly and artifact upload. Artifact ID `18086586950`, 1,881,235 bytes, expires 2027-01-27.
 - Physical USB CDC, monitor freshness under real motor load, encoder signal integrity and motor response: NOT RUN.
 - Status: ANDROID SOURCE IMPLEMENTED / ANDROID CI CONFIRMED / PHYSICAL HARDWARE UNVERIFIED.
+
+## 2026-12-29 — TRACTION-ADAPTIVE-DUTY-001 — Independent edge-window duty control
+
+- Branch: `feature/adaptive-wheel-duty-control-2026-12-29`; source HEAD `56dd97a1dfb3ddc2435fb917d61cee69c28ff191`.
+- Audited current canonical contracts, owner decision index, motion/event architecture, repository audit, work log, test evidence, Android live monitor, STM32 traction runtime, legacy FF/PI, startup and integration tests.
+- Contradiction: shared handoff gate and FF+PI Ki=0 were correct for previous contract but contradicted the newer owner-specified independent per-wheel dynamic control. Superseded shared-gate behavior in the canonical traction contract without modifying CZAR wire fields.
+- Implementation: HAL-independent `robot_adaptive_wheel_duty.c/.h` uses each wheel's actual applied startup duty, qualified new-period observation, overdue-edge age, bounded 75 permille steps, candidate 20% period tolerance, minimum 3 ms correction spacing, clamp 1..1000 for active direction. The STM32 production traction service transitions each READY wheel independently. Existing raw-estimator speed/status, STOP/fault and output sequencer remain.
+- Legacy split-API FF+PI retained for existing host API clients; no claim it is the live production traction regulator after this change.
+- Android read-only per-wheel monitor remains. Its display label was changed from PI to Duty without modifying event/protocol bytes.
+- STM32 CI run [52604980304](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980304): PASS for host tests and firmware build on commit `db222398b1af4e3ac5f26205a122fac5bff918d6`.
+- Android CI run [52604980176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980176): PASS on the same commit, before later Android label/documentation commits.
+- Latest exact-HEAD Android/STM32 status and artifacts require subsequent confirmation. Physical response, wheel current and motor thermal behavior: NOT TESTED.

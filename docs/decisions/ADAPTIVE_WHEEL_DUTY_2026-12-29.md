@@ -1,6 +1,6 @@
 # Adaptive wheel duty — owner intent and implementation plan (2026-12-29)
 
-Status: approved design direction; implementation and validation pending. This note does not yet supersede the normative traction contract.
+Status: owner design accepted; new controller source implemented and host/STM32 CI validated on commit db222398; physical testing pending. Normative contract Section 3a supersedes the shared-gate behavior.
 
 Base: 56dd97a1dfb3ddc2435fb917d61cee69c28ff191.
 
@@ -14,7 +14,7 @@ Base: 56dd97a1dfb3ddc2435fb917d61cee69c28ff191.
 - Keep Android protocol unchanged; use existing per-wheel live monitor for initial physical tests. ESP32 UART logging is deferred.
 
 ## Open tuning decisions
-75 permille correction and 50% period tolerance were illustrative, not validated settings. Establish bounded correction steps, deadband, minimum response interval, saturation behavior and low-speed feasibility before hardware use. No claim of stability or safe stall current without measurement.
+The implementation uses provisional +75 permille, 20% period tolerance and a 3000 us minimum correction interval. These are engineering trial values, not verified dynamic or thermal limits. Validate motor current, saturation, low-speed feasibility and mechanical response on the vacuum platform. No claim of stability or safe stall current without measurement.
 
 ## Order
 1. Audit current contracts, service, estimator, controller, monitor and CI.
@@ -25,4 +25,4 @@ Base: 56dd97a1dfb3ddc2435fb917d61cee69c28ff191.
 6. Physical test with wheels lifted first, then straight motion, asymmetric surface load and recovery; compare pulse deltas and monitor values.
 7. Only then add UART DMA / ESP32 diagnostic transport.
 
-Evidence: no new controller implementation, tests or hardware validation at note creation.
+Evidence: STM32 run 52604980304 PASS and Android run 52604980176 PASS on commit db222398. Later commits (Android display label and documentation) require exact-HEAD CI confirmation. No physical hardware validation has yet been performed.

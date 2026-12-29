@@ -48,6 +48,22 @@ When the active set expands because a wheel changes from zero target to nonzero,
 
 After handoff, invalid/stale/direction-ambiguous feedback on any active wheel latches a common traction fault and coasts both wheels. Do not retry startup automatically after a post-handoff feedback fault.
 
+## 3a. Adaptive per-wheel closed-loop duty — 2026-12-29 owner update
+
+**Normative precedence:** This subsection replaces Section 3's coordinated/shared PI handoff and active-set peer-hold requirements **for the vacuum test-platform production traction service**. Historical shared-handoff descriptions in Section 3 and the as-built values in Section 7 describe the previous implementation; they are not requirements for the new adaptive regulator.
+
+- Preserve the existing independent STARTUP sequence: 500 permille initial, +75 permille every 30 ms before first raw edge, hold actually applied duty after first edge through second edge and direction-qualified valid period.
+- Each READY wheel independently enters CLOSED_LOOP. The other wheel may remain in STARTUP. Each closed-loop wheel holds and corrects its own duty without a shared active-set PI gate.
+- Seed closed-loop state from that wheel's **actually applied L298N duty**, never from an assumed linear target-speed feed-forward such as 240 permille at 120 mm/s.
+- For each wheel, compute expected encoder period from nominal circumference, counts/revolution and commanded speed magnitude. A new measured edge qualifies period-based over/under-speed correction. An overdue edge qualifies **pre-timeout** upward duty correction using age since the last physical edge. Do not treat absence of an edge as a measured zero speed, signed direction, or odometry distance.
+- Fixed-phase 1 ms scheduler polls correction eligibility. PWM carrier and scheduler do **not** imply duty correction every 1 ms. A corrected duty remains applied across PWM cycles; issue at most one bounded step per eligible correction window. Each wheel owns its correction timestamp and latest consumed edge count.
+- Candidate **supervised vacuum bench** parameters are: 20% period tolerance, minimum 3000 us correction interval, one 75 permille duty step per eligible interval, numeric cap 1000 permille. They are provisional and require physical calibration of mechanical response, motor current and temperature.
+- For a nonzero signed target, clamp duty to 1..max_pwm_permille to preserve the prepared H-bridge direction; 1 permille is a representable direction token, **not** a breakaway floor. Zero target coasts. Preserve the existing reversal sequencer.
+- Per-wheel updates may have asymmetric duty to maintain identical commanded wheel speeds. A feedback fault in any active wheel still latches a **common** traction fault and coasts both. The existing absolute feedback timeout is not restarted by duty corrections. No automatic startup/re-arm after a feedback fault.
+- Keep the raw pulse-period velocity estimate, validity flags and cumulative pulse counters unchanged for Android diagnostics and future odometry. Current Android UI and CZAR/protocol bytes remain unchanged.
+- The legacy split-API feed-forward/PI implementation is retained for compatibility; it is **not** the production vacuum traction correction path after this change. Avoid extrapolating the vacuum L298N duty semantics to an unknown mower BLDC module.
+- Host CI proves only software properties. Initially test with wheels lifted and short supervised intervals; measure motor current and temperature before increasing mechanical loading. No evidence currently qualifies stall current or physical stability.
+
 ## 4. Direction reversal and outputs
 
 There is one traction manager and one owner of L298N output requests: the vacuum platform adapter. Do not add a second PWM writer. Reversal uses coast, encoder-derived quiet qualification, deadtime, direction preparation, a fresh post-prepare baseline and startup reacquisition. Do not reverse bridge polarity directly from a changed Android target.

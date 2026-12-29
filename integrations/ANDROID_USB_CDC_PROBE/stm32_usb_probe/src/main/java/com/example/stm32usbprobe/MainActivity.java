@@ -571,8 +571,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
 
         tractionMonitorView = new TextView(this);
         tractionMonitorView.setTextSize(13);
-        tractionMonitorView.setText("LEFT  target: n/a | speed: n/a | PI: n/a\n"
-                + "RIGHT target: n/a | speed: n/a | PI: n/a\n"
+        tractionMonitorView.setText("LEFT  target: n/a | speed: n/a | Duty: n/a\n"
+                + "RIGHT target: n/a | speed: n/a | Duty: n/a\n"
                 + "Encoder cumulative: L n/a / R n/a\n"
                 + "Start drive diagnostics to receive STM32 wheel observations.");
         tractionMonitorView.setMinHeight(dp(88));
@@ -599,7 +599,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(row);
 
         TextView note = new TextView(this);
-        note.setText("Read-only STM32 observations. Target, estimated speed, PI duty and "
+        note.setText("Read-only STM32 observations. Target, estimated speed, applied Duty and "
                 + "cumulative encoder pulses are shown separately. Counts are not yet "
                 + "per-movement deltas.");
         note.setTextSize(11);
@@ -672,11 +672,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
             rendered = "LEFT  target: " + (left.targetKnown ? left.targetMmS + " mm/s" : "n/a")
                     + " | speed: " + (left.speedKnown ? left.measuredSpeedMmS + " mm/s"
                     + (left.feedbackValid ? "" : " INVALID") : "n/a")
-                    + " | PI: " + (left.piKnown ? left.piDutyPermille + "‰" : "n/a") + "\n"
+                    + " | Duty: " + (left.piKnown ? left.piDutyPermille + "‰" : "n/a") + "\n"
                     + "RIGHT target: " + (right.targetKnown ? right.targetMmS + " mm/s" : "n/a")
                     + " | speed: " + (right.speedKnown ? right.measuredSpeedMmS + " mm/s"
                     + (right.feedbackValid ? "" : " INVALID") : "n/a")
-                    + " | PI: " + (right.piKnown ? right.piDutyPermille + "‰" : "n/a") + "\n"
+                    + " | Duty: " + (right.piKnown ? right.piDutyPermille + "‰" : "n/a") + "\n"
                     + "Encoder cumulative: L "
                     + (left.cumulativePulseCount >= 0L ? left.cumulativePulseCount : "n/a")
                     + " (age " + (left.edgeAgeMs >= 0L ? left.edgeAgeMs + " ms" : "n/a") + ") / R "

@@ -79,12 +79,39 @@ static void test_wrap_and_direction_floor(void)
     assert(duty == 1);
 }
 
+static void test_new_edge_resets_age_without_double_counting_old_period(void)
+{
+    RobotAdaptiveWheelDutyState s = {0};
+    RobotWheelSpeedEstimate f = fb(2, 2218U, 3000U);
+    int16_t duty = 0;
+    assert(RobotAdaptiveWheelDuty_Begin(&s, 120, 500, 2U, 1000U, 1000U));
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 4000U, 1000U, &duty));
+    assert(duty == 575);
+
+    /* A real edge arrives before the next correction deadline. */
+    f = fb(3, 3500U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 4500U, 1000U, &duty));
+    assert(duty == 575);
+    assert(s.last_pulse_count == 3U);
+
+    /* Its old slow period cannot be counted again without another edge. */
+    f.edge_age_us = 2500U;
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 7000U, 1000U, &duty));
+    assert(duty == 575);
+
+    /* Only the newly overdue edge age can justify another increase. */
+    f.edge_age_us = 3500U;
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 8000U, 1000U, &duty));
+    assert(duty == 650);
+}
+
 int main(void)
 {
     test_independent_handoff_and_period_correction();
     test_overdue_edge_and_no_timestamp_reset();
     test_reverse_saturation_and_invalid_feedback();
     test_wrap_and_direction_floor();
+    test_new_edge_resets_age_without_double_counting_old_period();
     puts("ADAPTIVE WHEEL DUTY tests: PASS");
     return 0;
 }

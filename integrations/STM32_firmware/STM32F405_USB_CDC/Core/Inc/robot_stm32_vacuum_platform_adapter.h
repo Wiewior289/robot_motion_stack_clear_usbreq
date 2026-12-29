@@ -7,6 +7,7 @@
 #include "robot_wheel_speed_estimator.h"
 #include "robot_wheel_direction_tracker.h"
 #include "robot_differential_drive.h"
+#include "robot_adaptive_wheel_duty.h"
 #include "robot_l298n_drive.h"
 #include "robot_wheel_output_sequencer.h"
 #include "robot_wheel_stop_qualifier.h"
@@ -88,7 +89,8 @@ typedef struct
     RobotL298nDrive *drive;
     uint32_t reversal_deadtime_us;
     RobotStm32VacuumPlatformFeedback feedback;
-    RobotDifferentialDriveWheelState pi_state[2];
+    RobotDifferentialDriveWheelState pi_state[2]; /* legacy split-API PI */
+    RobotAdaptiveWheelDutyState adaptive_duty[2]; /* production traction service */
     RobotStm32VacuumPlatformControlOutput control;
     uint32_t last_pi_update_us;
     uint8_t pi_clock_valid;
@@ -200,7 +202,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_ApplyDriveOutput(
 
 /*
  * Production traction service: one atomic encoder pair snapshot, both wheel
- * estimates, per-wheel modes/startup acquisition, shared bumpless PI handoff,
+ * estimates, per-wheel modes/startup acquisition, independent adaptive duty handoff,
  * and output sequencing/application. Call at a bounded fixed cadence. Do not
  * combine this API with split feedback/PI/output calls in the production loop.
  */

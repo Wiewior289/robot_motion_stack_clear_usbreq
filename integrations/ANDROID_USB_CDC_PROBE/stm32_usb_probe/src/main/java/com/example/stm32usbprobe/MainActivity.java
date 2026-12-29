@@ -599,7 +599,7 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         root.addView(row);
 
         TextView note = new TextView(this);
-        note.setText("Read-only STM32 observations. Target, estimated speed, applied Duty and "
+        note.setText("Read-only STM32 observations. Target, last-period estimated speed, requested Duty and "
                 + "cumulative encoder pulses are shown separately. Counts are not yet "
                 + "per-movement deltas.");
         note.setTextSize(11);

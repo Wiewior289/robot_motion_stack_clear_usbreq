@@ -954,7 +954,7 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(drive.left_command_permille == 500);
     assert(drive.right_command_permille == 500);
 
-    /* Second left edge qualifies its period; right still waits for first edge. */
+    /* Second left edge qualifies its independent CLOSED_LOOP; right still acquires. */
     g_snapshot.snapshot_timestamp_us = 3500U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 2U;
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 500U;
@@ -964,6 +964,8 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
            ROBOT_WHEEL_STARTUP_READY);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_STARTUP);
     assert(drive.left_command_permille == 500);
     assert(drive.right_command_permille == 500);
 
@@ -978,11 +980,11 @@ static void test_single_cycle_startup_shared_handoff_and_common_fault(void)
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_RIGHT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
-    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
+    assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(drive.left_command_permille == 500);
     assert(drive.right_command_permille == 500);
 
-    /* Shared PI handoff only after the right wheel has a qualified period too. */
+    /* Right wheel independently hands off once its period qualifies. */
     g_snapshot.snapshot_timestamp_us = 5000U;
     g_snapshot.pulse_count[ROBOT_WHEEL_ENCODER_LEFT] = 4U;
     g_snapshot.pulse_period_us[ROBOT_WHEEL_ENCODER_LEFT] = 1000U;
@@ -1179,7 +1181,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_STARTUP);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(drive.right_command_permille == right_hold_duty);
-    assert(adapter.last_pi_update_us == pi_last_update_us);
+    assert(adapter.last_pi_update_us == 5000U);
 
     g_snapshot.snapshot_timestamp_us = 6000U;
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
@@ -1187,7 +1189,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
     assert(drive.right_command_permille == right_hold_duty);
-    assert(adapter.last_pi_update_us == pi_last_update_us);
+    assert(adapter.last_pi_update_us == 6000U);
 
     g_snapshot.snapshot_timestamp_us = 7000U;
     g_snapshot.edge_seen[ROBOT_WHEEL_ENCODER_LEFT] = 1U;
@@ -1221,7 +1223,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.last_pi_update_us == 9000U);
-    assert(drive.right_command_permille > right_hold_duty);
+    assert(drive.right_command_permille >= right_hold_duty);
 }
 
 

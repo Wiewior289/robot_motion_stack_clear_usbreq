@@ -403,6 +403,22 @@ jobs:
           BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
         run: bash tools/build_stm32f405.sh
 
+      - name: Prepare firmware checksums and build manifest
+        env:
+          BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
+        run: |
+          {
+            echo "repository=${GITHUB_REPOSITORY}"
+            echo "branch=${GITHUB_REF_NAME}"
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo
+            sha256sum "$BUILD_DIR/STM32F405_USB_CDC.bin" \
+                      "$BUILD_DIR/STM32F405_USB_CDC.hex" \
+                      "$BUILD_DIR/STM32F405_USB_CDC.elf"
+          } | tee "$BUILD_DIR/BUILD-MANIFEST.txt"
+
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -412,6 +428,7 @@ jobs:
             ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.hex
             ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.bin
             ${{ runner.temp }}/stm32f405_usb_cdc_build/STM32F405_USB_CDC.map
+            ${{ runner.temp }}/stm32f405_usb_cdc_build/BUILD-MANIFEST.txt
           if-no-files-found: error
   static-observer-contract:
     runs-on: ubuntu-latest

@@ -113,6 +113,8 @@ static void latch_traction_fault(
     RobotDifferentialDrive_ResetWheel(
         &adapter->pi_state[ROBOT_WHEEL_ENCODER_RIGHT]);
     adapter->pi_clock_valid = 0U;
+    RobotAdaptiveWheelDuty_Reset(&adapter->adaptive_duty[0]);
+    RobotAdaptiveWheelDuty_Reset(&adapter->adaptive_duty[1]);
 
     if ((adapter->drive_started != 0U) && (adapter->drive != NULL))
     {
@@ -221,110 +223,6 @@ static uint8_t wheel_quiet_qualified(
     status = RobotWheelStopQualifier_Update(
         qualifier, snapshot, wheel);
     return (status == ROBOT_WHEEL_STOP_QUIET) ? 1U : 0U;
-}
-
-static uint8_t all_active_wheels_ready(
-    const RobotStm32VacuumPlatformAdapter *adapter,
-    uint8_t active_mask)
-{
-    uint8_t wheel;
-
-    for (wheel = 0U; wheel < 2U; ++wheel)
-    {
-        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
-            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
-            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
-
-        if ((active_mask & bit) == 0U)
-            continue;
-
-        if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP)
-        {
-            if ((adapter->startup_acquisition[wheel].status !=
-                 ROBOT_WHEEL_STARTUP_READY) ||
-                (adapter->feedback.wheel[wheel].status !=
-                 ROBOT_WHEEL_SPEED_VALID))
-                return 0U;
-        }
-        else if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_CLOSED_LOOP)
-        {
-            if (adapter->feedback.wheel[wheel].status !=
-                ROBOT_WHEEL_SPEED_VALID)
-                return 0U;
-        }
-        else
-        {
-            return 0U;
-        }
-    }
-
-    return (active_mask != 0U) ? 1U : 0U;
-}
-
-static uint8_t perform_shared_handoff(
-    RobotStm32VacuumPlatformAdapter *adapter,
-    uint8_t active_mask)
-{
-    uint8_t wheel;
-
-    for (wheel = 0U; wheel < 2U; ++wheel)
-    {
-        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
-            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
-            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
-        int32_t target;
-        int16_t applied;
-
-        if ((active_mask & bit) == 0U)
-            continue;
-
-        target = adapter->control.target_wheel_speed_mm_s[wheel];
-        applied = drive_command(adapter->drive, (RobotWheelEncoderId)wheel);
-
-        /*
-         * A wheel still in STARTUP is entering closed loop now and must be
-         * tracked against the startup duty actually applied to its bridge.
-         * A peer already in CLOSED_LOOP was tracked before this temporary
-         * shared-gate pause; preserve its integral state and resume it on the
-         * next PI tick instead of trying to re-track a changed setpoint into
-         * a possibly unreachable integral value.
-         */
-        if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP)
-        {
-            if (RobotDifferentialDrive_TrackWheelPI(
-                    &adapter->config.differential_drive,
-                    &adapter->pi_state[wheel],
-                    target,
-                    adapter->feedback.wheel[wheel].signed_speed_mm_s,
-                    applied) == 0U)
-                return 0U;
-        }
-        else if (adapter->wheel_mode[wheel] != WHEEL_CONTROL_CLOSED_LOOP)
-        {
-            return 0U;
-        }
-    }
-
-    for (wheel = 0U; wheel < 2U; ++wheel)
-    {
-        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
-            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
-            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
-
-        if ((active_mask & bit) != 0U)
-            adapter->wheel_mode[wheel] = WHEEL_CONTROL_CLOSED_LOOP;
-    }
-
-    adapter->handoff_complete = 1U;
-    adapter->pi_clock_valid = 1U;
-    adapter->last_pi_update_us = adapter->feedback.sampled_at_us;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_LEFT] =
-        adapter->drive->left_command_permille;
-    adapter->control.wheel_duty_permille[ROBOT_WHEEL_ENCODER_RIGHT] =
-        adapter->drive->right_command_permille;
-    adapter->control.control_valid = 1U;
-    adapter->control.updated_at_us = adapter->feedback.sampled_at_us;
-    return 1U;
 }
 
 static uint8_t apply_one_wheel(
@@ -491,9 +389,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
     uint32_t elapsed_us = 0U;
     uint8_t active_mask = 0U;
     uint8_t wheel;
-    uint8_t handoff_cycle = 0U;
     uint8_t all_active_feedback_valid = 1U;
-    uint8_t all_active_ready = 0U;
 
     if ((adapter == NULL) || (adapter->initialized == 0U) ||
         (adapter->encoder == NULL) || (adapter->drive_attached == 0U) ||
@@ -528,6 +424,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             adapter->wheel_mode[wheel] = WHEEL_CONTROL_INACTIVE;
             clear_wheel_startup(adapter, (RobotWheelEncoderId)wheel);
             RobotDifferentialDrive_ResetWheel(&adapter->pi_state[wheel]);
+            RobotAdaptiveWheelDuty_Reset(&adapter->adaptive_duty[wheel]);
         }
         else if ((previous == 0) || (sign_i32(previous) != sign_i32(target)))
         {
@@ -535,6 +432,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
             adapter->wheel_mode[wheel] = WHEEL_CONTROL_STARTUP;
             clear_wheel_startup(adapter, (RobotWheelEncoderId)wheel);
             RobotDifferentialDrive_ResetWheel(&adapter->pi_state[wheel]);
+            RobotAdaptiveWheelDuty_Reset(&adapter->adaptive_duty[wheel]);
         }
 
         adapter->managed_target_mm_s[wheel] = target;
@@ -639,84 +537,62 @@ uint8_t RobotStm32VacuumPlatformAdapter_Service(
         ((active_mask != 0U) && (all_active_feedback_valid != 0U)) ?
         1U : 0U;
 
-    all_active_ready = (active_mask != 0U) ?
-        all_active_wheels_ready(adapter, active_mask) : 0U;
-
-    if ((active_mask != 0U) && (all_active_ready != 0U))
+    /*
+     * Per-wheel handoff: a READY wheel must not wait for the other encoder.
+     * Common safety faults remain fail-closed and stop both drive outputs.
+     */
+    adapter->control.active_mask = active_mask;
+    for (wheel = 0U; wheel < 2U; ++wheel)
     {
-        uint8_t any_startup = 0U;
-        for (wheel = 0U; wheel < 2U; ++wheel)
-        {
-            if (((active_mask & (1U << wheel)) != 0U) &&
-                (adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP))
-                any_startup = 1U;
-        }
+        uint8_t bit = (wheel == ROBOT_WHEEL_ENCODER_LEFT) ?
+            ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID :
+            ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID;
+        int32_t target = adapter->control.target_wheel_speed_mm_s[wheel];
+        if ((active_mask & bit) == 0U)
+            continue;
 
-        if ((adapter->handoff_complete == 0U) || (any_startup != 0U))
+        if ((adapter->wheel_mode[wheel] == WHEEL_CONTROL_STARTUP) &&
+            (adapter->startup_acquisition[wheel].status == ROBOT_WHEEL_STARTUP_READY) &&
+            (adapter->feedback.wheel[wheel].status == ROBOT_WHEEL_SPEED_VALID))
         {
-            if (perform_shared_handoff(adapter, active_mask) == 0U)
+            int16_t applied = drive_command(adapter->drive, (RobotWheelEncoderId)wheel);
+            if (RobotAdaptiveWheelDuty_Begin(
+                    &adapter->adaptive_duty[wheel], target, applied,
+                    adapter->feedback.wheel[wheel].pulse_count, now_us,
+                    adapter->config.differential_drive.max_pwm_permille) == 0U)
             {
                 latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_SHARED_HANDOFF_FAILED,
-                                     ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
+                                     wheel);
                 return 0U;
             }
-            handoff_cycle = 1U;
+            adapter->control.wheel_duty_permille[wheel] = applied;
+            adapter->wheel_mode[wheel] = WHEEL_CONTROL_CLOSED_LOOP;
+            adapter->handoff_complete = 1U;
+        }
+
+        if (adapter->wheel_mode[wheel] == WHEEL_CONTROL_CLOSED_LOOP)
+        {
+            int16_t next_duty = 0;
+            if (RobotAdaptiveWheelDuty_Step(
+                    &adapter->adaptive_duty[wheel],
+                    &adapter->config.wheel[wheel], target,
+                    &adapter->feedback.wheel[wheel], now_us,
+                    adapter->config.differential_drive.max_pwm_permille,
+                    &next_duty) == 0U)
+            {
+                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_PI_UPDATE_FAILED,
+                                     wheel);
+                return 0U;
+            }
+            adapter->control.wheel_duty_permille[wheel] = next_duty;
+            adapter->control.updated_at_us = now_us;
+            adapter->last_pi_update_us = now_us; /* existing diagnostics clock */
+            adapter->pi_clock_valid = 1U;
         }
     }
 
     adapter->control.control_valid =
         (active_mask != 0U) ? 1U : 0U;
-    adapter->control.active_mask = active_mask;
-
-    /*
-     * If a newly active/reversing wheel is still acquiring feedback, already
-     * closed-loop peers hold their last applied duty. No wheel integrates PI
-     * until the whole current active set is qualified and shared handoff has
-     * completed.
-     */
-    if ((active_mask != 0U) &&
-        (all_active_ready != 0U) &&
-        (adapter->handoff_complete != 0U) &&
-        (handoff_cycle == 0U))
-    {
-        if (adapter->pi_clock_valid == 0U)
-        {
-            adapter->last_pi_update_us = now_us;
-            adapter->pi_clock_valid = 1U;
-        }
-        else
-        {
-            uint32_t pi_elapsed_us = now_us - adapter->last_pi_update_us;
-            if ((pi_elapsed_us == 0U) ||
-                (pi_elapsed_us > adapter->config.differential_drive.max_update_interval_us))
-            {
-                latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_PI_INTERVAL_INVALID,
-                                     ROBOT_STM32_TRACTION_FAULT_WHEEL_GLOBAL);
-                return 0U;
-            }
-
-            for (wheel = 0U; wheel < 2U; ++wheel)
-            {
-                if (adapter->wheel_mode[wheel] != WHEEL_CONTROL_CLOSED_LOOP)
-                    continue;
-
-                if (RobotDifferentialDrive_UpdateWheelPI(
-                        &adapter->config.differential_drive,
-                        &adapter->pi_state[wheel],
-                        adapter->control.target_wheel_speed_mm_s[wheel],
-                        adapter->feedback.wheel[wheel].signed_speed_mm_s,
-                        pi_elapsed_us,
-                        &adapter->control.wheel_duty_permille[wheel]) == 0U)
-                {
-                    latch_traction_fault(adapter, ROBOT_STM32_TRACTION_FAULT_PI_UPDATE_FAILED,
-                                         wheel);
-                    return 0U;
-                }
-            }
-            adapter->last_pi_update_us = now_us;
-            adapter->control.updated_at_us = now_us;
-        }
-    }
 
     for (wheel = 0U; wheel < 2U; ++wheel)
     {

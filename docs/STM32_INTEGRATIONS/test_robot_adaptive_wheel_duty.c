@@ -26,8 +26,8 @@ static void test_independent_handoff_and_period_correction(void)
     assert(RobotAdaptiveWheelDuty_Step(&left, &k_config, 120, &f, 2000U, 1000U, &dl));
     assert(dl == 650);
     f = fb(4, 1330U, 0U);
-    assert(RobotAdaptiveWheelDuty_Step(&left, &k_config, 120, &f, 4000U, 1000U, &dl));
-    assert(dl == 575); /* Correction once after window, not per scheduler tick. */
+    assert(RobotAdaptiveWheelDuty_Step(&left, &k_config, 120, &f, 11000U, 1000U, &dl));
+    assert(dl == 625); /* Correction once after window, not per scheduler tick. */
     f = fb(2, 2218U, 0U);
     assert(RobotAdaptiveWheelDuty_Step(&right, &k_config, 120, &f, 4000U, 1000U, &dr));
     assert(dr == 500);
@@ -54,6 +54,31 @@ static void test_overdue_edge_and_no_timestamp_reset(void)
     assert(f.edge_age_us == 6000U); /* Missing-edge timeout is external. */
 }
 
+static void test_normal_and_recovery_windows(void)
+{
+    RobotAdaptiveWheelDutyState s = {0};
+    RobotWheelSpeedEstimate f = fb(3, 2400U, 0U);
+    int16_t duty = 0;
+    assert(RobotAdaptiveWheelDuty_Begin(&s, 120, 500, 2U, 0U, 1000U));
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 10000U, 1000U, &duty));
+    assert(duty == 525);
+    f = fb(4, 2100U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 11000U, 1000U, &duty));
+    assert(duty == 525);
+    f.edge_age_us = 2500U;
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 13500U, 1000U, &duty));
+    assert(duty == 525);
+    f.edge_age_us = 3000U;
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 14000U, 1000U, &duty));
+    assert(duty == 600);
+    f = fb(5, 2000U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 15000U, 1000U, &duty));
+    assert(duty == 600);
+    f = fb(9, 2000U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 24000U, 1000U, &duty));
+    assert(duty == 575);
+}
+
 static void test_reverse_saturation_and_invalid_feedback(void)
 {
     RobotAdaptiveWheelDutyState s = {0};
@@ -75,7 +100,7 @@ static void test_wrap_and_direction_floor(void)
     RobotWheelSpeedEstimate f = fb(4, 1000U, 1U);
     int16_t duty = 0;
     assert(RobotAdaptiveWheelDuty_Begin(&s, 120, 25, 3U, 0xFFFFFF00U, 1000U));
-    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 0x00000AB8U, 1000U, &duty));
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, 120, &f, 0x00002610U, 1000U, &duty));
     assert(duty == 1);
 }
 
@@ -109,6 +134,7 @@ int main(void)
 {
     test_independent_handoff_and_period_correction();
     test_overdue_edge_and_no_timestamp_reset();
+    test_normal_and_recovery_windows();
     test_reverse_saturation_and_invalid_feedback();
     test_wrap_and_direction_floor();
     test_new_edge_resets_age_without_double_counting_old_period();

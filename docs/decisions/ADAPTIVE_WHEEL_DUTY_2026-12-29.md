@@ -26,3 +26,6 @@ The implementation uses provisional +75 permille, 20% period tolerance and a 300
 7. Only then add UART DMA / ESP32 diagnostic transport.
 
 Evidence: STM32 run 52604980304 PASS and Android run 52604980176 PASS on commit db222398. Later commits (Android display label and documentation) require exact-HEAD CI confirmation. No physical hardware validation has yet been performed.
+
+## 2026-12-30 owner update
+Superseded tuning values: normal new-edge correction ±25 permille, ±5% period tolerance, minimum 10 ms; missing-edge recovery retains +75 permille, +20% expected-period threshold, minimum 3 ms. Both windows also respect their upper expected-period bound and share the correction timestamp. Startup and absolute 100 ms closed-loop edge-age limit unchanged. Physical test first, UART/ESP32 bridge second. See ADAPTIVE_WHEEL_DUTY_TUNING_2026-12-30.md.

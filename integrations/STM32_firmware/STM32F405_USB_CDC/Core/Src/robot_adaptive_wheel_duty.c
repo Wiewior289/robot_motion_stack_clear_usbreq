@@ -56,6 +56,8 @@ uint8_t RobotAdaptiveWheelDuty_Step(
     uint64_t upper_period_us;
     uint64_t lower_period_us;
     uint32_t correction_window_us;
+    uint64_t recovery_period_us;
+    uint16_t step_permille = ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE;
     uint8_t new_edge;
     int8_t direction;
     int8_t correction = 0;
@@ -89,7 +91,9 @@ uint8_t RobotAdaptiveWheelDuty_Step(
         (100ULL + ROBOT_ADAPTIVE_DUTY_PERIOD_TOLERANCE_PERCENT) + 99ULL) / 100ULL;
     lower_period_us = (expected_period_us *
         (100ULL - ROBOT_ADAPTIVE_DUTY_PERIOD_TOLERANCE_PERCENT)) / 100ULL;
-    if (upper_period_us > 0xFFFFFFFFULL)
+    recovery_period_us = (expected_period_us *
+        (100ULL + ROBOT_ADAPTIVE_DUTY_RECOVERY_TOLERANCE_PERCENT) + 99ULL) / 100ULL;
+    if (recovery_period_us > 0xFFFFFFFFULL)
         return 0U;
     correction_window_us = (uint32_t)upper_period_us;
     if (correction_window_us < ROBOT_ADAPTIVE_DUTY_MIN_CORRECTION_WINDOW_US)
@@ -105,10 +109,14 @@ uint8_t RobotAdaptiveWheelDuty_Step(
         else if (feedback->pulse_period_us > upper_period_us)
             correction = 1;
     }
-    else if ((uint64_t)feedback->edge_age_us > upper_period_us)
+    else if ((uint64_t)feedback->edge_age_us > recovery_period_us)
     {
-        /* Late edge: request more duty before the independent stale timeout. */
+        /* Missing edge: retain the original recovery rate, not normal tuning. */
         correction = 1;
+        step_permille = ROBOT_ADAPTIVE_DUTY_RECOVERY_STEP_PERMILLE;
+        correction_window_us = (uint32_t)recovery_period_us;
+        if (correction_window_us < ROBOT_ADAPTIVE_DUTY_RECOVERY_MIN_WINDOW_US)
+            correction_window_us = ROBOT_ADAPTIVE_DUTY_RECOVERY_MIN_WINDOW_US;
     }
 
     if ((correction != 0) &&
@@ -118,18 +126,18 @@ uint8_t RobotAdaptiveWheelDuty_Step(
         duty = state->duty_magnitude_permille;
         if (correction > 0)
         {
-            if ((uint32_t)duty + ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE >= max_pwm_permille)
+            if ((uint32_t)duty + step_permille >= max_pwm_permille)
                 duty = max_pwm_permille;
             else
-                duty = (uint16_t)(duty + ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE);
+                duty = (uint16_t)(duty + step_permille);
         }
         else
         {
             /* Preserve nonzero direction epoch for an active signed target. */
-            if (duty <= ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE)
+            if (duty <= step_permille)
                 duty = 1U;
             else
-                duty = (uint16_t)(duty - ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE);
+                duty = (uint16_t)(duty - step_permille);
         }
         state->duty_magnitude_permille = duty;
         state->last_correction_timestamp_us = now_us;

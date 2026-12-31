@@ -1,6 +1,6 @@
 Configuration	STM32F405_USB_CDC
 STM32CubeMX 	6.19.0
-Date	12/15/2026
+Date	12/31/2026
 MCU	STM32F405RGTx
 
 
@@ -19,6 +19,8 @@ TIM3	PWM Generation CH2	TIM3_CH2	PA7
 TIM5	Input Capture direct mode	TIM5_CH1	PA0-WKUP
 TIM5	Input Capture direct mode	TIM5_CH2	PA1
 TIM8	PWM Generation CH1	TIM8_CH1	PC6
+USART1	Asynchronous	USART1_RX	PA10
+USART1	Asynchronous	USART1_TX	PA9
 USB_OTG_FS	Device_Only	USB_OTG_FS_DM	PA11
 USB_OTG_FS	Device_Only	USB_OTG_FS_DP	PA12
 
@@ -44,6 +46,8 @@ Pin Nb	PINs	FUNCTIONs	LABELs
 36	PB15	GPIO_Output	TRACTION_IN4
 37	PC6	TIM8_CH1	
 41	PA8	TIM1_CH1	
+42	PA9	USART1_TX	
+43	PA10	USART1_RX	
 44	PA11	USB_OTG_FS_DM	
 45	PA12	USB_OTG_FS_DP	
 PERIPHERALS	MODES	FUNCTIONS	PINS
@@ -60,6 +64,8 @@ TIM3	PWM Generation CH2	TIM3_CH2	PA7
 TIM5	Input Capture direct mode	TIM5_CH1	PA0-WKUP
 TIM5	Input Capture direct mode	TIM5_CH2	PA1
 TIM8	PWM Generation CH1	TIM8_CH1	PC6
+USART1	Asynchronous	USART1_RX	PA10
+USART1	Asynchronous	USART1_TX	PA9
 USB_OTG_FS	Device_Only	USB_OTG_FS_DM	PA11
 USB_OTG_FS	Device_Only	USB_OTG_FS_DP	PA12
 
@@ -85,6 +91,8 @@ Pin Nb	PINs	FUNCTIONs	LABELs
 36	PB15	GPIO_Output	TRACTION_IN4
 37	PC6	TIM8_CH1	
 41	PA8	TIM1_CH1	
+42	PA9	USART1_TX	
+43	PA10	USART1_RX	
 44	PA11	USB_OTG_FS_DM	
 45	PA12	USB_OTG_FS_DP	
 
@@ -94,7 +102,7 @@ SOFTWARE PROJECT
 
 Project Settings : 
 Project Name : STM32F405_USB_CDC
-Project Folder : /home/xxx/Downloads/robot_motion_git/repository-contract-audit-2026-12-15/integrations/STM32_firmware/STM32F405_USB_CDC
+Project Folder : /home/xxx/Downloads/robot_motion_git/test/adaptive-wheel-duty-control-2026-12-29/integrations/STM32_firmware/STM32F405_USB_CDC
 Toolchain / IDE : STM32CubeIDE
 Firmware Package Name and Version : STM32Cube FW_F4 V1.28.3
 

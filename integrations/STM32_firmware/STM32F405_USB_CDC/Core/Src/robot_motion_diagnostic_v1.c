@@ -23,7 +23,7 @@ void RobotMotionDiagnosticRing_Init(RobotMotionDiagnosticRing *ring) {
     if (ring != NULL) { (void)memset(ring, 0, sizeof(*ring)); ring->next_sequence=1U; }
 }
 void RobotMotionDiagnosticRing_SetObserver(RobotMotionDiagnosticRing *ring,
-    RobotMotionDiagnosticObserverFn observer, void *context) {
+    RobotMotionDiagnosticRecordObserverFn observer, void *context) {
     if (ring != NULL) {
         ring->observer_context=context; ring->observer=observer;
     }

@@ -29,3 +29,7 @@ Thumbs.db
 
 # Local ESP32 Wi-Fi credentials
 **/wifi_secrets.h
+
+# CubeMX generation backups (local only)
+**/Core/Inc/Backup/
+**/Core/Src/Backup/

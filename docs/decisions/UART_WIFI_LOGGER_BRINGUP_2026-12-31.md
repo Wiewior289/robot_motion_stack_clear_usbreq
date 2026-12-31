@@ -74,3 +74,7 @@ CSV path must not exist to prevent accidental overwrite.
 Stage 1 covers only already-emitted diagnostic events. IMU baseline adaptation,
 classifier-driven actuation, ADC current fusion and YOLO are later stages;
 no claim of hardware commissioning or product-grade safety.
+
+## CubeMX regeneration follow-up
+
+Generated USART1/DMA setup was verified at 454c04e. Regeneration reintroduced blocking I2C BUSY waits; see [CubeMX regeneration guard](CUBEMX_REGENERATION_GUARD_2026-12-31.md). Use the post-generation hook before building. The UART-enabled profile is now included in CI separately; physical qualification remains pending.

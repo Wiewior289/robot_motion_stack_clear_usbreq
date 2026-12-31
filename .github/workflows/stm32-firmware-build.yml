@@ -19,6 +19,8 @@ on:
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"
+      - "tools/cubemx_post_generate.py"
+      - "tests/test_cubemx_post_generate.py"
       - "tools/robot_service_timing.py"
       - "tests/test_lcd2004_static.py"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
@@ -55,6 +57,8 @@ on:
     paths:
       - "integrations/STM32_firmware/STM32F405_USB_CDC/**"
       - "tools/build_stm32f405.sh"
+      - "tools/cubemx_post_generate.py"
+      - "tests/test_cubemx_post_generate.py"
       - "tests/test_lcd2004_static.py"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_speed_estimator.c"
       - "docs/STM32_INTEGRATIONS/test_robot_wheel_direction_tracker.c"
@@ -418,6 +422,21 @@ jobs:
           BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
         run: bash tools/build_stm32f405.sh
 
+      - name: Compile and link STM32F405 UART trace variant
+        env:
+          BUILD_DIR: ${{ runner.temp }}/stm32f405_uart_trace_build
+          ROBOT_UART_TRACE_ENABLE: "1"
+        run: bash tools/build_stm32f405.sh
+      - name: Upload UART trace firmware (explicit opt-in)
+        uses: actions/upload-artifact@v4
+        with:
+          name: STM32F405_USB_CDC-uart-trace-firmware
+          path: |
+            ${{ runner.temp }}/stm32f405_uart_trace_build/STM32F405_USB_CDC.elf
+            ${{ runner.temp }}/stm32f405_uart_trace_build/STM32F405_USB_CDC.hex
+            ${{ runner.temp }}/stm32f405_uart_trace_build/STM32F405_USB_CDC.bin
+            ${{ runner.temp }}/stm32f405_uart_trace_build/STM32F405_USB_CDC.map
+          if-no-files-found: error
       - name: Prepare firmware checksums and build manifest
         env:
           BUILD_DIR: ${{ runner.temp }}/stm32f405_usb_cdc_build
@@ -450,6 +469,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Verify CubeMX post-generation patch and regeneration tests
+        run: |
+          python3 tools/cubemx_post_generate.py --check
+          python3 tests/test_cubemx_post_generate.py
       - name: Static observer contract tests
         run: python3 tests/test_lcd2004_static.py
       - name: Service timing client syntax check

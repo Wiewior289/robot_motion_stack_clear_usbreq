@@ -8,6 +8,9 @@ CC="${ARM_NONE_EABI_GCC:-arm-none-eabi-gcc}"
 OBJCOPY="${ARM_NONE_EABI_OBJCOPY:-arm-none-eabi-objcopy}"
 SIZE="${ARM_NONE_EABI_SIZE:-arm-none-eabi-size}"
 
+# Refuse to build when CubeMX has silently replaced the reviewed nonblocking HAL.
+python3 "$ROOT/tools/cubemx_post_generate.py" --check
+
 for tool in "$CC" "$OBJCOPY" "$SIZE"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Missing tool: $tool" >&2

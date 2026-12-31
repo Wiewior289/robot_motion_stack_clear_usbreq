@@ -26,3 +26,6 @@ local.properties
 # Editor / OS
 .DS_Store
 Thumbs.db
+
+# Local ESP32 Wi-Fi credentials
+**/wifi_secrets.h

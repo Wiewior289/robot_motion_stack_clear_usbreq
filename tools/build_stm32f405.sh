@@ -43,6 +43,9 @@ CFLAGS=(
 if [[ "${ROBOT_FIRMWARE_ENABLE_SWD_TRACE:-0}" == "1" ]]; then
     CFLAGS+=(-DROBOT_FIRMWARE_ENABLE_SWD_TRACE=1)
 fi
+if [[ "${ROBOT_UART_TRACE_ENABLE:-0}" == "1" ]]; then
+    CFLAGS+=(-DROBOT_UART_TRACE_ENABLE=1)
+fi
 INCLUDES=(
     -I"$FW_DIR/Core/Inc"
     -I"$FW_DIR/USB_DEVICE/App"

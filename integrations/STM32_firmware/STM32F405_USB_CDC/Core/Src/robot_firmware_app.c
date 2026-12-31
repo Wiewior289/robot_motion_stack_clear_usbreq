@@ -8,6 +8,10 @@
 #include "robot_control_scheduler.h"
 #include "robot_relay_permit_policy.h"
 #include "robot_motion_diagnostic_v1.h"
+#include "robot_uart_trace.h"
+#if ROBOT_UART_TRACE_ENABLE && !defined(ROBOT_FIRMWARE_APP_HOST_TEST)
+#include "usart.h"
+#endif
 #include "lcd_diagnostic.h"
 
 #ifdef ROBOT_FIRMWARE_APP_HOST_TEST
@@ -126,6 +130,51 @@ static CzarParser czar_parser;
 static uint8_t czar_rx_chunk[CZAR_RX_CHUNK_SIZE];
 
 static RobotMotionBench motion_bench;
+#if ROBOT_UART_TRACE_ENABLE && !defined(ROBOT_FIRMWARE_APP_HOST_TEST)
+/* Ordinary SRAM, never CCM; DMA owns uart_trace_frame while HAL TX is busy. */
+static RobotUartTrace uart_trace;
+static uint8_t uart_trace_frame[ROBOT_UART_TRACE_FRAME_SIZE];
+static uint8_t uart_trace_enabled;
+
+static void FirmwareUartTrace_Init(void)
+{
+    RobotUartTrace_Init(&uart_trace);
+    if ((huart1.Instance != USART1) ||
+        (huart1.Init.BaudRate != ROBOT_UART_TRACE_BAUD) ||
+        (huart1.Init.Mode != UART_MODE_TX) ||
+        (huart1.hdmatx == NULL) ||
+        (huart1.hdmatx->Instance != DMA2_Stream7) ||
+        (huart1.hdmatx->Init.Channel != DMA_CHANNEL_4)) {
+        uart_trace.transport_errors++;
+        return;
+    }
+    uart_trace_enabled = 1U;
+    RobotMotionDiagnosticRing_SetObserver(&motion_bench.diagnostic_ring,
+        RobotUartTrace_Observe, &uart_trace);
+}
+
+static void FirmwareUartTrace_Service(void)
+{
+    HAL_StatusTypeDef result;
+    if (uart_trace_enabled == 0U) return;
+    if (huart1.ErrorCode != HAL_UART_ERROR_NONE) {
+        uart_trace.transport_errors++;
+        uart_trace_enabled = 0U;
+        RobotMotionDiagnosticRing_SetObserver(&motion_bench.diagnostic_ring, NULL, NULL);
+        return;
+    }
+    if (HAL_UART_GetState(&huart1) != HAL_UART_STATE_READY) return;
+    if (RobotUartTrace_Peek(&uart_trace, uart_trace_frame) == 0U) return;
+    result = HAL_UART_Transmit_DMA(&huart1, uart_trace_frame, sizeof(uart_trace_frame));
+    if (result == HAL_OK) {
+        RobotUartTrace_Consume(&uart_trace);
+    } else if (result != HAL_BUSY) {
+        uart_trace.transport_errors++;
+        uart_trace_enabled = 0U;
+        RobotMotionDiagnosticRing_SetObserver(&motion_bench.diagnostic_ring, NULL, NULL);
+    }
+}
+#endif
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
 static RobotWheelEncoder wheel_encoder;
 #endif
@@ -1594,6 +1643,9 @@ void RobotFirmwareApp_Init(void)
 
   /* Power permission relay is forced OFF before runtime services start. */
   RobotEstopRelay_Init();
+#if ROBOT_UART_TRACE_ENABLE
+  FirmwareUartTrace_Init();
+#endif
 
   if (HAL_TIM_Base_Start(&htim2) != HAL_OK)
   {
@@ -2019,6 +2071,18 @@ void RobotFirmwareApp_Service(void)
       LCD2004_Service();
       FirmwareServiceStageTiming_Record(
           ROBOT_SERVICE_STAGE_LCD2004_SERVICE, stage_started_us);
+    }
+#endif
+#if ROBOT_UART_TRACE_ENABLE && !defined(ROBOT_FIRMWARE_APP_HOST_TEST)
+    /* Also drain after a latched scheduler fault, but preserve stop-maintenance slack. */
+    if ((RobotControlScheduler_HasBackgroundBudget(
+             &motion_control_scheduler, TIM2->CNT,
+             MOTION_CONTROL_BACKGROUND_GUARD_US) != 0U) ||
+        ((motion_control_scheduler.fault_latched != 0U) &&
+         ((int32_t)(motion_scheduler_fault_maintenance_next_us - TIM2->CNT) >
+          (int32_t)MOTION_CONTROL_BACKGROUND_GUARD_US)))
+    {
+      FirmwareUartTrace_Service();
     }
 #endif
     FirmwareServiceStageTiming_Report(TIM2->CNT);

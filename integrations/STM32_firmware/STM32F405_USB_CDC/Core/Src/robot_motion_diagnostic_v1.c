@@ -13,7 +13,7 @@ static void put_u16(uint8_t *p, uint16_t v) {
 static void put_u32(uint8_t *p, uint32_t v) {
     p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24);
 }
-static void put_record(uint8_t *p, const RobotMotionDiagnosticRecord *r) {
+void RobotMotionDiagnosticV1_EncodeRecord(uint8_t *p, const RobotMotionDiagnosticRecord *r) {
     put_u32(p, r->record_sequence); put_u32(p+4, r->stm32_timestamp_us);
     put_u16(p+8, r->event_code); p[10]=r->source_id; p[11]=r->event_flags;
     put_u32(p+12, r->command_id); put_u32(p+16, (uint32_t)r->arg0);
@@ -22,23 +22,35 @@ static void put_record(uint8_t *p, const RobotMotionDiagnosticRecord *r) {
 void RobotMotionDiagnosticRing_Init(RobotMotionDiagnosticRing *ring) {
     if (ring != NULL) { (void)memset(ring, 0, sizeof(*ring)); ring->next_sequence=1U; }
 }
+void RobotMotionDiagnosticRing_SetObserver(RobotMotionDiagnosticRing *ring,
+    RobotMotionDiagnosticObserverFn observer, void *context) {
+    if (ring != NULL) {
+        ring->observer_context=context; ring->observer=observer;
+    }
+}
 static uint8_t diagnostic_ring_push_with_limit(
     RobotMotionDiagnosticRing *ring, uint32_t timestamp_us, uint16_t event_code,
     uint8_t source_id, uint8_t event_flags, uint32_t command_id,
     int32_t arg0, int32_t arg1, uint32_t arg2, uint32_t arg3,
     uint16_t occupancy_limit) {
+    RobotMotionDiagnosticRecord record;
     RobotMotionDiagnosticRecord *r;
     uint32_t sequence;
     if (ring == NULL) return 0U;
     sequence=ring->next_sequence++;
     if (ring->next_sequence == 0U) ring->next_sequence=1U;
-    if (ring->count >= occupancy_limit) {
+    if ((ring->count >= occupancy_limit) && (ring->observer == NULL)) {
         ring->total_drops++; ring->overflow_seen=1U; return 0U;
     }
-    r=&ring->records[ring->head];
+    r=(ring->count >= occupancy_limit) ? &record : &ring->records[ring->head];
     r->record_sequence=sequence; r->stm32_timestamp_us=timestamp_us;
     r->event_code=event_code; r->source_id=source_id; r->event_flags=event_flags;
     r->command_id=command_id; r->arg0=arg0; r->arg1=arg1; r->arg2=arg2; r->arg3=arg3;
+    if (ring->observer != NULL)
+        ring->observer(ring->observer_context, r);
+    if (ring->count >= occupancy_limit) {
+        ring->total_drops++; ring->overflow_seen=1U; return 0U;
+    }
     ring->head=(uint16_t)((ring->head+1U)%ROBOT_MOTION_DIAG_RING_CAPACITY);
     ring->count++;
     return 1U;
@@ -101,7 +113,7 @@ uint8_t RobotMotionDiagnosticV1_EncodeResponse(
         const RobotMotionDiagnosticRecord *r=&ring->records[cursor];
         if (i==0U) first=r->record_sequence;
         last=r->record_sequence;
-        put_record(out+ROBOT_MOTION_HEADER_SIZE+ROBOT_MOTION_DIAG_RESPONSE_HEADER_SIZE+
+        RobotMotionDiagnosticV1_EncodeRecord(out+ROBOT_MOTION_HEADER_SIZE+ROBOT_MOTION_DIAG_RESPONSE_HEADER_SIZE+
                    ((size_t)i*ROBOT_MOTION_DIAG_RECORD_SIZE),r);
         cursor=(uint16_t)((cursor+1U)%ROBOT_MOTION_DIAG_RING_CAPACITY);
     }

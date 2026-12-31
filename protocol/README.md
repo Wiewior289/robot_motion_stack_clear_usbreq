@@ -68,3 +68,5 @@ Types not listed are unassigned in this registry. Do not allocate a value based 
 - Java and C codecs must serialize fields explicitly; never copy native C structs to the wire.
 - Golden vectors are literal, independent references. Never generate them from the codec under test.
 - A CZAR ACK confirms transport response receipt only. It does not confirm command acceptance, physical motion, physical stop or actuator state.
+
+**Separate read-only debug transport:** [UART diagnostic trace V1](UART_DIAGNOSTIC_TRACE_V1.md) (RDL1; outside the CZAR application registry).

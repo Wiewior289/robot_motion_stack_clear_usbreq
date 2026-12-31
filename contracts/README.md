@@ -21,6 +21,7 @@ This directory contains the current system and hardware behavior contracts. It i
 - CONTROL_AUTHORITY_AND_SAFETY_2026-12-20.md
 - ANDROID_STM32_TRANSPORT_AND_SESSION_2026-12-20.md
 - VACUUM_TEST_PLATFORM_HARDWARE_2026-12-20.md
+- UART_WIFI_DIAGNOSTIC_LOGGER_2026-12-31.md
 
 Subsystem module contracts remain beside their modules. Protocol wire contracts remain under protocol/. This avoids copying byte-level definitions into system documents.
 

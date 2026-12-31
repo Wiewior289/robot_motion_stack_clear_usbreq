@@ -1,70 +1,92 @@
 #include <WiFi.h>
+#include <lwip/sockets.h>
+#include <errno.h>
 
-const char* ssid = "realme C53";
-const char* password = "14681468";
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#endif
+#ifndef WIFI_PASSWORD
+#define WIFI_PASSWORD ""
+#endif
 
-WiFiServer serverLantiq(2323);
-WiFiServer serverQualcomm(2324);
-WiFiClient clientLantiq;
-WiFiClient clientQualcomm;
+// STM32 diagnostic stream only: PA9 -> GPIO16; no TCP -> UART path.
+static WiFiServer server(2324);
+static WiFiClient client;
+static uint8_t pending[512];
+static size_t pendingSize = 0, pendingOffset = 0;
+static bool serverStarted = false;
 
-void setup() {
-  // Zwiększamy sprzętowe bufory UART zanim je zainicjujemy. 
-  // Domyślne 256 bajtów ESP32 potrafi się zapchać, jak SoC zrzuci cały log bootowania.
-  Serial1.setRxBufferSize(1024);
-  Serial2.setRxBufferSize(1024);
-
-  Serial1.begin(115200, SERIAL_8N1, 16, 17);
-  Serial2.begin(115200, SERIAL_8N1, 22, 23);
-
-  WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) { delay(500); }
-
-  serverLantiq.begin();
-  serverQualcomm.begin();
+static void resetClient() {
+  client.stop();
+  pendingSize = pendingOffset = 0;
 }
 
-// Uniwersalna funkcja do obsługi mostka (Zero-copy na poziomie logiki aplikacji)
-void handleBridge(WiFiServer& server, WiFiClient& client, HardwareSerial& serial) {
-  // 1. Zarządzanie połączeniem
-  if (server.hasClient()) {
-    if (!client || !client.connected()) {
-      if (client) client.stop();
-      client = server.available();
-      client.setNoDelay(true); // Wyłączamy algorytm Nagle'a - pakiety TCP idą natychmiast (krytyczne dla terminala!)
-    } else {
-      server.available().stop();
-    }
-  }
-
-  // 2. WiFi -> UART (Zgrywamy bloki danych zamiast po bajcie)
-  if (client && client.connected() && client.available()) {
-    uint8_t buf[256];
-    size_t len = client.read(buf, sizeof(buf));
-    serial.write(buf, len); // Wrzucamy w sprzętowy bufor UART naraz
-  }
-
-  // 3. UART -> WiFi (Zgrywamy całą zawartość FIFO UART do bufora i wysyłamy jednym strzałem)
-  if (serial.available()) {
-    if (client && client.connected()) {
-      uint8_t buf[1024];
-      size_t len = 0;
-      
-      // Zrzucamy wszystko co siedzi w FIFO do pamięci SRAM
-      while (serial.available() && len < sizeof(buf)) {
-        buf[len++] = serial.read();
-      }
-      
-      // Jeden pakiet TCP zamiast 1000 malutkich
-      client.write(buf, len);
-    } else {
-      // Jeśli nikt nie nasłuchuje, czyścimy bufor UART żeby zapobiec przepełnieniu (flush RX)
-      while (serial.available()) serial.read();
-    }
-  }
+void setup() {
+  Serial1.setRxBufferSize(8192);
+  Serial1.begin(921600, SERIAL_8N1, 16, -1);
+  // No UART writes anywhere in the sketch. Leave ESP32 TX physically unconnected.
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  if (WIFI_SSID[0] != '\0') WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
 void loop() {
-  handleBridge(serverQualcomm, clientQualcomm, Serial1);
-  handleBridge(serverLantiq, clientLantiq, Serial2);
+  if (WiFi.status() != WL_CONNECTED) {
+    if (serverStarted) {
+      resetClient();
+      server.stop();
+      serverStarted = false;
+    }
+  } else {
+    if (!serverStarted) {
+      server.begin();
+      serverStarted = true;
+    }
+    if (client && !client.connected()) resetClient();
+    if (server.hasClient()) {
+      WiFiClient incoming = server.available();
+      if (!client || !client.connected()) {
+        resetClient();
+        client = incoming;
+        client.setNoDelay(true);
+      } else {
+        incoming.stop();
+      }
+    }
+  }
+
+  if (client && client.connected()) {
+    // Reject incoming application data; never send bytes to STM32.
+    uint8_t discard[128];
+    int n = recv(client.fd(), discard, sizeof(discard), MSG_DONTWAIT);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+      resetClient();
+    }
+  }
+
+  if (client && client.connected()) {
+    if (pendingOffset == pendingSize) {
+      pendingSize = 0;
+      pendingOffset = 0;
+      while (Serial1.available() && pendingSize < sizeof(pending)) {
+        int value = Serial1.read();
+        if (value < 0) break;
+        pending[pendingSize++] = (uint8_t)value;
+      }
+    }
+    if (pendingOffset < pendingSize) {
+      int n = send(client.fd(), pending + pendingOffset, pendingSize - pendingOffset, MSG_DONTWAIT);
+      if (n > 0) pendingOffset += (size_t)n;
+      else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) resetClient();
+    }
+  } else {
+    // No receiver: discard bounded chunks; reconnect starts at a fresh stream position.
+    resetClient();
+    for (size_t i = 0; i < sizeof(pending) && Serial1.available(); ++i) Serial1.read();
+  }
+  // No WiFi wait loop or delay while draining; yield to the ESP32 network tasks.
+  yield();
 }

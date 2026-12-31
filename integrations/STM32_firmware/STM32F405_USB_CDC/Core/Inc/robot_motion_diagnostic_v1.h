@@ -66,6 +66,11 @@ typedef struct {
     uint32_t arg3;
 } RobotMotionDiagnosticRecord;
 
+/* Called synchronously by the main-loop producer, even on USB ring overflow.
+ * The record is borrowed only for this call; observer must copy, never block. */
+typedef void (*RobotMotionDiagnosticObserverFn)(void *context,
+    const RobotMotionDiagnosticRecord *record);
+
 typedef struct {
     uint16_t head;
     uint16_t tail;
@@ -75,6 +80,8 @@ typedef struct {
     uint32_t total_drops;
     uint8_t overflow_seen;
     uint8_t reserved_flags[3];
+    RobotMotionDiagnosticObserverFn observer;
+    void *observer_context;
     RobotMotionDiagnosticRecord records[ROBOT_MOTION_DIAG_RING_CAPACITY];
 } RobotMotionDiagnosticRing;
 
@@ -84,6 +91,10 @@ typedef struct {
 } RobotMotionDiagnosticRequest;
 
 void RobotMotionDiagnosticRing_Init(RobotMotionDiagnosticRing *ring);
+void RobotMotionDiagnosticRing_SetObserver(RobotMotionDiagnosticRing *ring,
+    RobotMotionDiagnosticObserverFn observer, void *context);
+void RobotMotionDiagnosticV1_EncodeRecord(uint8_t *out,
+    const RobotMotionDiagnosticRecord *record);
 uint8_t RobotMotionDiagnosticRing_Push(RobotMotionDiagnosticRing *ring,
                                        uint32_t timestamp_us, uint16_t event_code,
                                        uint8_t source_id, uint8_t event_flags,

@@ -1188,7 +1188,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_FIRST_EDGE);
-    assert(drive.right_command_permille == right_hold_duty + 75);
+    assert(drive.right_command_permille == right_hold_duty);
     assert(adapter.last_pi_update_us == 6000U);
 
     g_snapshot.snapshot_timestamp_us = 7000U;
@@ -1200,7 +1200,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.startup_acquisition[ROBOT_WHEEL_ENCODER_LEFT].status ==
            ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
-    assert(drive.right_command_permille == right_hold_duty + 75);
+    assert(drive.right_command_permille == right_hold_duty);
     assert(adapter.last_pi_update_us == 7000U);
 
     g_snapshot.snapshot_timestamp_us = 8000U;
@@ -1212,7 +1212,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(adapter.handoff_complete == 1U);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_LEFT] == WHEEL_CONTROL_CLOSED_LOOP);
     assert(adapter.wheel_mode[ROBOT_WHEEL_ENCODER_RIGHT] == WHEEL_CONTROL_CLOSED_LOOP);
-    assert(drive.right_command_permille == right_hold_duty + 75);
+    assert(drive.right_command_permille == right_hold_duty + 50);
     assert(adapter.pi_state[ROBOT_WHEEL_ENCODER_RIGHT].integral_permille ==
            right_integral_before_reacquisition);
     assert(adapter.last_pi_update_us == 8000U);
@@ -1222,7 +1222,7 @@ static void test_zero_target_wheel_is_excluded_from_control_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_UpdateEncoderFeedback(&adapter) == 1U);
     assert(RobotStm32VacuumPlatformAdapter_Service(&adapter) == 1U);
     assert(adapter.last_pi_update_us == 9000U);
-    assert(drive.right_command_permille >= right_hold_duty + 75);
+    assert(drive.right_command_permille == right_hold_duty + 50);
 }
 
 
@@ -1325,8 +1325,8 @@ static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,300U,400U)==0U);
     adapter.active_mask=0U;
     assert(RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&adapter)==1U);
-    assert(adapter.config.startup[0].startup_duty_permille==500U);
-    assert(adapter.config.startup[1].startup_duty_permille==500U);
+    assert(adapter.config.startup[0].startup_duty_permille==400U);
+    assert(adapter.config.startup[1].startup_duty_permille==400U);
 }
 
 int main(void)

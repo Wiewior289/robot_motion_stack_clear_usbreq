@@ -244,6 +244,8 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
     private volatile String captureSyntheticProfile;
     private volatile boolean manualControlSessionActive;
     private final AtomicInteger benchRequestId = new AtomicInteger();
+    private static final int MANUAL_LINEAR_MIN_MM_S = 50;
+    private static final int MANUAL_LINEAR_MAX_MM_S = 250;
     private volatile int manualLinearVelocityMmS = 120;
     private volatile int manualAngularVelocityMradS = 400;
     private volatile int manualLeaseMs = 500;
@@ -493,11 +495,11 @@ public final class MainActivity extends Activity implements AndroidImuReader.Lis
         linearLabel.setText("LINEAR SPEED: " + manualLinearVelocityMmS + " mm/s");
         root.addView(linearLabel);
         SeekBar linearVelocity = new SeekBar(this);
-        linearVelocity.setMax(70);
-        linearVelocity.setProgress(Math.max(0, Math.min(70, manualLinearVelocityMmS - 50)));
+        linearVelocity.setMax(MANUAL_LINEAR_MAX_MM_S - MANUAL_LINEAR_MIN_MM_S);
+        linearVelocity.setProgress(Math.max(0, Math.min(MANUAL_LINEAR_MAX_MM_S - MANUAL_LINEAR_MIN_MM_S, manualLinearVelocityMmS - MANUAL_LINEAR_MIN_MM_S)));
         linearVelocity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                manualLinearVelocityMmS = 50 + value;
+                manualLinearVelocityMmS = MANUAL_LINEAR_MIN_MM_S + value;
                 linearLabel.setText("LINEAR SPEED: " + manualLinearVelocityMmS + " mm/s");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }

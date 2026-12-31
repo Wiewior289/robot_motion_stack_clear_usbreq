@@ -79,11 +79,11 @@ Do not reuse these as production mower values without measurement and review.
 
 ## 2026-12-27 traction startup addendum
 
-The current branch replaces the earlier 100‰ / +30‰ per 10 ms / 500‰ cap startup profile with a 500‰ initial breakaway duty and +75‰ per 30 ms ramp, nominally reaching 725‰ by 90 ms. The 100 ms first-edge timeout remains absolute. The first raw encoder edge now stops the ramp immediately; the last applied duty is held while a second edge and fresh direction-qualified period are acquired. The coordinated shared PI handoff remains gated on all active wheels and is seeded from the actual applied startup duty.
+The current branch replaces the earlier 100‰ / +30‰ per 10 ms / 500‰ cap startup profile with a 400‰ initial breakaway duty and +50‰ per 30 ms ramp, nominally reaching 550‰ by 90 ms. The 100 ms first-edge timeout remains absolute. The first raw encoder edge now stops the ramp immediately; the last applied duty is held while a second edge and fresh direction-qualified period are acquired. Each wheel independently hands off to adaptive duty control seeded from actual applied startup duty. Normal correction ±25‰, ±5%, max(10 ms, upper normal period); overdue recovery +50‰, age >1.2T, max(5 ms, 2T). Body linear limit 250 mm/s; Android manual range 50–250 mm/s.
 
-The adapter default startup duty and session-reset value are both 500‰ so a USB/CZAR session rollover does not silently restore the old 200‰ startup profile. The legacy RAM-only tuning path remains idle-state gated.
+The adapter default startup duty and session-reset value are both 400‰ so a USB/CZAR session rollover does not silently restore the old 200‰ startup profile. The legacy RAM-only tuning path remains idle-state gated.
 
-This is source state, not physical acceptance. The 500/575/650/725‰ profile, current transient, actual breakaway margin, speed transient at handoff and reverse operation require controlled on-target validation.
+This is source state, not physical acceptance. The 400/450/500/550‰ profile, current transient, actual breakaway margin, speed transient at handoff and reverse operation require controlled on-target validation.
 
 ## Safety boundary
 

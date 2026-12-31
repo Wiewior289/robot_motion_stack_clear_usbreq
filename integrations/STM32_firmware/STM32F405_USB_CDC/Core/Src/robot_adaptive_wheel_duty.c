@@ -111,10 +111,10 @@ uint8_t RobotAdaptiveWheelDuty_Step(
     }
     else if ((uint64_t)feedback->edge_age_us > recovery_period_us)
     {
-        /* Missing edge: retain the original recovery rate, not normal tuning. */
+        /* Missing edge: qualify at 1.2T, repeat no faster than 2T or 5 ms. */
         correction = 1;
         step_permille = ROBOT_ADAPTIVE_DUTY_RECOVERY_STEP_PERMILLE;
-        correction_window_us = (uint32_t)recovery_period_us;
+        correction_window_us = (uint32_t)(2ULL * expected_period_us);
         if (correction_window_us < ROBOT_ADAPTIVE_DUTY_RECOVERY_MIN_WINDOW_US)
             correction_window_us = ROBOT_ADAPTIVE_DUTY_RECOVERY_MIN_WINDOW_US;
     }

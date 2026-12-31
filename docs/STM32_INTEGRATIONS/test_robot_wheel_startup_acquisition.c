@@ -136,40 +136,40 @@ static void test_invalid(void)
 static void test_breakaway_ramp_profile_and_absolute_timeout(void)
 {
     RobotWheelStartupAcquisition state = {0};
-    RobotWheelStartupAcquisitionConfig config = {500U, 100000U, 50000U};
+    RobotWheelStartupAcquisitionConfig config = {400U, 100000U, 50000U};
     assert(RobotWheelStartupAcquisition_Begin(&state, &config, 0U, 1000U));
-    assert(state.current_duty_permille == 500U);
+    assert(state.current_duty_permille == 400U);
     assert(update(&state, &config, 0U, 0U, 0U, 30999U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 500U);
+    assert(state.current_duty_permille == 400U);
     assert(update(&state, &config, 0U, 0U, 0U, 31000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
     assert(update(&state, &config, 0U, 0U, 0U, 60999U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
     assert(update(&state, &config, 0U, 0U, 0U, 61000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 650U);
+    assert(state.current_duty_permille == 500U);
     assert(update(&state, &config, 0U, 0U, 0U, 91000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 725U);
+    assert(state.current_duty_permille == 550U);
     assert(update(&state, &config, 0U, 0U, 0U, 101001U) == ROBOT_WHEEL_STARTUP_FIRST_EDGE_TIMEOUT);
-    assert(state.current_duty_permille == 725U);
+    assert(state.current_duty_permille == 550U);
 }
 
 static void test_first_edge_stops_ramp_and_holds_duty_until_period_is_valid(void)
 {
     RobotWheelStartupAcquisition state = {0};
-    RobotWheelStartupAcquisitionConfig config = {500U, 100000U, 50000U};
+    RobotWheelStartupAcquisitionConfig config = {400U, 100000U, 50000U};
     assert(RobotWheelStartupAcquisition_Begin(&state, &config, 0U, 1000U));
     assert(update(&state, &config, 0U, 0U, 0U, 31000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
     assert(update(&state, &config, 1U, 32000U, 0U, 32000U) == ROBOT_WHEEL_STARTUP_OK);
     assert(state.status == ROBOT_WHEEL_STARTUP_WAIT_PERIOD);
     assert(state.first_edge_at_us == 32000U);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
     assert(update(&state, &config, 1U, 32000U, 0U, 61000U) == ROBOT_WHEEL_STARTUP_OK);
     assert(update(&state, &config, 1U, 32000U, 0U, 81000U) == ROBOT_WHEEL_STARTUP_OK);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
     assert(update(&state, &config, 2U, 82000U, 1U, 82000U) == ROBOT_WHEEL_STARTUP_OK);
     assert(state.status == ROBOT_WHEEL_STARTUP_READY);
-    assert(state.current_duty_permille == 575U);
+    assert(state.current_duty_permille == 450U);
 }
 
 static void test_period_timeout_is_absolute_and_precedes_ramp_step(void)

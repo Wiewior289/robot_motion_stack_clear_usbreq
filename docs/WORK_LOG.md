@@ -344,3 +344,6 @@ PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, UNVERIFIED. Do not mark an unexecu
 - STM32 CI run [52604980304](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980304): PASS for host tests and firmware build on commit `db222398b1af4e3ac5f26205a122fac5bff918d6`.
 - Android CI run [52604980176](https://github.com/Wiewior289/robot_motion_stack_clear_usbreq/actions/runs/52604980176): PASS on the same commit, before later Android label/documentation commits.
 - Latest exact-HEAD Android/STM32 status and artifacts require subsequent confirmation. Physical response, wheel current and motor thermal behavior: NOT TESTED.
+
+## 2026-12-31 — Stage 1 supervised bench tuning
+Owner reports improved driving and 3100 diagnostic IDs without observed 0x10000000 fault on preceding firmware. New profile: 400‰ startup, +50‰/30 ms; recovery +50‰, age >1.2T, repeat max(5 ms, 2T). Normal correction and absolute deadlines unchanged. Android linear range 50–250 mm/s, STM32 body limit 250 mm/s. CI and physical validation of this change pending. Brush/INA and UART deferred.

@@ -155,8 +155,41 @@ static void test_low_speed_recovery_two_periods(void)
     assert(!RobotAdaptiveWheelDuty_Step(&s, &k_config, 50, &f, 100001U, 1000U, &duty));
 }
 
+static void test_two_percent_boundary_and_counters(void)
+{
+    RobotAdaptiveWheelDutyState s = {0};
+    int16_t duty = 0;
+    assert(RobotAdaptiveWheelDuty_ExpectedPeriodUs(&k_config, -120) == 2219U);
+    assert(RobotAdaptiveWheelDuty_ExpectedPeriodUs(&k_config, 0) == 0U);
+    assert(RobotAdaptiveWheelDuty_Begin(&s, -120, -500, 2U, 0U, 1000U));
+    RobotWheelSpeedEstimate f = fb(3, 2174U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 10000U, 1000U, &duty));
+    assert(duty == -500);
+    f = fb(4, 2173U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 20000U, 1000U, &duty));
+    assert(duty == -475 && s.normal_down_count == 1U &&
+           s.last_correction_kind == 2U && s.last_correction_delta_permille == -25);
+    f = fb(5, 2264U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 30000U, 1000U, &duty));
+    assert(duty == -475);
+    f = fb(6, 2265U, 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 40000U, 1000U, &duty));
+    assert(duty == -500 && s.normal_up_count == 1U &&
+           s.last_correction_kind == 1U && s.last_correction_delta_permille == 25);
+    f.edge_age_us = 5000U;
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 45000U, 1000U, &duty));
+    assert(duty == -550 && s.recovery_count == 1U &&
+           s.last_correction_kind == 3U && s.last_correction_delta_permille == 50);
+    assert(RobotAdaptiveWheelDuty_Begin(&s, -120, -1000, 6U, 45000U, 1000U));
+    assert(s.normal_up_count == 0U && s.normal_down_count == 0U && s.recovery_count == 0U);
+    assert(RobotAdaptiveWheelDuty_Step(&s, &k_config, -120, &f, 50000U, 1000U, &duty));
+    assert(duty == -1000 && s.last_correction_kind == 3U &&
+           s.last_correction_delta_permille == 0 && s.recovery_count == 0U);
+}
+
 int main(void)
 {
+    test_two_percent_boundary_and_counters();
     test_low_speed_recovery_two_periods();
     test_independent_handoff_and_period_correction();
     test_overdue_edge_and_no_timestamp_reset();

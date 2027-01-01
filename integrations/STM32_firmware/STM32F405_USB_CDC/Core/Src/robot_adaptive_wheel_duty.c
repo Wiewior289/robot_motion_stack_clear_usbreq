@@ -8,6 +8,21 @@ static uint32_t abs_speed(int32_t value)
     return (uint32_t)((value < 0) ? -(int64_t)value : (int64_t)value);
 }
 
+uint32_t RobotAdaptiveWheelDuty_ExpectedPeriodUs(
+    const RobotWheelSpeedEstimatorConfig *encoder_config, int32_t target_mm_s)
+{
+    if ((encoder_config == NULL) || (target_mm_s == 0) ||
+        (encoder_config->counts_per_revolution == 0U) ||
+        (encoder_config->wheel_circumference_um == 0U))
+        return 0U;
+    uint64_t numerator = (uint64_t)encoder_config->wheel_circumference_um * 1000ULL;
+    uint64_t denominator = (uint64_t)encoder_config->counts_per_revolution *
+                           (uint64_t)abs_speed(target_mm_s);
+    uint64_t period = (numerator + denominator - 1ULL) / denominator;
+    if (period == 0ULL) period = 1ULL;
+    return (period <= 0x7FFFFFFFULL) ? (uint32_t)period : 0U;
+}
+
 void RobotAdaptiveWheelDuty_Reset(RobotAdaptiveWheelDutyState *state)
 {
     if (state != NULL)
@@ -33,6 +48,7 @@ uint8_t RobotAdaptiveWheelDuty_Begin(
     if (magnitude > max_pwm_permille)
         return 0U;
 
+    RobotAdaptiveWheelDuty_Reset(state);
     state->duty_magnitude_permille = magnitude;
     state->last_pulse_count = pulse_count;
     state->last_correction_timestamp_us = now_us;
@@ -50,8 +66,6 @@ uint8_t RobotAdaptiveWheelDuty_Step(
     uint16_t max_pwm_permille,
     int16_t *out_signed_duty_permille)
 {
-    uint64_t numerator;
-    uint64_t denominator;
     uint64_t expected_period_us;
     uint64_t upper_period_us;
     uint64_t lower_period_us;
@@ -78,13 +92,8 @@ uint8_t RobotAdaptiveWheelDuty_Step(
         return 0U;
 
     /* um/count -> us/count at requested mm/s; 64-bit prevents overflow. */
-    numerator = (uint64_t)encoder_config->wheel_circumference_um * 1000ULL;
-    denominator = (uint64_t)encoder_config->counts_per_revolution *
-                  (uint64_t)abs_speed(target_mm_s);
-    expected_period_us = (numerator + denominator - 1ULL) / denominator;
+    expected_period_us = RobotAdaptiveWheelDuty_ExpectedPeriodUs(encoder_config, target_mm_s);
     if (expected_period_us == 0ULL)
-        expected_period_us = 1ULL;
-    if (expected_period_us > 0x7FFFFFFFULL)
         return 0U;
 
     upper_period_us = (expected_period_us *
@@ -138,6 +147,16 @@ uint8_t RobotAdaptiveWheelDuty_Step(
                 duty = 1U;
             else
                 duty = (uint16_t)(duty - step_permille);
+        }
+        state->last_correction_delta_permille =
+            (int16_t)((int32_t)duty - state->duty_magnitude_permille);
+        state->last_correction_kind = (new_edge == 0U) ? 3U :
+            ((correction > 0) ? 1U : 2U);
+        if (state->last_correction_delta_permille != 0)
+        {
+            if (state->last_correction_kind == 3U) state->recovery_count++;
+            else if (correction > 0) state->normal_up_count++;
+            else state->normal_down_count++;
         }
         state->duty_magnitude_permille = duty;
         state->last_correction_timestamp_us = now_us;

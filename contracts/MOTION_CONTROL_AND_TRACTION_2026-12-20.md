@@ -33,7 +33,7 @@ Per wheel:
 - apply the configured initial startup duty only after direction and baseline are confirmed;
 - start the first-edge deadline from confirmed nonzero PWM application; ramp steps never restart or extend this deadline;
 - while in WAIT_FIRST_EDGE, advance startup duty by 50 permille every 30 ms, with one step maximum per service call;
-- for the current supervised vacuum bench profile, begin at 400 permille and use a 100 ms first-edge deadline. The nominal 1 ms-service sequence is 400 permille at 0 ms, 450 at 30 ms, 500 at 60 ms and 550 at 90 ms. Timeout is checked before a due ramp step; delayed service does not produce catch-up bursts;
+- for the current supervised vacuum bench profile, begin at 350 permille and use a 100 ms first-edge deadline. The nominal 1 ms-service sequence is 350 permille at 0 ms, 400 at 30 ms, 450 at 60 ms and 500 at 90 ms. Timeout is checked before a due ramp step; delayed service does not produce catch-up bursts;
 - the first raw edge ends the breakaway ramp immediately and starts the independent 50 ms pulse-period qualification deadline. Hold the last successfully applied startup duty unchanged throughout WAIT_PERIOD; do not reduce it or start PI from one edge;
 - a second captured edge and the estimator's fresh, direction-qualified period/speed validation are required before the wheel enters READY. The period timeout is absolute from the first edge;
 - a wheel that reaches READY holds its actual startup duty while another active wheel is still acquiring.
@@ -52,12 +52,12 @@ After handoff, invalid/stale/direction-ambiguous feedback on any active wheel la
 
 **Normative precedence:** This subsection replaces Section 3's coordinated/shared PI handoff and active-set peer-hold requirements **for the vacuum test-platform production traction service**. Historical shared-handoff descriptions in Section 3 and the as-built values in Section 7 describe the previous implementation; they are not requirements for the new adaptive regulator.
 
-- Preserve the existing independent STARTUP sequence: 400 permille initial, +50 permille every 30 ms before first raw edge, hold actually applied duty after first edge through second edge and direction-qualified valid period.
+- Preserve the existing independent STARTUP sequence: 350 permille initial, +50 permille every 30 ms before first raw edge, hold actually applied duty after first edge through second edge and direction-qualified valid period.
 - Each READY wheel independently enters CLOSED_LOOP. The other wheel may remain in STARTUP. Each closed-loop wheel holds and corrects its own duty without a shared active-set PI gate.
 - Seed closed-loop state from that wheel's **actually applied L298N duty**, never from an assumed linear target-speed feed-forward such as 240 permille at 120 mm/s.
 - For each wheel, compute expected encoder period from nominal circumference, counts/revolution and commanded speed magnitude. A new measured edge qualifies period-based over/under-speed correction. An overdue edge qualifies **pre-timeout** upward duty correction using age since the last physical edge. Do not treat absence of an edge as a measured zero speed, signed direction, or odometry distance.
 - Fixed-phase 1 ms scheduler polls correction eligibility. PWM carrier and scheduler do **not** imply duty correction every 1 ms. A corrected duty remains applied across PWM cycles; issue at most one bounded step per eligible correction window. Each wheel owns its correction timestamp and latest consumed edge count.
-- Candidate **supervised vacuum bench** parameters (owner update 2026-12-31): normal new-edge correction uses ±5% period tolerance, ±25 permille and max(10000 us, upper normal period) window. Missing-edge recovery retains +20% expected-period threshold, +50 permille and max(5000 us, 2 × expected period) window, only with no new edge and valid feedback. Both paths share the last correction timestamp; no catch-up bursts. Numeric cap remains 1000 permille. The configured closed-loop edge-age limit remains 100000 us; stale feedback still faults both wheels. They are provisional and require physical calibration of mechanical response, motor current and temperature.
+- Candidate **supervised vacuum bench** parameters (owner update 2027-01-01): normal new-edge correction uses ±2% period tolerance, ±25 permille and max(10000 us, upper normal period) window. Missing-edge recovery retains +20% expected-period threshold, +50 permille and max(5000 us, 2 × expected period) window, only with no new edge and valid feedback. Both paths share the last correction timestamp; no catch-up bursts. Numeric cap remains 1000 permille. The configured closed-loop edge-age limit remains 100000 us; stale feedback still faults both wheels. They are provisional and require physical calibration of mechanical response, motor current and temperature.
 - For a nonzero signed target, clamp duty to 1..max_pwm_permille to preserve the prepared H-bridge direction; 1 permille is a representable direction token, **not** a breakaway floor. Zero target coasts. Preserve the existing reversal sequencer.
 - Per-wheel updates may have asymmetric duty to maintain identical commanded wheel speeds. A feedback fault in any active wheel still latches a **common** traction fault and coasts both. The existing absolute feedback timeout is not restarted by duty corrections. No automatic startup/re-arm after a feedback fault.
 - Keep the raw pulse-period velocity estimate, validity flags and cumulative pulse counters unchanged for Android diagnostics and future odometry. Current Android UI and CZAR/protocol bytes remain unchanged.
@@ -98,7 +98,7 @@ The current bench configuration in robot_firmware_app.c is:
 - 720 selected-edge counts/revolution and 191640 µm nominal wheel circumference;
 - maximum wheel speed 500 mm/s and maximum PWM 1000 permille;
 - maximum absolute body linear velocity 250 mm/s; Android manual linear range 50–250 mm/s (default 120 mm/s); angular limit remains 600 mrad/s;
-- startup duty 400 permille initial; +50 permille every 30,000 µs only in WAIT_FIRST_EDGE, nominally 400/450/500/550 permille at 0/30/60/90 ms; first-edge timeout 100,000 µs and pulse-period timeout 50,000 µs; first raw edge freezes the ramp and applied duty is held through WAIT_PERIOD until estimator-qualified feedback is valid;
+- startup duty 350 permille initial; +50 permille every 30,000 µs only in WAIT_FIRST_EDGE, nominally 350/400/450/500 permille at 0/30/60/90 ms; first-edge timeout 100,000 µs and pulse-period timeout 50,000 µs; first raw edge freezes the ramp and applied duty is held through WAIT_PERIOD until estimator-qualified feedback is valid;
 - reversal deadtime 50,000 µs;
 - PI Kp 256 Q8, Ki 0, integral limit ±500 permille, maximum update interval 100,000 µs;
 - controller link watchdog 1,500,000 µs, stop timeout 1,000,000 µs, command validity ceiling 500 ms;
@@ -111,7 +111,7 @@ These are values found in source, not fully commissioned motor constants. They m
 
 TRACTION STARTUP DUTY V1 (0x1D/0x1E) remains in the wire registry for compatibility with the earlier bench console. The current Android manual traction console no longer displays or sends these controls. The normal operator path supplies only bounded body-velocity requests; startup duty is generated locally by the STM32 adaptive acquisition state.
 
-The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. The current bench default is 400 permille; first-edge ramp and hold behavior are defined in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
+The legacy RAM setting remains bounded by the adapter configuration and does not write Flash, EEPROM or external storage. The current bench default is 350 permille; first-edge ramp and hold behavior are defined in Section 3. This legacy interface is not part of normal speed control and must not be used to tune duty concurrently with Linear/Angular requests.
 
 ## 9. Evidence boundary
 

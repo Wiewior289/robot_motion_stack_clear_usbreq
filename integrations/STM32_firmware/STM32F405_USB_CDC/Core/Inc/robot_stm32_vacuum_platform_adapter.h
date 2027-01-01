@@ -21,7 +21,7 @@ extern "C" {
 #define ROBOT_STM32_VACUUM_WHEEL_LEFT_VALID  0x01U
 #define ROBOT_STM32_VACUUM_WHEEL_RIGHT_VALID 0x02U
 #define ROBOT_STM32_VACUUM_WHEELS_VALID      0x03U
-#define ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE 400U
+#define ROBOT_STM32_VACUUM_DEFAULT_STARTUP_DUTY_PERMILLE 350U
 
 typedef struct
 {
@@ -162,7 +162,7 @@ uint8_t RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(
     RobotStm32VacuumPlatformAdapter *adapter,
     uint16_t left_permille, uint16_t right_permille);
 
-/* Resets temporary tuning to 200/200 permille on USB/CZAR session rollover. */
+/* Resets temporary tuning to the compiled default (350/350 permille) on USB/CZAR session rollover. */
 uint8_t RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(
     RobotStm32VacuumPlatformAdapter *adapter);
 

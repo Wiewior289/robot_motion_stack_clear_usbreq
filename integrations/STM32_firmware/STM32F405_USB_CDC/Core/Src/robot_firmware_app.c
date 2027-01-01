@@ -133,7 +133,10 @@ static RobotMotionBench motion_bench;
 #if ROBOT_UART_TRACE_ENABLE && !defined(ROBOT_FIRMWARE_APP_HOST_TEST)
 /* Ordinary SRAM, never CCM; DMA owns uart_trace_frame while HAL TX is busy. */
 static RobotUartTrace uart_trace;
-static uint8_t uart_trace_frame[ROBOT_UART_TRACE_FRAME_SIZE];
+static uint8_t uart_trace_frame[ROBOT_UART_SNAPSHOT_FRAME_SIZE];
+#if ROBOT_UART_SNAPSHOT_ENABLE
+static uint32_t uart_trace_last_snapshot_us;
+#endif
 static uint8_t uart_trace_enabled;
 
 static void FirmwareUartTrace_Init(void)
@@ -156,6 +159,7 @@ static void FirmwareUartTrace_Init(void)
 static void FirmwareUartTrace_Service(void)
 {
     HAL_StatusTypeDef result;
+    uint16_t frame_size;
     if (uart_trace_enabled == 0U) return;
     if (huart1.ErrorCode != HAL_UART_ERROR_NONE) {
         uart_trace.transport_errors++;
@@ -164,10 +168,17 @@ static void FirmwareUartTrace_Service(void)
         return;
     }
     if (HAL_UART_GetState(&huart1) != HAL_UART_STATE_READY) return;
-    if (RobotUartTrace_Peek(&uart_trace, uart_trace_frame) == 0U) return;
-    result = HAL_UART_Transmit_DMA(&huart1, uart_trace_frame, sizeof(uart_trace_frame));
+    if (RobotUartTrace_Peek(&uart_trace, uart_trace_frame) != 0U)
+        frame_size = ROBOT_UART_TRACE_FRAME_SIZE;
+    else if (RobotUartTrace_PeekSnapshot(&uart_trace, uart_trace_frame) != 0U)
+        frame_size = ROBOT_UART_SNAPSHOT_FRAME_SIZE;
+    else return;
+    result = HAL_UART_Transmit_DMA(&huart1, uart_trace_frame, frame_size);
     if (result == HAL_OK) {
-        RobotUartTrace_Consume(&uart_trace);
+        if (frame_size == ROBOT_UART_TRACE_FRAME_SIZE)
+            RobotUartTrace_Consume(&uart_trace);
+        else
+            RobotUartTrace_ConsumeSnapshot(&uart_trace);
     } else if (result != HAL_BUSY) {
         uart_trace.transport_errors++;
         uart_trace_enabled = 0U;
@@ -479,10 +490,87 @@ static void LCD_ObserveSources(void)
 #endif /* ROBOT_FIRMWARE_APP_HOST_TEST */
 
 #ifndef ROBOT_FIRMWARE_APP_HOST_TEST
+#if ROBOT_UART_TRACE_ENABLE && ROBOT_UART_SNAPSHOT_ENABLE
+/* UART only: use the traction service's existing coherent pair, no new
+ * encoder acquisition, no USB event, no CRC or waiting in this producer. */
+static void FirmwareUartTrace_SampleWheels(uint32_t now_us)
+{
+  const RobotStm32VacuumPlatformAdapter *a = &motion_platform_adapter;
+  if ((uart_trace_enabled == 0U) || (a->initialized == 0U) ||
+      ((uint32_t)(now_us - uart_trace_last_snapshot_us) < ROBOT_UART_SNAPSHOT_PERIOD_US))
+    return;
+  uart_trace_last_snapshot_us = now_us;
+  RobotUartSnapshot s = {0};
+  s.capture_us = now_us;
+  s.feedback_us = a->feedback.sampled_at_us;
+  s.command_id = motion_bench.control_dispatcher.active_command_id;
+  s.fault_flags = RobotMotionController_GetFaultFlags(&motion_controller);
+  s.flags = ((uint32_t)(a->feedback.snapshot_valid != 0U)) |
+      ((uint32_t)(a->control.target_valid != 0U) << 1) |
+      ((uint32_t)(a->control.control_valid != 0U) << 2) |
+      ((uint32_t)(a->drive_started != 0U) << 3) |
+      ((uint32_t)(a->traction_fault_latched != 0U) << 4) |
+      ((uint32_t)(a->output_fault != 0U) << 5) |
+      ((uint32_t)(motion_control_scheduler.fault_latched != 0U) << 6) |
+      ((uint32_t)(motion_controller.armed != 0U) << 7) |
+      ((uint32_t)(a->feedback.active_mask & 3U) << 8) |
+      ((uint32_t)(a->feedback.valid_mask & 3U) << 10) |
+      ((uint32_t)(a->feedback.control_valid != 0U) << 12) |
+      ((uint32_t)(a->feedback.feedback_valid != 0U) << 13);
+  for (unsigned i = 0; i < 2U; ++i)
+  {
+    const RobotWheelSpeedEstimate *e = &a->feedback.wheel[i];
+    const RobotAdaptiveWheelDutyState *d = &a->adaptive_duty[i];
+    RobotUartWheelSnapshot *w = &s.wheel[i];
+    w->target_mm_s = a->control.target_wheel_speed_mm_s[i];
+    w->speed_mm_s = e->signed_speed_mm_s;
+    w->expected_period_us = RobotAdaptiveWheelDuty_ExpectedPeriodUs(&a->config.wheel[i], w->target_mm_s);
+    w->measured_period_us = e->pulse_period_us;
+    w->edge_age_us = e->edge_age_us;
+    w->pulse_count = e->pulse_count;
+    w->startup_baseline = a->config.startup[i].startup_duty_permille;
+    w->mode = (uint8_t)a->wheel_mode[i];
+    w->startup_status = (uint8_t)a->startup_acquisition[i].status;
+    w->feedback_status = (uint8_t)e->status;
+    w->correction_kind = d->last_correction_kind;
+    w->correction_delta = d->last_correction_delta_permille;
+    w->correction_us = d->last_correction_timestamp_us;
+    w->normal_up = d->normal_up_count;
+    w->normal_down = d->normal_down_count;
+    w->recovery = d->recovery_count;
+    if ((a->control.target_valid != 0U) && (w->target_mm_s != 0))
+    {
+      if (a->wheel_mode[i] == WHEEL_CONTROL_STARTUP)
+      {
+        uint16_t duty = (a->startup_acquisition[i].status == ROBOT_WHEEL_STARTUP_IDLE) ?
+            w->startup_baseline : a->startup_acquisition[i].current_duty_permille;
+        w->requested_duty = (w->target_mm_s < 0) ? -(int16_t)duty : (int16_t)duty;
+      }
+      else if (a->wheel_mode[i] == WHEEL_CONTROL_CLOSED_LOOP)
+        w->requested_duty = a->control.wheel_duty_permille[i];
+    }
+    if ((a->drive != NULL) && (a->drive->started != 0U))
+    {
+      TIM_HandleTypeDef *timer = (i == 0U) ? a->drive->left_timer : a->drive->right_timer;
+      uint32_t channel = (i == 0U) ? a->drive->left_channel : a->drive->right_channel;
+      w->applied_duty = (i == 0U) ? a->drive->left_command_permille : a->drive->right_command_permille;
+      if ((timer != NULL) && (timer->Instance != NULL))
+      {
+        w->ccr = __HAL_TIM_GET_COMPARE(timer, channel);
+        w->arr = timer->Instance->ARR;
+      }
+    }
+  }
+  RobotUartTrace_OfferSnapshot(&uart_trace, &s);
+}
+#endif
 static void MotionDiagnostic_TraceTraction(uint32_t now_us)
 {
   uint8_t wheel;
   uint8_t log_wheel_feedback;
+#if ROBOT_UART_TRACE_ENABLE && ROBOT_UART_SNAPSHOT_ENABLE
+  FirmwareUartTrace_SampleWheels(now_us);
+#endif
   if ((motion_platform_adapter.initialized == 0U) ||
       ((uint32_t)(now_us - motion_diag_last_traction_sample_us) < 100000UL))
     return;

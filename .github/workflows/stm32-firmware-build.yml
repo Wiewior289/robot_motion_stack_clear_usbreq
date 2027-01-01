@@ -123,7 +123,7 @@ jobs:
             -o "$RUNNER_TEMP/test_robot_uart_trace"
           "$RUNNER_TEMP/test_robot_uart_trace" > "$RUNNER_TEMP/uart_frame.hex"
           python3 tests/test_uart_trace_capture.py
-          PYTHONPATH=tools python3 -c 'from uart_trace_capture import Decoder; import sys; assert list(Decoder().feed(bytes.fromhex(open(sys.argv[1]).read()))) == [(128,123,16,9,0,77,-1,2,3,4)]' "$RUNNER_TEMP/uart_frame.hex"
+          PYTHONPATH=tools:tests python3 -c 'from test_uart_trace_capture import frame, snapshot_frame; import sys; assert bytes.fromhex(open(sys.argv[1]).read()) == frame() + snapshot_frame()' "$RUNNER_TEMP/uart_frame.hex"
 
       - name: ROBOT CONTROL LINK V1 C codec host tests
         run: |

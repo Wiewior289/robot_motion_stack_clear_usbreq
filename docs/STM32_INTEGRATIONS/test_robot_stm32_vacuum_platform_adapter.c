@@ -1325,8 +1325,8 @@ static void test_startup_duty_ram_pair_and_safe_idle_gate(void)
     assert(RobotStm32VacuumPlatformAdapter_SetStartupDutyPermille(&adapter,300U,400U)==0U);
     adapter.active_mask=0U;
     assert(RobotStm32VacuumPlatformAdapter_ResetStartupDutyPermille(&adapter)==1U);
-    assert(adapter.config.startup[0].startup_duty_permille==400U);
-    assert(adapter.config.startup[1].startup_duty_permille==400U);
+    assert(adapter.config.startup[0].startup_duty_permille==350U);
+    assert(adapter.config.startup[1].startup_duty_permille==350U);
 }
 
 int main(void)

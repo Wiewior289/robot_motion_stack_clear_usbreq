@@ -10,7 +10,7 @@ extern "C" {
 
 /* Supervised vacuum bench only; not qualified for mower BLDC. */
 #define ROBOT_ADAPTIVE_DUTY_STEP_PERMILLE 25U
-#define ROBOT_ADAPTIVE_DUTY_PERIOD_TOLERANCE_PERCENT 5U
+#define ROBOT_ADAPTIVE_DUTY_PERIOD_TOLERANCE_PERCENT 2U
 #define ROBOT_ADAPTIVE_DUTY_MIN_CORRECTION_WINDOW_US 10000U
 #define ROBOT_ADAPTIVE_DUTY_RECOVERY_STEP_PERMILLE 50U
 #define ROBOT_ADAPTIVE_DUTY_RECOVERY_TOLERANCE_PERCENT 20U
@@ -22,7 +22,14 @@ typedef struct {
     uint32_t last_pulse_count;
     int8_t direction;
     uint8_t active;
+    /* Telemetry only; reset at each Begin/Reset. Counts actual duty changes. */
+    uint8_t last_correction_kind; /* 0 none, 1 normal up, 2 normal down, 3 recovery */
+    int16_t last_correction_delta_permille;
+    uint32_t normal_up_count, normal_down_count, recovery_count;
 } RobotAdaptiveWheelDutyState;
+
+uint32_t RobotAdaptiveWheelDuty_ExpectedPeriodUs(
+    const RobotWheelSpeedEstimatorConfig *encoder_config, int32_t target_mm_s);
 
 uint8_t RobotAdaptiveWheelDuty_Begin(
     RobotAdaptiveWheelDutyState *state,

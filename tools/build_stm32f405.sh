@@ -48,6 +48,9 @@ if [[ "${ROBOT_FIRMWARE_ENABLE_SWD_TRACE:-0}" == "1" ]]; then
 fi
 if [[ "${ROBOT_UART_TRACE_ENABLE:-0}" == "1" ]]; then
     CFLAGS+=(-DROBOT_UART_TRACE_ENABLE=1)
+    if [[ "${ROBOT_UART_SNAPSHOT_ENABLE:-1}" == "0" ]]; then
+        CFLAGS+=(-DROBOT_UART_SNAPSHOT_ENABLE=0)
+    fi
 fi
 INCLUDES=(
     -I"$FW_DIR/Core/Inc"

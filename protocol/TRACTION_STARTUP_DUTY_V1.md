@@ -44,7 +44,7 @@ STM32 accepts a setting only when the controller is DISARMED in SAFE_STANDBY, no
 
 The setting changes only the two startup_duty_permille members in the adapter's runtime RAM configuration. It never writes PWM/GPIO, Flash, EEPROM, or external storage. The existing adapter remains the sole PWM/output owner.
 
-MCU reset restores 200/200 permille from immutable boot config. USB/CZAR session rollover restores 200/200 when firmware consumes the session-change condition and performs its local session stop. Values are not carried into the next operator session.
+MCU reset restores 350/350 permille from immutable boot config. USB/CZAR session rollover restores 350/350 when firmware consumes the session-change condition and performs its local session stop. Values are not carried into the next operator session.
 
 Zero is a valid diagnostic setting. It does not bypass startup acquisition: for a nonzero motion target, absence of an encoder edge still causes the existing first-edge timeout/fault. PI gains, speed limits, leases, watchdogs, and timeout intervals are unchanged.
 

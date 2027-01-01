@@ -1,7 +1,7 @@
 # Independent UART/Wi-Fi diagnostic logger
 
-**Revision:** 2026-12-31  
-**Status:** REQUIRED / staged implementation; on-target commissioning pending.
+**Revision:** 2027-01-01  
+**Status:** REQUIRED / RDL1 physically captured; RDS1 timing and loss qualification pending.
 
 ## Ownership and scope
 
@@ -15,7 +15,7 @@
   point, before USB ring admission. USB and UART use independent queues and drops;
   never consume a USB record to transmit it over UART. Preserve the USB critical
   reserve and existing ACK/retry semantics.
-- Producer runs only in the main loop, copies one record, never waits or allocates.
+- Producer runs only in the main loop, copies one event record or bounded paired snapshot, never waits or allocates.
   DMA transport runs as bounded background work, subject to the 250 us scheduler
   guard; fault-stop maintenance retains priority. No printf or UART polling writes.
 - On UART overflow drop newest and increment a local counter. A missing sequence
@@ -38,12 +38,14 @@ See hardware note for CubeMX settings and commissioning.
 
 1. Mirror existing 32-byte diagnostic records with shared sequence and STM32 TIM2
    timestamps; independent bounded queue, CRC-framed UART, one-way ESP32 and CSV capture.
-2. After on-target timing and loss qualification, add explicitly versioned richer
-   paired wheel measurements and IMU/classifier events. Preserve the Android sensor
-   timestamp domain and use correlation identifiers rather than subtracting clocks.
+2. RDS1 paired wheel snapshots nominally at 100 Hz, dedicated 8-slot drop-newest queue and sequence. Existing RDL1 events have DMA submission priority. Never enqueue RDS1 into USB. IMU/classifier telemetry is a separate later extension; preserve Android sensor timestamp domain and use correlation identifiers rather than subtracting clocks.
 3. Separately review the IMU classifier and event registry/procedure architecture
    (docs/architecture/MOTION_OPERATION_AND_EVENT_GLUE_DESIGN.md). No classifier
    actuation or YOLO safety clearance is introduced in stage 1. Vision can add
    context, not independently authorize restarting a blade after a safety event.
 
 Wire: protocol/UART_DIAGNOSTIC_TRACE_V1.md.
+
+Capture from the Linux checkout: `python3 tools/uart_trace_capture.py <ESP32_IP> motion_trace.csv`.
+RDL1 event CSV remains unchanged; paired snapshots go to `motion_trace_wheels.csv`.
+To isolate timing issues, build with `ROBOT_UART_TRACE_ENABLE=1 ROBOT_UART_SNAPSHOT_ENABLE=0`.

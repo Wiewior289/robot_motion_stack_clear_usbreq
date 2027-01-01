@@ -41,5 +41,34 @@ int main(void)
     RobotMotionDiagnosticRing_SetObserver(&usb, NULL, NULL);
     (void)RobotMotionDiagnosticRing_Push(&usb, 0U, 1U, 1U, 0U, 0U, 0, 0, 0U, 0U);
     assert(trace.count == 0U);
+    RobotUartSnapshot snap = {0};
+    uint8_t snapshot_bytes[ROBOT_UART_SNAPSHOT_FRAME_SIZE];
+    snap.capture_us = 1234U; snap.feedback_us = 1200U; snap.command_id = 77U;
+    snap.fault_flags = 0x10000000U; snap.flags = 0x3f8fU;
+    snap.wheel[0] = (RobotUartWheelSnapshot){
+        -120,-118,2219,2250,7,123,-425,-400,350,2,3,3,2,-25,900,2,3,4,400,999};
+    snap.wheel[1] = (RobotUartWheelSnapshot){
+        -120,-122,2219,2180,9,125,-375,-375,350,2,3,3,1,25,1000,5,6,7,375,999};
+    assert(!RobotUartTrace_PeekSnapshot(&trace, snapshot_bytes));
+    for (i=0; i<ROBOT_UART_SNAPSHOT_CAPACITY+1U; ++i)
+        RobotUartTrace_OfferSnapshot(&trace, &snap);
+    assert(trace.snapshot_count == ROBOT_UART_SNAPSHOT_CAPACITY && trace.snapshot_drops == 1U);
+    assert(trace.count == 0U && trace.drops == 1U);
+    assert(RobotUartTrace_PeekSnapshot(&trace, snapshot_bytes));
+    assert(trace.snapshot_count == ROBOT_UART_SNAPSHOT_CAPACITY);
+    assert(memcmp(snapshot_bytes, "RDS1", 4U) == 0 && snapshot_bytes[4] == 1U);
+    for (i=0; i<sizeof(snapshot_bytes); ++i) printf("%02x", snapshot_bytes[i]);
+    puts("");
+    RobotUartTrace_ConsumeSnapshot(&trace);
+    RobotUartTrace_OfferSnapshot(&trace, &snap);
+    for (i=1; i<ROBOT_UART_SNAPSHOT_CAPACITY; ++i) RobotUartTrace_ConsumeSnapshot(&trace);
+    assert(RobotUartTrace_PeekSnapshot(&trace, snapshot_bytes));
+    assert(snapshot_bytes[4] == ROBOT_UART_SNAPSHOT_CAPACITY+2U && snapshot_bytes[32] == 1U);
+    RobotUartTrace_ConsumeSnapshot(&trace);
+    trace.snapshot_sequence = 0xffffffffU;
+    RobotUartTrace_OfferSnapshot(&trace, &snap);
+    assert(RobotUartTrace_PeekSnapshot(&trace, snapshot_bytes) && snapshot_bytes[4] == 1U);
+    RobotUartTrace_ConsumeSnapshot(&trace);
+    assert(!RobotUartTrace_PeekSnapshot(&trace, snapshot_bytes));
     return 0;
 }
